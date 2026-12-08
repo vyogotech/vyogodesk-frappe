@@ -12,25 +12,25 @@ test('list pagination advances past page 1 with real in_list_view columns', asyn
   await page.getByPlaceholder('Enter your username').fill('Administrator');
   await page.getByPlaceholder('••••••••').fill('admin');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByText('Workspace Overview')).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/workspace\//, { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: /search documents/i })).toBeVisible({ timeout: 15_000 });
 
   await page.goto('/doctype/DocType');
   await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible({ timeout: 15_000 });
 
+  // Columns in SmartList: 0 = grip handle, 1 = checkbox, 2 = Name, 3 = first in_list_view column.
   // A real column value, not a blank/"-" placeholder — proves in_list_view fields beyond
   // name/creation/modified are actually being fetched now (C4), not just declared.
-  const firstRowModified = await page.locator('table tbody tr').first().locator('td').nth(2).textContent();
-  expect(firstRowModified?.trim()).not.toBe('-');
-  expect(firstRowModified?.trim()).not.toBe('');
+  const firstRowColumn = await page.locator('table tbody tr').first().locator('td').nth(3).textContent();
+  expect(firstRowColumn?.trim()).not.toBe('-');
+  expect(firstRowColumn?.trim()).not.toBe('');
 
-  const firstPageNames = await page.locator('table tbody tr td:nth-child(2)').allTextContents();
+  const firstPageNames = await page.locator('table tbody tr td:nth-child(3)').allTextContents();
 
-  // Exact match — the sidebar's real "ERPNext Settings" workspace name substring-matches "Next"
-  // too now that it's populated with live data instead of being empty.
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Go to next page' }).click();
   await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible({ timeout: 15_000 });
 
-  const secondPageNames = await page.locator('table tbody tr td:nth-child(2)').allTextContents();
+  const secondPageNames = await page.locator('table tbody tr td:nth-child(3)').allTextContents();
   // Page 2 must show DIFFERENT rows — the old bug (`total = data.length`) made "Next" a no-op
   // in practice once the UI trusted total, or otherwise never got here since totalPages was wrong.
   expect(secondPageNames).not.toEqual(firstPageNames);
