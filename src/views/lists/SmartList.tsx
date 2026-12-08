@@ -29,6 +29,7 @@ import { resolveListColumns, type ListViewSettings } from '@/lib/listColumns';
 import { getFrappeClient } from '@/lib/api/client';
 import type { Document, DocTypeMeta, DocField } from '@/core/types';
 import SmartForm from '@/views/forms/SmartForm';
+import { SingleDocType } from '@/views/single';
 
 /**
  * SmartList - SMVC-based dynamic list component
@@ -85,11 +86,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
     React.useEffect(() => {
         // Reset selected document (close sheet) when navigating between different list views
         setSelectedDocName(null);
-
-        if (meta && meta.issingle) {
-            navigate(`/doctype/${doctype}/${doctype}`, { replace: true });
-        }
-    }, [meta, doctype, navigate]);
+    }, [doctype]);
 
     // Ordering half of List View Settings (the selection half already rides along on meta's
     // in_list_view flags — see lib/listColumns.ts). Absent settings return {}, which is fine.
@@ -131,26 +128,22 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
     // headed "Status". Show the real field when it exists, fall back to the badge when it doesn't.
     const hasStatusColumn = visibleColumns.includes('status');
 
+    if (meta && meta.issingle) {
+        return <SingleDocType doctype={doctype} />;
+    }
+
     if (error) {
         const isSingleError = error.includes('TableMissingError') || error.includes('issingle');
+        if (isSingleError) {
+            return <SingleDocType doctype={doctype} />;
+        }
         return (
             <div className="p-6">
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        {isSingleError ? (
-                            <>
-                                <p className="text-lg font-medium mb-2">{doctype} is a Single DocType</p>
-                                <Button onClick={() => navigate(`/doctype/${doctype}/${doctype}`)}>
-                                    Open {doctype}
-                                </Button>
-                            </>
-                        ) : (
-                            <>
-                                <p className="text-destructive mb-2">Error loading {doctype} list</p>
-                                <p className="text-sm text-muted-foreground mb-4">{error}</p>
-                                <Button onClick={refresh}>Retry</Button>
-                            </>
-                        )}
+                        <p className="text-destructive mb-2">Error loading {doctype} list</p>
+                        <p className="text-sm text-muted-foreground mb-4">{error}</p>
+                        <Button onClick={refresh}>Retry</Button>
                     </CardContent>
                 </Card>
             </div>

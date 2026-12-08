@@ -89,7 +89,7 @@ export interface DocTypeMeta {
     sort_order?: 'ASC' | 'DESC';
     is_submittable?: boolean;
     is_tree?: boolean;
-    issingle?: boolean;
+    issingle?: boolean | FrappeBool;
     track_changes?: boolean;
     /** Gates whether a Data Import can target this doctype at all — checked server-side too. */
     allow_import?: FrappeBool;

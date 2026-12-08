@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
 import type { Document, DocTypeMeta } from '@/core/types';
 import { ScriptRegistry } from '@/core/registry/ScriptRegistry';
@@ -49,18 +49,15 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
     const [meta, setMeta] = useState<DocTypeMeta | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
-    const storeRef = useRef<StoreApi<FormState> | null>(null);
 
-    // A fresh store per (doctype, name) — never reused across a doctype/record switch.
-    if (!storeRef.current) {
-        storeRef.current = createFormStore({ name: name ?? '', doctype, docstatus: 0 });
-    }
-    const store = storeRef.current;
+    // A fresh store per (doctype, name) — created synchronously and memoized per record.
+    const store = useMemo(
+        () => createFormStore({ name: name ?? '', doctype, docstatus: 0 }),
+        [doctype, name]
+    );
     const { draft, isDirty, errors, overrides } = useStore(store, (s) => s);
 
     useEffect(() => {
-        // A new (doctype, name) pair needs its own store — swap it before loading.
-        storeRef.current = createFormStore({ name: name ?? '', doctype, docstatus: 0 });
         let mounted = true;
 
         const init = async () => {
@@ -71,21 +68,24 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                 const { meta: docMeta } = await client.getMeta(doctype);
                 if (!mounted) return;
                 setMeta(docMeta);
+                const isSingle = !!docMeta.issingle;
+                const effectiveName = isSingle ? doctype : name;
+                const effectiveIsNew = isSingle ? false : isNew;
 
                 let initialDoc: Document;
-                if (isNew) {
+                if (effectiveIsNew) {
                     initialDoc = createNewDocument(doctype, docMeta);
                     if (prefill) {
                         initialDoc = { ...initialDoc, ...prefill };
                     }
                 } else {
-                    initialDoc = (await client.getDoc(doctype, name!)).doc;
+                    initialDoc = (await client.getDoc(doctype, effectiveName!)).doc;
                 }
 
                 if (!mounted) return;
 
-                storeRef.current!.getState().resetTo(initialDoc);
-                const controller = createFormController(storeRef.current!, docMeta, isNew, client);
+                store.getState().resetTo(initialDoc);
+                const controller = createFormController(store, docMeta, effectiveIsNew, client);
                 setFrm(controller);
 
                 // Server-defined Client Scripts (A7) must be registered before onload/refresh

@@ -130,12 +130,12 @@ function buildHandlers(controller: FormController, scriptName: string, getProxy:
  * attribution — every "unsupported member" error names both the script and the member.
  */
 export function createFrmProxy(controller: FormController, scriptName: string): FrmProxy {
-  // `getProxy` lets `add_custom_button`'s closure refer to the proxy object without a
+  // `proxyHolder` lets `add_custom_button`'s closure refer to the proxy object without a
   // chicken-and-egg problem (the proxy doesn't exist yet while `buildHandlers` runs).
-  let proxy: FrmProxy;
-  const handlers = buildHandlers(controller, scriptName, () => proxy);
+  const proxyHolder: { current: FrmProxy | null } = { current: null };
+  const handlers = buildHandlers(controller, scriptName, () => proxyHolder.current!);
 
-  proxy = new Proxy({} as FrmProxy, {
+  const proxy: FrmProxy = new Proxy({} as FrmProxy, {
     get(_target, prop) {
       if (prop === 'doc') return controller.doc;
       if (prop === 'doctype') return controller.doctype;
@@ -160,5 +160,6 @@ export function createFrmProxy(controller: FormController, scriptName: string): 
     },
   });
 
+  proxyHolder.current = proxy;
   return proxy;
 }

@@ -50,15 +50,19 @@ export class FormControllerImpl implements IFormController {
     }
 
     get docname(): string {
-        return this.doc.name;
+        return this.is_single ? this.doctype : this.doc.name;
     }
 
     get meta(): DocTypeMeta {
         return this._meta;
     }
 
+    get is_single(): boolean {
+        return !!this._meta.issingle;
+    }
+
     get is_new(): boolean {
-        return this._isNew;
+        return this.is_single ? false : this._isNew;
     }
 
     get is_dirty(): boolean {
@@ -175,9 +179,9 @@ export class FormControllerImpl implements IFormController {
             throw new Error(`Required: ${labels.join(', ')}`);
         }
 
-        const docToSave: Document & { __islocal?: 0 | 1 } = this._isNew
+        const docToSave: Document & { __islocal?: 0 | 1 } = (this._isNew && !this.is_single)
             ? { ...this.doc, __islocal: 1 }
-            : this.doc;
+            : (this.is_single ? { ...this.doc, name: this.doctype, doctype: this.doctype } : this.doc);
 
         const { doc: savedDoc } = await this.client.saveDoc(docToSave, action);
 

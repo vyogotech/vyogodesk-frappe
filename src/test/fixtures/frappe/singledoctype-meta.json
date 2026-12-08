@@ -1,0 +1,132 @@
+{
+  "docs": [
+    {
+      "name": "System Settings",
+      "doctype": "DocType",
+      "module": "Core",
+      "issingle": 1,
+      "istable": 0,
+      "is_submittable": 0,
+      "custom": 0,
+      "read_only": 0,
+      "fields": [
+        {
+          "fieldname": "general_tab",
+          "fieldtype": "Tab Break",
+          "label": "General"
+        },
+        {
+          "fieldname": "general_sec",
+          "fieldtype": "Section Break",
+          "label": "System Defaults"
+        },
+        {
+          "fieldname": "system_name",
+          "fieldtype": "Data",
+          "label": "System Name",
+          "reqd": 1,
+          "default": "Frappe ERP"
+        },
+        {
+          "fieldname": "time_zone",
+          "fieldtype": "Select",
+          "label": "Time Zone",
+          "options": "Asia/Kolkata\nUTC\nAmerica/New_York\nEurope/London",
+          "default": "UTC"
+        },
+        {
+          "fieldname": "col_break_1",
+          "fieldtype": "Column Break"
+        },
+        {
+          "fieldname": "language",
+          "fieldtype": "Link",
+          "label": "Language",
+          "options": "Language",
+          "default": "en"
+        },
+        {
+          "fieldname": "date_format",
+          "fieldtype": "Select",
+          "label": "Date Format",
+          "options": "yyyy-mm-dd\ndd-mm-yyyy\nmm/dd/yyyy",
+          "default": "yyyy-mm-dd"
+        },
+        {
+          "fieldname": "security_tab",
+          "fieldtype": "Tab Break",
+          "label": "Security"
+        },
+        {
+          "fieldname": "session_sec",
+          "fieldtype": "Section Break",
+          "label": "Session Settings"
+        },
+        {
+          "fieldname": "session_expiry",
+          "fieldtype": "Int",
+          "label": "Session Expiry (Hours)",
+          "default": 24
+        },
+        {
+          "fieldname": "allow_consecutive_login_attempts",
+          "fieldtype": "Int",
+          "label": "Max Consecutive Login Attempts",
+          "default": 3
+        },
+        {
+          "fieldname": "col_break_2",
+          "fieldtype": "Column Break"
+        },
+        {
+          "fieldname": "enable_two_factor_auth",
+          "fieldtype": "Check",
+          "label": "Enable Two Factor Auth",
+          "default": 0
+        },
+        {
+          "fieldname": "force_user_to_reset_password",
+          "fieldtype": "Check",
+          "label": "Force User to Reset Password",
+          "default": 0
+        },
+        {
+          "fieldname": "backups_tab",
+          "fieldtype": "Tab Break",
+          "label": "Backups"
+        },
+        {
+          "fieldname": "backup_sec",
+          "fieldtype": "Section Break",
+          "label": "Backup Limits"
+        },
+        {
+          "fieldname": "backup_limit",
+          "fieldtype": "Int",
+          "label": "Number of Backups",
+          "default": 5
+        },
+        {
+          "fieldname": "setup_complete",
+          "fieldtype": "Check",
+          "label": "Setup Complete",
+          "default": 1,
+          "read_only": 1
+        }
+      ],
+      "permissions": [
+        {
+          "role": "System Manager",
+          "read": 1,
+          "write": 1,
+          "create": 0,
+          "delete": 0,
+          "submit": 0,
+          "cancel": 0,
+          "amend": 0,
+          "permlevel": 0
+        }
+      ]
+    }
+  ]
+}
