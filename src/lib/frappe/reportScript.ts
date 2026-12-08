@@ -16,7 +16,7 @@
 // in this codebase), and only their declarative `filters` array is read back.
 
 import { getFrappeClient } from '../api/client';
-import { getFrappeEvalContext } from './dynamicFilters';
+import { getFrappeEvalContext, type DynamicFilterContext } from './dynamicFilters';
 import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, isDeskRuntimeReady } from '../deskRuntime';
 
 export interface ReportFilter {
@@ -36,6 +36,7 @@ export interface ReportFilter {
 
 export interface ReportControllerBridge {
   get_filter_value: (fieldname: string) => unknown;
+  get_values?: () => Record<string, unknown>;
   set_filter_value: (fieldnameOrDict: string | Record<string, unknown>, value?: unknown) => void;
   refresh: () => void;
   filters?: ReportFilter[];
@@ -132,7 +133,7 @@ function autoStub(base: Record<string, unknown> = {}): any {
 }
 
 function buildScope(
-  ctx: { defaultCompany: string | null; currentFiscalYear: string | null },
+  ctx: DynamicFilterContext,
   state: { loading: boolean }
 ) {
   const queryReports: Record<string, { filters?: ReportFilter[] }> = {};
@@ -149,6 +150,10 @@ function buildScope(
       get_filter_value: (fieldname: string) => {
         if (state.loading) return undefined;
         return activeReportBridge ? activeReportBridge.get_filter_value(fieldname) : activeReportFilters[fieldname];
+      },
+      get_values: () => {
+        if (state.loading) return {};
+        return activeReportBridge?.get_values ? activeReportBridge.get_values() : { ...activeReportFilters };
       },
       set_filter_value: (fieldnameOrDict: string | Record<string, unknown>, value?: unknown) => {
         if (state.loading) return;
@@ -192,6 +197,13 @@ function buildScope(
     sys_defaults: { fiscal_year: ctx.currentFiscalYear, company: ctx.defaultCompany },
     boot: {
       sysdefaults: { fiscal_year: ctx.currentFiscalYear, company: ctx.defaultCompany },
+      current_fiscal_year: ctx.currentFiscalYear
+        ? [
+            ctx.currentFiscalYear,
+            ctx.fiscalYearStartDate ?? `${today().slice(0, 4)}-01-01`,
+            ctx.fiscalYearEndDate ?? `${today().slice(0, 4)}-12-31`,
+          ]
+        : undefined,
       developer_mode: 0,
       party_account_types: {
         Customer: 'Receivable',
@@ -221,12 +233,26 @@ function buildScope(
     },
   };
 
+  // Mirrors erpnext/public/js/utils.js:517:
+  //   get_fiscal_year(date, false) -> "2026-2027"
+  //   get_fiscal_year(date, true)  -> ["2026-2027", "2026-04-01", "2027-03-31"]
+  const getFiscalYear = (_date?: unknown, withDates?: unknown) => {
+    if (withDates) {
+      return [
+        ctx.currentFiscalYear ?? '',
+        ctx.fiscalYearStartDate ?? `${today().slice(0, 4)}-01-01`,
+        ctx.fiscalYearEndDate ?? `${today().slice(0, 4)}-12-31`,
+      ];
+    }
+    return ctx.currentFiscalYear;
+  };
+
   const erpnextBase: Record<string, unknown> = {
     utils: {
-      get_fiscal_year: () => ctx.currentFiscalYear,
+      get_fiscal_year: getFiscalYear,
       get_link_options: getLinkOptions,
     },
-    get_fiscal_year: () => ctx.currentFiscalYear,
+    get_fiscal_year: getFiscalYear,
   };
 
   return {
@@ -288,8 +314,20 @@ export function getReportFilterDefs(reportName: string): Promise<ReportFilter[]>
 
       const frappeProxy = values[0] as Record<string, unknown>;
       if (liveFrappe.boot) {
+        const bootWithFy = {
+          ...liveFrappe.boot,
+          current_fiscal_year:
+            liveFrappe.boot.current_fiscal_year ??
+            (ctx.currentFiscalYear
+              ? [
+                  ctx.currentFiscalYear,
+                  ctx.fiscalYearStartDate ?? `${today().slice(0, 4)}-01-01`,
+                  ctx.fiscalYearEndDate ?? `${today().slice(0, 4)}-12-31`,
+                ]
+              : undefined),
+        };
         Object.assign(frappeProxy, {
-          boot: liveFrappe.boot,
+          boot: bootWithFy,
           sys_defaults: liveFrappe.sys_defaults,
           user_defaults: liveFrappe.user_defaults,
         });

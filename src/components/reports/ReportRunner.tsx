@@ -502,7 +502,8 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
         setRows(result?.result ?? []);
       } catch (err) {
         console.error(`Failed to run report ${reportName}:`, err);
-        setError(err instanceof Error ? err.message : 'Failed to run report');
+        const rawMsg = err instanceof Error ? err.message : 'Failed to run report';
+        setError(rawMsg.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
         setColumns([]);
         setRows([]);
       } finally {
@@ -521,6 +522,7 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
     setActiveReportBridge({
       filters: filterDefs,
       get_filter_value: (fieldname: string) => latestFilterValuesRef.current[fieldname],
+      get_values: () => ({ ...latestFilterValuesRef.current }),
       set_filter_value: (fieldnameOrDict: string | Record<string, unknown>, value?: unknown) => {
         const updates =
           typeof fieldnameOrDict === 'string'

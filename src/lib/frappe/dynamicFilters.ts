@@ -17,9 +17,17 @@
 
 import { getFrappeClient } from '../api/client';
 
-interface DynamicFilterContext {
+export interface DynamicFilterContext {
   defaultCompany: string | null;
   currentFiscalYear: string | null;
+  fiscalYearStartDate: string | null;
+  fiscalYearEndDate: string | null;
+}
+
+interface FiscalYearRow {
+  name: string;
+  year_start_date?: string;
+  year_end_date?: string;
 }
 
 let contextPromise: Promise<DynamicFilterContext> | null = null;
@@ -48,11 +56,12 @@ function loadContext(): Promise<DynamicFilterContext> {
         })
         .then((rows) => rows?.[0]?.name ?? null)
         .catch(() => null),
-      // erpnext.utils.get_fiscal_year() resolves to the fiscal year containing today.
+      // erpnext.utils.get_fiscal_year() resolves to the fiscal year containing today
+      // (plus year_start_date / year_end_date for `get_fiscal_year(date, true)`).
       client
-        .call<{ name: string }[]>('frappe.client.get_list', {
+        .call<FiscalYearRow[]>('frappe.client.get_list', {
           doctype: 'Fiscal Year',
-          fields: ['name'],
+          fields: ['name', 'year_start_date', 'year_end_date'],
           filters: [
             ['year_start_date', '<=', new Date().toISOString().slice(0, 10)],
             ['year_end_date', '>=', new Date().toISOString().slice(0, 10)],
@@ -60,22 +69,27 @@ function loadContext(): Promise<DynamicFilterContext> {
           order_by: 'year_start_date desc',
           limit_page_length: 1,
         })
-        .then((rows) => rows?.[0]?.name ?? null)
+        .then((rows) => rows?.[0] ?? null)
         .catch(() => null),
       client
-        .call<{ name: string }[]>('frappe.client.get_list', {
+        .call<FiscalYearRow[]>('frappe.client.get_list', {
           doctype: 'Fiscal Year',
-          fields: ['name'],
+          fields: ['name', 'year_start_date', 'year_end_date'],
           order_by: 'year_end_date desc',
           limit_page_length: 1,
         })
-        .then((rows) => rows?.[0]?.name ?? null)
+        .then((rows) => rows?.[0] ?? null)
         .catch(() => null),
     ]);
 
+    const fy = activeFiscalYear || latestFiscalYear;
+    const todayYear = new Date().toISOString().slice(0, 4);
+
     return {
       defaultCompany: globalCompany || firstCompany || null,
-      currentFiscalYear: activeFiscalYear || latestFiscalYear || null,
+      currentFiscalYear: fy?.name ?? null,
+      fiscalYearStartDate: fy?.year_start_date ?? (fy?.name ? `${todayYear}-01-01` : null),
+      fiscalYearEndDate: fy?.year_end_date ?? (fy?.name ? `${todayYear}-12-31` : null),
     };
   })();
 
@@ -105,7 +119,7 @@ export async function getDefaultCompanyDefaults(): Promise<{ name: string; defau
 }
 
 /** The resolved values other evaluators need (report scripts, chart source configs). */
-export async function getFrappeEvalContext(): Promise<{ defaultCompany: string | null; currentFiscalYear: string | null }> {
+export async function getFrappeEvalContext(): Promise<DynamicFilterContext> {
   return loadContext();
 }
 
@@ -125,7 +139,12 @@ function buildScope(ctx: DynamicFilterContext) {
         typeof key === 'string' && key.toLowerCase() === 'company' ? ctx.defaultCompany : undefined,
     },
     sys_defaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany },
-    boot: { sysdefaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany } },
+    boot: {
+      sysdefaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany },
+      current_fiscal_year: fiscalYear
+        ? [fiscalYear, ctx.fiscalYearStartDate, ctx.fiscalYearEndDate]
+        : undefined,
+    },
     datetime: {
       now_date: todayStr,
       nowdate: todayStr,
@@ -145,9 +164,20 @@ function buildScope(ctx: DynamicFilterContext) {
     },
   };
 
-  // erpnext.utils.get_fiscal_year() returns the fiscal year NAME in the contexts these filters
-  // use it (from_fiscal_year / to_fiscal_year are Link fields to Fiscal Year).
-  const erpnext = { utils: { get_fiscal_year: () => fiscalYear } };
+  // Matches erpnext/public/js/utils.js:517:
+  //   with_dates = false -> "2026-2027"
+  //   with_dates = true  -> ["2026-2027", "2026-04-01", "2027-03-31"]
+  const getFiscalYear = (_date?: unknown, withDates?: unknown) => {
+    if (withDates) {
+      return [
+        fiscalYear ?? '',
+        ctx.fiscalYearStartDate ?? `${todayStr().slice(0, 4)}-01-01`,
+        ctx.fiscalYearEndDate ?? `${todayStr().slice(0, 4)}-12-31`,
+      ];
+    }
+    return fiscalYear;
+  };
+  const erpnext = { utils: { get_fiscal_year: getFiscalYear } };
 
   return { names: ['frappe', 'erpnext'], values: [frappe, erpnext] };
 }
