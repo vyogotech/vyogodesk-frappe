@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildSidebarTree, routeForSidebarItem, type SidebarItemRow } from '../sidebarItems';
+import {
+  buildSidebarTree,
+  isExternalOrServerUrl,
+  resolveExternalHref,
+  routeForSidebarItem,
+  type SidebarItemRow,
+} from '../sidebarItems';
 
 const link = (label: string, extra: Partial<SidebarItemRow> = {}): SidebarItemRow => ({
   type: 'Link',
@@ -145,5 +151,15 @@ describe('routeForSidebarItem', () => {
     expect(routeForSidebarItem({ type: 'Link', link_type: 'DocType' })).toBeNull();
     expect(routeForSidebarItem(link('x', { link_to: '   ' }))).toBeNull();
     expect(routeForSidebarItem(link('x', { link_type: 'URL', url: '' }))).toBeNull();
+  });
+
+  it('treats relative Frappe URL links like /banking as server/external URLs and resolves cross-origin base URLs', () => {
+    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' })).toBe(true);
+    expect(isExternalOrServerUrl({ route: 'https://docs.frappe.io', linkType: 'URL' })).toBe(true);
+    expect(isExternalOrServerUrl({ route: '/doctype/Bank Account', linkType: 'DocType' })).toBe(false);
+
+    expect(resolveExternalHref('/banking', '')).toBe('/banking');
+    expect(resolveExternalHref('/banking', 'https://erp.acme.com/')).toBe('https://erp.acme.com/banking');
+    expect(resolveExternalHref('https://docs.frappe.io', 'https://erp.acme.com')).toBe('https://docs.frappe.io');
   });
 });

@@ -7,8 +7,14 @@ import {
   SidebarMenuSubItem,
 } from '../ui/sidebar';
 import { resolveLucideIcon } from '../../lib/icons';
-import { FileText } from 'lucide-react';
-import { matchesNavRoute, type SidebarLinkNode } from '../../lib/frappe/sidebarItems';
+import { ExternalLink, FileText } from 'lucide-react';
+import {
+  isExternalOrServerUrl,
+  matchesNavRoute,
+  resolveExternalHref,
+  type SidebarLinkNode,
+} from '../../lib/frappe/sidebarItems';
+import { getRuntimeConfig } from '../../lib/api/config';
 
 interface NavLinkRowProps {
   item: SidebarLinkNode;
@@ -25,7 +31,10 @@ interface NavLinkRowProps {
  */
 export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowProps) {
   const Icon = !subItem && item.icon ? resolveLucideIcon(item.icon, FileText) : null;
-  const isExternal = Boolean(item.route && /^https?:\/\//i.test(item.route));
+  const isExternal = isExternalOrServerUrl(item);
+  const externalHref = item.route && isExternal
+    ? resolveExternalHref(item.route, getRuntimeConfig().backendUrl)
+    : undefined;
   const isActive = !isExternal && matchesNavRoute(currentPath, item.route);
 
   if (subItem) {
@@ -46,9 +55,10 @@ export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowPro
     return (
       <SidebarMenuSubItem>
         <SidebarMenuSubButton asChild isActive={isActive}>
-          {isExternal ? (
-            <a href={item.route} target="_blank" rel="noreferrer">
-              <span>{item.label}</span>
+          {isExternal && externalHref ? (
+            <a href={externalHref} target="_blank" rel="noreferrer" className="justify-between">
+              <span className="truncate">{item.label}</span>
+              <ExternalLink className="size-3 shrink-0 opacity-50" />
             </a>
           ) : (
             <Link to={item.route}>
@@ -80,10 +90,11 @@ export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowPro
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={isActive} tooltip={item.label}>
-        {isExternal ? (
-          <a href={item.route} target="_blank" rel="noreferrer">
+        {isExternal && externalHref ? (
+          <a href={externalHref} target="_blank" rel="noreferrer">
             {Icon && <Icon />}
-            <span>{item.label}</span>
+            <span className="flex-1 truncate">{item.label}</span>
+            <ExternalLink className="size-3 shrink-0 opacity-50" />
           </a>
         ) : (
           <Link to={item.route}>
