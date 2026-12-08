@@ -9,7 +9,7 @@ export const ReportView: React.FC = () => {
     return <div className="p-8 text-destructive">Report name not specified</div>;
   }
 
-  return <ReportRunner reportName={reportName} />;
+  return <ReportRunner key={reportName} reportName={reportName} />;
 };
 
 export default ReportView;
