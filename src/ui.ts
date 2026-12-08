@@ -18,7 +18,16 @@ export { PrintPreview } from './components/print/PrintPreview';
 export { ReportRunner } from './components/reports/ReportRunner';
 export { WorkspaceDashboard } from './components/WorkspaceDashboard';
 export { DashboardView, type DashboardViewProps } from './components/views/DashboardView';
+export {
+  SystemHealthReportView,
+  type SystemHealthReportViewProps,
+} from './components/views/SystemHealthReportView';
 export { ExtensionErrorBoundary } from './core/registry/ExtensionErrorBoundary';
+export { AIChatBar, type AIChatBarProps } from './components/AIChatBar';
+export {
+  A2uiSurfaceRenderer,
+  type A2uiSurfaceRendererProps,
+} from './components/ai/A2uiSurfaceRenderer';
 
 // Token-driven status badges (see docs/theming.md)
 export { StatusBadge, type StatusBadgeProps } from './components/StatusBadge';

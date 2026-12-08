@@ -11,7 +11,8 @@ import { useToast } from '../../hooks/use-toast';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
 import type { FormControllerImpl } from '../../controllers/FormController';
-import { Save, RotateCcw, ArrowLeft, Settings, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Save, RotateCcw, ArrowLeft, Settings, AlertCircle, RefreshCw } from 'lucide-react';
+import { SystemHealthReportView } from '../../components/views/SystemHealthReportView';
 
 export interface SingleDocTypeProps {
     doctype?: string;
@@ -28,6 +29,18 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
 }) => {
     const params = useParams<{ doctype: string }>();
     const doctype = propDoctype || params.doctype || '';
+
+    if (doctype === 'System Health Report') {
+        return <SystemHealthReportView onClose={onClose} />;
+    }
+
+    return <DefaultSingleDocType doctype={doctype} onClose={onClose} />;
+};
+
+const DefaultSingleDocType: React.FC<{ doctype: string; onClose?: () => void }> = ({
+    doctype,
+    onClose,
+}) => {
     const navigate = useNavigate();
     const { toast } = useToast();
     const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -88,8 +101,18 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
         }
     }, [reload, doctype, toast]);
 
-    // Keyboard shortcut: Cmd+S / Ctrl+S to save
+    const isReadOnlySingle = Boolean(
+        meta &&
+            (meta.is_virtual ||
+                meta.hide_toolbar ||
+                (Array.isArray(meta.permissions) &&
+                    meta.permissions.length > 0 &&
+                    !meta.permissions.some((p) => Boolean(p.write))))
+    );
+
+    // Keyboard shortcut: Cmd+S / Ctrl+S to save (disabled on read-only/virtual singles)
     useEffect(() => {
+        if (isReadOnlySingle) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                 e.preventDefault();
@@ -101,7 +124,7 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handleSave, isSaving]);
+    }, [handleSave, isSaving, isReadOnlySingle]);
 
     if (isLoading) {
         return <SingleDocTypeSkeleton doctype={doctype} />;
@@ -136,7 +159,7 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
     return (
         <FormStoreProvider value={store!}>
             <div className="min-h-screen bg-background">
-                <div className="container max-w-6xl mx-auto p-6 space-y-6">
+                <div className="w-full p-4 md:p-6 space-y-6">
                     {/* Header */}
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
                         <div className="space-y-1">
@@ -148,7 +171,7 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
                                     {meta.name}
                                 </h1>
                                 <Badge variant="secondary" className="font-medium text-xs">
-                                    Single DocType
+                                    {isReadOnlySingle ? 'Read-Only Single' : 'Single DocType'}
                                 </Badge>
                                 {meta.module && (
                                     <Badge variant="outline" className="text-muted-foreground text-xs">
@@ -157,8 +180,10 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
                                 )}
                             </div>
                             <p className="text-sm text-muted-foreground">
-                                Configure system-wide singleton settings for {meta.name}
-                                {isDirty && (
+                                {isReadOnlySingle
+                                    ? `Read-only live view for ${meta.name}`
+                                    : `Configure system-wide singleton settings for ${meta.name}`}
+                                {!isReadOnlySingle && isDirty && (
                                     <span className="inline-flex items-center gap-1 text-warning font-medium ml-2 text-xs">
                                         ● Unsaved changes
                                     </span>
@@ -177,25 +202,39 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
                                 </Button>
                             )}
 
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleReload}
-                                disabled={isSaving}
-                                title="Discard unsaved changes and reload from server"
-                            >
-                                <RotateCcw className="w-4 h-4 mr-1.5" /> Discard
-                            </Button>
+                            {isReadOnlySingle ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleReload}
+                                    disabled={isSaving}
+                                    title="Refresh from server"
+                                >
+                                    <RefreshCw className="w-4 h-4 mr-1.5" /> Refresh
+                                </Button>
+                            ) : (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleReload}
+                                        disabled={isSaving}
+                                        title="Discard unsaved changes and reload from server"
+                                    >
+                                        <RotateCcw className="w-4 h-4 mr-1.5" /> Discard
+                                    </Button>
 
-                            <Button
-                                size="sm"
-                                onClick={handleSave}
-                                disabled={isSaving}
-                                className={isDirty ? 'bg-primary shadow-sm' : ''}
-                            >
-                                <Save className="w-4 h-4 mr-1.5" />
-                                {isSaving ? 'Saving...' : isDirty ? 'Save Changes' : 'Saved'}
-                            </Button>
+                                    <Button
+                                        size="sm"
+                                        onClick={handleSave}
+                                        disabled={isSaving}
+                                        className={isDirty ? 'bg-primary shadow-sm' : ''}
+                                    >
+                                        <Save className="w-4 h-4 mr-1.5" />
+                                        {isSaving ? 'Saving...' : isDirty ? 'Save Changes' : 'Saved'}
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -231,33 +270,36 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
                                     setValue={setValue}
                                     doctype={doctype}
                                     frm={frm}
+                                    readOnly={isReadOnlySingle}
                                 />
 
-                                {/* Bottom Action Row */}
-                                <div className="flex justify-between items-center pt-6 border-t border-border mt-8">
-                                    <div className="text-xs text-muted-foreground">
-                                        Press <kbd className="px-1.5 py-0.5 rounded bg-muted border font-mono">⌘S</kbd> / <kbd className="px-1.5 py-0.5 rounded bg-muted border font-mono">Ctrl+S</kbd> to save
+                                {/* Bottom Action Row (hidden on read-only/virtual singles) */}
+                                {!isReadOnlySingle && (
+                                    <div className="flex justify-between items-center pt-6 border-t border-border mt-8">
+                                        <div className="text-xs text-muted-foreground">
+                                            Press <kbd className="px-1.5 py-0.5 rounded bg-muted border font-mono">⌘S</kbd> / <kbd className="px-1.5 py-0.5 rounded bg-muted border font-mono">Ctrl+S</kbd> to save
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={handleReload}
+                                                disabled={isSaving || !isDirty}
+                                            >
+                                                Reset
+                                            </Button>
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={isSaving}
+                                            >
+                                                <Save className="w-4 h-4 mr-1.5" />
+                                                {isSaving ? 'Saving...' : 'Save Settings'}
+                                            </Button>
+                                        </div>
                                     </div>
-                                    <div className="flex gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleReload}
-                                            disabled={isSaving || !isDirty}
-                                        >
-                                            Reset
-                                        </Button>
-                                        <Button
-                                            type="submit"
-                                            size="sm"
-                                            disabled={isSaving}
-                                        >
-                                            <Save className="w-4 h-4 mr-1.5" />
-                                            {isSaving ? 'Saving...' : 'Save Settings'}
-                                        </Button>
-                                    </div>
-                                </div>
+                                )}
                             </form>
                         </CardContent>
                     </Card>
@@ -291,6 +333,7 @@ interface FieldContext {
     setValue: (fieldname: string, value: unknown) => void;
     doctype: string;
     frm: FormControllerImpl | null;
+    readOnly?: boolean;
 }
 
 interface SingleFormContentProps extends FieldContext {
@@ -304,6 +347,7 @@ const SinglePlainFields: React.FC<FieldContext & { fields: DocField[] }> = ({
     setValue,
     doctype,
     frm,
+    readOnly,
 }) => (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {fields.map((field) => (
@@ -316,6 +360,7 @@ const SinglePlainFields: React.FC<FieldContext & { fields: DocField[] }> = ({
                 error={errors[field.fieldname]}
                 frm={frm}
                 doc={doc}
+                disabled={readOnly}
             />
         ))}
     </div>
@@ -373,6 +418,7 @@ const SingleSectionRenderer: React.FC<FieldContext & { section: FormSection }> =
     setValue,
     doctype,
     frm,
+    readOnly,
 }) => {
     const gridCols =
         section.columns.length === 1
@@ -397,6 +443,7 @@ const SingleSectionRenderer: React.FC<FieldContext & { section: FormSection }> =
                             error={errors[field.fieldname]}
                             frm={frm}
                             doc={doc}
+                            disabled={readOnly}
                         />
                     ))}
                 </div>

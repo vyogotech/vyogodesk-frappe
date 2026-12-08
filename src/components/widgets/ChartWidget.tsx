@@ -29,6 +29,47 @@ function stripHtmlTags(text: string): string {
   return text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function formatAxisTick(value: unknown): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value ?? '');
+  const abs = Math.abs(num);
+  if (abs >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${Math.round(num / 1_000)}k`;
+  return String(num);
+}
+
+/**
+ * Normalizes Frappe report chart datasets:
+ * - ERPNext ageing reports (`Accounts Receivable`, `Accounts Payable`) emit `type: "percentage"`
+ *   with one unnamed `{ values: [...] }` row per voucher; frappe-charts aggregates them column-wise.
+ * - Ensures every dataset has a unique `name` so Recharts keys & legends never collide.
+ */
+function normalizeReportDatasets(
+  labels: string[],
+  rawDatasets: { name?: string; values?: unknown[] }[]
+): { name: string; values: number[] }[] {
+  if (rawDatasets.length === 0) return [];
+  const allUnnamed = rawDatasets.every((ds) => !ds.name || !String(ds.name).trim());
+  if (rawDatasets.length > 1 && allUnnamed) {
+    const totals = labels.map((_, idx) =>
+      rawDatasets.reduce((sum, ds) => sum + (Number(ds.values?.[idx]) || 0), 0)
+    );
+    return [{ name: 'Total', values: totals }];
+  }
+
+  const seen = new Map<string, number>();
+  return rawDatasets.map((ds) => {
+    const base = (ds.name && String(ds.name).trim()) || 'Value';
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    const name = count === 1 ? base : `${base} (${count})`;
+    return {
+      name,
+      values: (ds.values || []).map((v) => Number(v) || 0),
+    };
+  });
+}
+
 export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 0 }: ChartProps) {
   const chartUid = useId().replace(/:/g, '');
   const [chartData, setChartData] = useState<ChartData | null>(null);
@@ -91,20 +132,19 @@ export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 
 
           const reportChart = reportResult?.chart;
           if (doc.use_report_chart && reportChart?.data?.labels?.length) {
-            const reportType = typeof reportChart.type === 'string' ? reportChart.type : '';
-            if (reportType) {
+            const docChartType = typeof doc.type === 'string' && doc.type ? doc.type : 'Line';
+            const reportType = typeof reportChart.type === 'string' ? reportChart.type.trim().toLowerCase() : '';
+            // Keep Dashboard Chart's Pie/Donut visualization when ERPNext reports emit `percentage`
+            // (e.g. Accounts Receivable / Payable Ageing).
+            if (reportType && !(reportType === 'percentage' && (docChartType === 'Donut' || docChartType === 'Pie'))) {
               setChartType(reportType.charAt(0).toUpperCase() + reportType.slice(1));
             }
             setIsStackedBar(Boolean(reportChart.barOptions?.stacked));
             setReportColors(reportChart.colors);
 
-            setChartData({
-              labels: reportChart.data.labels.map((l) => String(l)),
-              datasets: (reportChart.data.datasets || []).map((ds) => ({
-                name: ds.name || 'Value',
-                values: (ds.values || []).map((v) => Number(v) || 0),
-              })),
-            });
+            const labels = reportChart.data.labels.map((l) => String(l));
+            const datasets = normalizeReportDatasets(labels, reportChart.data.datasets || []);
+            setChartData({ labels, datasets });
             return;
           }
 
@@ -319,10 +359,10 @@ export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 
                 <ChartLegend content={<ChartLegendContent nameKey="name" />} />
               </PieChart>
             ) : chartType === 'Bar' || chartType === 'Percentage' ? (
-              <BarChart data={rows} margin={{ left: -15, right: 10, top: 20, bottom: 0 }}>
+              <BarChart data={rows} margin={{ left: 4, right: 12, top: 16, bottom: 0 }}>
                 <CartesianGrid vertical={false} strokeDasharray="3 3" strokeOpacity={0.5} className="stroke-border" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={12} tickFormatter={(value) => String(value).slice(0, 15)} />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={45} tickFormatter={(value) => Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(0)}k` : value} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={56} tickFormatter={formatAxisTick} />
                 <ChartTooltip cursor={{ fill: 'hsl(var(--muted) / 0.45)' }} content={<ChartTooltipContent indicator="dot" />} />
                 <ChartLegend content={<ChartLegendContent />} />
                 {chartData.datasets.map((ds, i) => {
@@ -340,7 +380,7 @@ export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 
                 })}
               </BarChart>
             ) : (
-              <AreaChart data={rows} margin={{ left: -15, right: 10, top: 20, bottom: 0 }}>
+              <AreaChart data={rows} margin={{ left: 4, right: 12, top: 16, bottom: 0 }}>
                 <defs>
                   {chartData.datasets.map((ds, i) => (
                     <linearGradient key={`${chartUid}-fill-${i}`} id={`${chartUid}-fill-${i}`} x1="0" y1="0" x2="0" y2="1">
@@ -351,7 +391,7 @@ export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 
                 </defs>
                 <CartesianGrid vertical={false} strokeDasharray="3 3" strokeOpacity={0.5} className="stroke-border" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={12} tickFormatter={(value) => String(value).slice(0, 15)} />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={45} tickFormatter={(value) => Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(0)}k` : value} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={56} tickFormatter={formatAxisTick} />
                 <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
                 <ChartLegend content={<ChartLegendContent />} />
                 {chartData.datasets.map((ds, i) => (
