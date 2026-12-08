@@ -161,6 +161,32 @@ function safeDecodePath(path: string): string {
 }
 
 /**
+ * Returns true when a sidebar link targets an external website OR a Frappe server-rendered
+ * standalone web app/page (`link_type === "URL"`, e.g. ERPNext's `/banking` SPA) that must
+ * bypass React Router instead of hitting this SPA's 404 catch-all.
+ */
+export function isExternalOrServerUrl(
+  item: Pick<SidebarLinkNode, 'route' | 'linkType'>
+): boolean {
+  if (!item.route) return false;
+  return item.linkType === 'URL' || /^https?:\/\//i.test(item.route);
+}
+
+/**
+ * Resolves an external or server-relative URL (`/banking`, `/app/...`, `https://...`) against
+ * the configured Frappe backend origin when running cross-origin; leaves same-origin paths
+ * untouched when served through a reverse proxy / Vite dev proxy.
+ */
+export function resolveExternalHref(route: string, backendBaseUrl?: string | null): string {
+  if (/^https?:\/\//i.test(route)) return route;
+  const base = (backendBaseUrl ?? '').trim().replace(/\/+$/, '');
+  if (base && route.startsWith('/')) {
+    return `${base}${route}`;
+  }
+  return route;
+}
+
+/**
  * Matches a React Router `pathname` (percent-encoded, possibly pointing at a child record such as
  * `/doctype/Sales%20Invoice/SINV-001`) against a sidebar item's route (`/doctype/Sales Invoice`).
  */
