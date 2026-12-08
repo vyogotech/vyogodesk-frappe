@@ -1,6 +1,6 @@
 /*
- * frappe-react-ui theme preset: blue brand.
- * Usage: import 'frappe-react-ui/styles.css'; import 'frappe-react-ui/themes/blue.css';
+ * vyogodesk-frappe theme preset: blue brand.
+ * Usage: import 'vyogodesk-frappe/styles.css'; import 'vyogodesk-frappe/themes/blue.css';
  * Overrides only brand tokens (primary, ring, sidebar accents); status/indicator tones unchanged.
  */
 :root {

@@ -3,7 +3,7 @@ name: frappe-api
 description: Correct patterns for talking to a Frappe backend from this app — which RPC to call for what, CSRF and auth, error/message parsing, and the server-state vs. UI-state boundary. Use whenever writing or reviewing code that fetches, saves, lists, or deletes a Document, or that touches useDocumentStore / DocumentModel / FormController / ListController.
 ---
 
-# Frappe API patterns for frappe-react-ui
+# Frappe API patterns for vyogodesk-frappe
 
 Full content lives in [`docs/agent-rules/frappe-api.md`](../../../docs/agent-rules/frappe-api.md)
 so it's readable by any agent working in this repo, not just Claude — read it before writing or

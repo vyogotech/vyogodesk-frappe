@@ -1,7 +1,13 @@
 {
-  "name": "frappe-react-ui",
+  "name": "vyogodesk-frappe",
   "private": true,
   "version": "0.0.0",
+  "description": "Modern, metadata-driven React + shadcn/ui replacement for Frappe Desk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vyogotech/vyogodesk-frappe.git"
+  },
+  "homepage": "https://github.com/vyogotech/vyogodesk-frappe#readme",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

@@ -1,8 +1,8 @@
-# Vyogo Desk for Frappe (`frappe-react-ui`)
+# Vyogo Desk for Frappe (`vyogodesk-frappe`)
 
 A modern, metadata-driven **React + shadcn/ui replacement for Frappe Desk** — usable both standalone and as an extensible library platform for vertical Frappe / ERPNext applications.
 
-Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata, Frappe v16 Sidebars & Desktop Icons, Dashboards, Script Reports, and Client Scripts — while letting downstream apps override individual DocTypes, navigation, branding, login flows, and design tokens without forking core code.
+Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata, Frappe v16 Sidebars & Desktop Icons, Dashboards, Script Reports, and Client Scripts — while letting downstream apps override individual DocTypes, navigation, branding, login flows, and design tokens without forking core code.
 
 <p align="center">
   <img src="docs/screenshots/vyogo-desk-demo.gif" alt="Vyogo Desk for Frappe live walkthrough" width="100%" />
@@ -57,7 +57,7 @@ Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-
 - **Frappe Client Script & Desk Compatibility:** Runs Frappe `Client Script` records (Form + List views), `frappe.ui.form.on`, `frm.set_query`, `frappe.call`, `frappe.set_route`, child-table hooks, and bundled Desk runtime APIs cleanly inside React.
 - **Keyboard-First & AI-Ready:** Global `⌘K` Command Palette, retained workspace context across sidebar navigation, and a switchable/dockable AI Assistant (`hidden` / `panel` / `sidebar` / `floating`, `⌘J`).
 - **Reactive Extension Platform (`ExtensionHost`):** Override DocType Forms/Lists/Prints, set per-DocType default view policies (`default` / `readonly` / `hidden`), register custom field renderers, routes, form buttons & slots, list bulk/row actions, `⌘K` commands, workspace widgets, client script hooks, and shell branding/login/theme.
-- **Library Consumption:** Consumed directly by downstream Vite + Tailwind repos via package exports (`frappe-react-ui`, `/sdk`, `/ui`, `/styles.css`, `/themes/*.css`, `/tailwind-preset`, `/vite`). See [`examples/extension-starter/`](examples/extension-starter/).
+- **Library Consumption:** Consumed directly by downstream Vite + Tailwind repos via package exports (`vyogodesk-frappe`, `/sdk`, `/ui`, `/styles.css`, `/themes/*.css`, `/tailwind-preset`, `/vite`). See [`examples/extension-starter/`](examples/extension-starter/).
 - **Design Tokens & Theming:** Full CSS variable token system (light default + dark mode, shadcn base palette, status tones, Frappe Desk indicator palette, comfortable/compact density, `--font-sans`) with optional presets (`themes/blue.css`, `themes/compact.css`) and a CI check (`npm run lint:colors`) blocking hardcoded palette classes outside `components/ui`.
 - **Flexible Deployment & Auth:** Supports runtime `/config.json` (`backendUrl`, `lockBackendUrl`), same-origin reverse-proxy/Kong deployments, cookie-first sessions (`AuthContext.establishSession` for social/SSO/custom auth), and rootless Podman `Containerfile` builds.
 
@@ -74,12 +74,12 @@ Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-
 
 ## Documentation
 
-- [**Extending `frappe-react-ui`**](docs/extensions.md) — `createFrappeApp`, `defineExtension`, every `host.*` API, `allowShell` security boundary, `establishSession`, runtime config, and Podman builds.
+- [**Extending `vyogodesk-frappe`**](docs/extensions.md) — `createFrappeApp`, `defineExtension`, every `host.*` API, `allowShell` security boundary, `establishSession`, runtime config, and Podman builds.
 - [**Theming & Design Tokens**](docs/theming.md) — Complete CSS token reference, `shell.theme` (`cssVars`, `darkCssVars`, `density`, `radius`, `fontFamily`), presets, shadcn themes, and dark mode.
 - [**Running Against a Live Bench**](docs/agent-rules/run-against-bench.md) — Booting an SNE Frappe container and verifying CORS/CSRF/E2E locally.
 - [**Frappe API Notes**](docs/agent-rules/frappe-api.md) — Verified Frappe RPC shapes, CSRF handling, and error parsing.
 - [**Baselines**](docs/BASELINE.md) — Recorded typecheck, lint-ratchet, test, and E2E milestones.
-- [**Extension Starter Template**](examples/extension-starter/) — Minimal downstream app consuming `frappe-react-ui` with its own `Containerfile`.
+- [**Extension Starter Template**](examples/extension-starter/) — Minimal downstream app consuming `vyogodesk-frappe` with its own `Containerfile`.
 
 ---
 
@@ -90,8 +90,8 @@ Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-
 Spin up both Frappe/ERPNext v16 (`http://localhost:8000`) and Vyogo Desk (`http://localhost:5173`) in one command:
 
 ```bash
-git clone https://github.com/vyogotech/frappe-react-ui.git
-cd frappe-react-ui
+git clone https://github.com/vyogotech/vyogodesk-frappe.git
+cd vyogodesk-frappe
 
 podman compose up
 ```
@@ -103,8 +103,8 @@ Then open **http://localhost:5173** and sign in with `Administrator` / `admin`.
 **Prerequisites:** Node.js 22+ and a running Frappe instance (see [Running Against a Live Bench](docs/agent-rules/run-against-bench.md)).
 
 ```bash
-git clone https://github.com/vyogotech/frappe-react-ui.git
-cd frappe-react-ui
+git clone https://github.com/vyogotech/vyogodesk-frappe.git
+cd vyogodesk-frappe
 
 npm ci
 npm run dev
@@ -124,22 +124,22 @@ For production or cross-origin deployments, configure `/config.json` (or `VITE_B
 ### Container Build (Podman)
 
 ```bash
-podman build -f Containerfile -t frappe-react-ui:latest .
+podman build -f Containerfile -t vyogodesk-frappe:latest .
 podman run --rm -p 8080:8080 \
   -e BACKEND_URL="" \
   -e LOCK_BACKEND_URL="true" \
-  frappe-react-ui:latest
+  vyogodesk-frappe:latest
 ```
 
 ---
 
-## Building a Branded App on Top of `frappe-react-ui`
+## Building a Branded App on Top of `vyogodesk-frappe`
 
-Create a downstream repo (see [`examples/extension-starter/`](examples/extension-starter/)) that depends on `frappe-react-ui` and passes your bundled extension(s) to `createFrappeApp`:
+Create a downstream repo (see [`examples/extension-starter/`](examples/extension-starter/)) that depends on `vyogodesk-frappe` and passes your bundled extension(s) to `createFrappeApp`:
 
 ```tsx
 // src/extension.tsx
-import { defineExtension } from 'frappe-react-ui/sdk';
+import { defineExtension } from 'vyogodesk-frappe/sdk';
 
 export const myExtension = defineExtension({
   name: 'acme-ops',
@@ -163,8 +163,8 @@ export const myExtension = defineExtension({
 
 ```ts
 // src/main.tsx
-import 'frappe-react-ui/styles.css';
-import { createFrappeApp } from 'frappe-react-ui';
+import 'vyogodesk-frappe/styles.css';
+import { createFrappeApp } from 'vyogodesk-frappe';
 import { myExtension } from './extension';
 
 void createFrappeApp({ extensions: [myExtension] });

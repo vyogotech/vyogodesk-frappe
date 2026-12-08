@@ -1,5 +1,5 @@
 import './index.css';
-import { createFrappeApp } from 'frappe-react-ui';
+import { createFrappeApp } from 'vyogodesk-frappe';
 import { starterExtension } from './extension';
 
 void createFrappeApp({

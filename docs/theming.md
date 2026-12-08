@@ -1,11 +1,11 @@
-# Theming `frappe-react-ui`
+# Theming `vyogodesk-frappe`
 
 Every screen (the Desk fallback views, forms, lists, widgets, and the shell) takes its colours, density, radius and font from **CSS design tokens**. You re-skin the app by overriding tokens. Component code stays as it is.
 
 There are three ways to set tokens. They stack in this order, and later ones win:
 
-1. **Defaults** come from `frappe-react-ui/styles.css`.
-2. **Presets** are optional CSS files: `frappe-react-ui/themes/*.css`.
+1. **Defaults** come from `vyogodesk-frappe/styles.css`.
+2. **Presets** are optional CSS files: `vyogodesk-frappe/themes/*.css`.
 3. **Runtime** values come from `host.shell.configure({ theme })`, which only bundled extensions can call.
 
 ---
@@ -99,9 +99,9 @@ host.shell.configure({ theme: { fontFamily: '"Plus Jakarta Sans", sans-serif' } 
 ## Presets
 
 ```ts
-import 'frappe-react-ui/styles.css';
-import 'frappe-react-ui/themes/blue.css';    // blue primary + matching ring and sidebar (light + dark)
-import 'frappe-react-ui/themes/compact.css'; // compact density, always on
+import 'vyogodesk-frappe/styles.css';
+import 'vyogodesk-frappe/themes/blue.css';    // blue primary + matching ring and sidebar (light + dark)
+import 'vyogodesk-frappe/themes/compact.css'; // compact density, always on
 ```
 
 Presets are plain CSS that only override declared tokens. Import them after `styles.css`. If users need to switch density at runtime, use `shell.theme.density` instead of `compact.css`.
@@ -119,10 +119,10 @@ The `.dark` class on `<html>` (managed by the built-in ThemeProvider) switches e
 ## Writing theme-friendly components
 
 - Use token utilities (`bg-primary`, `text-muted-foreground`, `text-success`, `bg-warning/10`), not Tailwind palette classes (`bg-blue-600`, `text-gray-500`).
-- For statuses, use `StatusBadge` from `frappe-react-ui/ui`:
+- For statuses, use `StatusBadge` from `vyogodesk-frappe/ui`:
 
   ```tsx
-  import { StatusBadge, docstatusTone } from 'frappe-react-ui/ui';
+  import { StatusBadge, docstatusTone } from 'vyogodesk-frappe/ui';
 
   <StatusBadge tone="success">Paid</StatusBadge>
   <StatusBadge indicator={state.color}>{doc.status}</StatusBadge>   // Frappe colour name

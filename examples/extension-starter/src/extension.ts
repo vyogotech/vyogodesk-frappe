@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { Sparkles } from 'lucide-react';
-import { defineExtension, type ExtensionHost } from 'frappe-react-ui/sdk';
+import { defineExtension, type ExtensionHost } from 'vyogodesk-frappe/sdk';
 import { CustomTaskList, StarterOverviewPage } from './views/StarterViews';
 
 export const starterExtension = defineExtension({

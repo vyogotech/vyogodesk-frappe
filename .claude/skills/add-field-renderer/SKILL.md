@@ -1,6 +1,6 @@
 ---
 name: add-field-renderer
-description: Recipe for adding or overriding a field renderer in frappe-react-ui's metadata-driven form engine — the FieldRegistry/DocTypeRegistry/FieldDispatcher contract, where to register at which scope, and the known gotchas that have caused real bugs. Use whenever adding support for a new Frappe fieldtype, or overriding how one specific doctype/field renders.
+description: Recipe for adding or overriding a field renderer in vyogodesk-frappe's metadata-driven form engine — the FieldRegistry/DocTypeRegistry/FieldDispatcher contract, where to register at which scope, and the known gotchas that have caused real bugs. Use whenever adding support for a new Frappe fieldtype, or overriding how one specific doctype/field renders.
 ---
 
 # Adding a field renderer

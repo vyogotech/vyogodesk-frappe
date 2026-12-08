@@ -38,10 +38,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Smoke-test extension-starter consuming frappe-react-ui
+      - name: Smoke-test extension-starter consuming vyogodesk-frappe
         run: |
           # Install from a packed tarball (like a github:/npm install) rather than a file: symlink,
-          # which would pull frappe-react-ui's own node_modules/@types/react in as a second copy.
+          # which would pull vyogodesk-frappe's own node_modules/@types/react in as a second copy.
           PACK_DIR=$(mktemp -d)
           TGZ=$(npm pack --silent --pack-destination "$PACK_DIR")
           TMP_DIR=$(mktemp -d)
@@ -50,7 +50,7 @@ jobs:
             const fs = require('fs');
             const p = require('path').join(process.argv[1], 'package.json');
             const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
-            pkg.dependencies['frappe-react-ui'] = 'file:' + process.argv[2];
+            pkg.dependencies['vyogodesk-frappe'] = 'file:' + process.argv[2];
             fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
           " "$TMP_DIR" "$PACK_DIR/$TGZ"
           cd "$TMP_DIR"
@@ -64,7 +64,7 @@ jobs:
             echo "podman not preinstalled — installing..."
             sudo apt-get update && sudo apt-get install -y podman
           fi
-          podman build -f Containerfile -t frappe-react-ui:ci .
+          podman build -f Containerfile -t vyogodesk-frappe:ci .
 
   e2e:
     name: e2e (login -> read -> write, same-site cross-origin)
