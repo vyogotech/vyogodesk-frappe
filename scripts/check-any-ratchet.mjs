@@ -7,12 +7,12 @@
 
 import { execFileSync } from 'node:child_process';
 
-// Recorded 2026-12-08 after Platform Extensibility, Library Packaging & Design Tokens
+// Recorded 2026-12-08 after DatePickers, Desk Field Renderers, List Filters & Calendar/Kanban Views
 // (see docs/BASELINE.md). Lower only, and only when the drop is genuine (a real fix),
 // not by excluding files from lint's scope.
 const BASELINES = {
-  totalErrors: 49,
-  noExplicitAny: 48,
+  totalErrors: 46,
+  noExplicitAny: 45,
 };
 
 function run() {

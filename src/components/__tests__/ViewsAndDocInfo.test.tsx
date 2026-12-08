@@ -55,10 +55,24 @@ vi.mock('../../lib/frappe', () => ({
   }),
 }));
 
-// ReportRunner talks to the FrappeClient directly (not the deprecated shim).
+// ReportRunner, KanbanView, and CalendarView talk to FrappeClient directly (not the deprecated shim).
 vi.mock('../../lib/api/client', () => ({
   getFrappeClient: () => ({
     call: (method: string, args?: unknown) => callMock(method, args).then((r: any) => r?.message ?? r),
+    getList: async (args: { doctype: string; fields?: string[] }) => {
+      if (args.doctype === 'Calendar View') {
+        return { rows: [], keys: [], totalCount: 0, hasMore: false };
+      }
+      const rows = (await getDocListMock(args.doctype, args)) as Record<string, unknown>[];
+      return {
+        rows: rows ?? [],
+        keys: args.fields ?? [],
+        totalCount: (rows ?? []).length,
+        hasMore: false,
+      };
+    },
+    getMeta: () => Promise.reject(new Error('No meta mocked')),
+    getDoc: () => Promise.reject(new Error('No doc mocked')),
   }),
 }));
 

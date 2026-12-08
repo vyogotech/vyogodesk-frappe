@@ -19,6 +19,7 @@ export type FrappeFieldType =
     | 'Small Text'
     | 'Long Text'
     | 'Int'
+    | 'Long Int'
     | 'Float'
     | 'Currency'
     | 'Percent'
@@ -41,7 +42,10 @@ export type FrappeFieldType =
     | 'Button'
     | 'Heading'
     | 'Barcode'
-    | 'JSON';
+    | 'JSON'
+    | 'Phone'
+    | 'Autocomplete'
+    | 'Icon';
 
 /**
  * Frappe emits 0|1 for boolean-ish fields over the wire, not JS `boolean` — `field.reqd === true`

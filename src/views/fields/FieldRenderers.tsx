@@ -1,12 +1,93 @@
-import React from 'react';
-import type { FieldRendererProps, FrappeFieldType } from '../../core/types';
+import React, { useId, useMemo } from 'react';
+import { Clock, Image as ImageIcon } from 'lucide-react';
+import type { FieldRenderer, FieldRendererProps, FrappeFieldType } from '../../core/types';
 import { FieldRegistry } from '../../core/registry/FieldRegistry';
+import { cn } from '../../lib/utils';
+import { resolveLucideIcon } from '../../lib/icons';
+import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Checkbox } from '../../components/ui/checkbox';
+import { DatePicker, DateTimePicker, parseIsoDate } from '../../components/ui/date-picker';
+import { AttachField, AttachImageField } from './AttachField';
+import { DurationField } from './DurationField';
 import { LinkField } from './LinkField';
 import { TableField } from './TableField';
+import { TableMultiSelectField } from './TableMultiSelectField';
+
+function pad2(n: number): string {
+    return String(n).padStart(2, '0');
+}
+
+function normalizeTimeValue(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!match) return trimmed;
+    const hh = pad2(Number(match[1]));
+    const mm = match[2];
+    const ss = match[3] ?? '00';
+    return `${hh}:${mm}:${ss}`;
+}
+
+interface DateFieldConstraints {
+    minDate?: Date;
+    maxDate?: Date;
+    disabledDates?: string[];
+}
+
+function parseDateFieldOptions(options?: string): DateFieldConstraints {
+    if (!options) return {};
+    const trimmed = options.trim();
+    if (!trimmed.startsWith('{')) return {};
+    try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        const record = parsed as Record<string, unknown>;
+        const minDate =
+            typeof record.min_date === 'string' ? parseIsoDate(record.min_date) : undefined;
+        const maxDate =
+            typeof record.max_date === 'string' ? parseIsoDate(record.max_date) : undefined;
+        const disabledDates = Array.isArray(record.disabled_dates)
+            ? record.disabled_dates.filter((d): d is string => typeof d === 'string')
+            : undefined;
+        return { minDate, maxDate, disabledDates };
+    } catch {
+        return {};
+    }
+}
+
+function resolveImageSrc(
+    value: unknown,
+    options?: string,
+    doc?: Record<string, unknown>
+): string {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (options) {
+        const trimmed = options.trim();
+        if (/^(https?:\/\/|\/|data:image\/)/i.test(trimmed)) return trimmed;
+        if (doc && typeof doc[trimmed] === 'string' && String(doc[trimmed]).trim()) {
+            return String(doc[trimmed]).trim();
+        }
+    }
+    return '';
+}
+
+function stripHtmlToText(raw: string): string {
+    return raw
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+}
+
+function asFieldRenderer<T>(renderer: FieldRenderer<T>): FieldRenderer {
+    return renderer as unknown as FieldRenderer;
+}
 
 // ============================================================================
 // Data Field - Basic text input
@@ -28,6 +109,108 @@ export const DataField: React.FC<FieldRendererProps<string>> = ({
             disabled={disabled || field.read_only}
             className={error ? 'border-destructive' : ''}
         />
+    );
+};
+
+// ============================================================================
+// Phone Field
+// ============================================================================
+
+export const PhoneField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+    onChange,
+    disabled,
+    error,
+}) => {
+    return (
+        <Input
+            type="tel"
+            placeholder={`Enter ${field.label?.toLowerCase() || 'phone'}`}
+            value={value || ''}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled || field.read_only}
+            className={error ? 'border-destructive' : ''}
+        />
+    );
+};
+
+// ============================================================================
+// Autocomplete Field - Datalist-backed input from newline-separated options
+// ============================================================================
+
+export const AutocompleteField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+    onChange,
+    disabled,
+    error,
+}) => {
+    const listId = useId();
+    const options = useMemo(
+        () =>
+            (field.options || '')
+                .split('\n')
+                .map((opt) => opt.trim())
+                .filter(Boolean),
+        [field.options]
+    );
+
+    return (
+        <>
+            <Input
+                type="text"
+                list={options.length > 0 ? listId : undefined}
+                placeholder={`Enter ${field.label?.toLowerCase() || field.fieldname}`}
+                value={value || ''}
+                onChange={(e) => onChange(e.target.value)}
+                disabled={disabled || field.read_only}
+                className={error ? 'border-destructive' : ''}
+            />
+            {options.length > 0 && (
+                <datalist id={listId}>
+                    {options.map((opt) => (
+                        <option key={opt} value={opt} />
+                    ))}
+                </datalist>
+            )}
+        </>
+    );
+};
+
+// ============================================================================
+// Icon Field - Input with live Lucide icon preview
+// ============================================================================
+
+export const IconField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+    onChange,
+    disabled,
+    error,
+}) => {
+    const iconName = typeof value === 'string' && value.trim() ? value.trim() : undefined;
+    const PreviewIcon = resolveLucideIcon(iconName);
+
+    return (
+        <div className="flex items-center gap-2">
+            <div
+                data-testid="icon-field-preview"
+                title={iconName || 'Default icon'}
+                aria-hidden="true"
+                className="flex h-control w-[var(--control-height)] shrink-0 items-center justify-center rounded-md border border-input bg-muted/50 text-foreground"
+            >
+                <PreviewIcon className="h-4 w-4" />
+            </div>
+            <Input
+                type="text"
+                placeholder={`Enter ${field.label?.toLowerCase() || 'icon name'}`}
+                value={value || ''}
+                onChange={(e) => onChange(e.target.value)}
+                disabled={disabled || field.read_only}
+                className={error ? 'border-destructive' : ''}
+            />
+        </div>
     );
 };
 
@@ -80,6 +263,61 @@ export const SmallTextField: React.FC<FieldRendererProps<string>> = TextField;
 export const LongTextField: React.FC<FieldRendererProps<string>> = (props) => (
     <TextField {...props} />
 );
+
+// ============================================================================
+// Code & JSON Field
+// ============================================================================
+
+export const CodeField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+    onChange,
+    disabled,
+    error,
+}) => {
+    const isJsonField =
+        field.fieldtype === 'JSON' || field.options?.trim().toUpperCase() === 'JSON';
+
+    const jsonStatus = useMemo<{ valid: boolean; error?: string } | null>(() => {
+        if (!isJsonField || !value || !value.trim()) return null;
+        try {
+            JSON.parse(value);
+            return { valid: true };
+        } catch (err) {
+            return {
+                valid: false,
+                error: err instanceof Error ? err.message : 'Invalid JSON',
+            };
+        }
+    }, [isJsonField, value]);
+
+    return (
+        <div className="space-y-1">
+            <Textarea
+                placeholder={`Enter ${field.label?.toLowerCase() || field.fieldname}`}
+                value={value || ''}
+                onChange={(e) => onChange(e.target.value)}
+                disabled={disabled || field.read_only}
+                spellCheck={false}
+                className={cn(
+                    'min-h-[120px] font-mono text-xs',
+                    (error || (jsonStatus && !jsonStatus.valid)) && 'border-destructive'
+                )}
+            />
+            {jsonStatus && (
+                <p
+                    role={jsonStatus.valid ? 'status' : 'alert'}
+                    className={cn(
+                        'text-xs',
+                        jsonStatus.valid ? 'text-success' : 'text-destructive'
+                    )}
+                >
+                    {jsonStatus.valid ? 'Valid JSON' : `Invalid JSON: ${jsonStatus.error}`}
+                </p>
+            )}
+        </div>
+    );
+};
 
 // ============================================================================
 // Numeric Fields
@@ -245,13 +483,20 @@ export const DateField: React.FC<FieldRendererProps<string>> = ({
     disabled,
     error,
 }) => {
+    const constraints = useMemo(() => parseDateFieldOptions(field.options), [field.options]);
+
     return (
-        <Input
-            type="date"
-            value={value ? value.split(' ')[0] : ''}
-            onChange={(e) => onChange(e.target.value)}
-            disabled={disabled || field.read_only}
-            className={error ? 'border-destructive' : ''}
+        <DatePicker
+            id={field.fieldname}
+            value={value || ''}
+            onChange={onChange}
+            placeholder={`Select ${field.label?.toLowerCase() || 'date'}`}
+            disabled={Boolean(disabled || field.read_only)}
+            error={Boolean(error)}
+            minDate={constraints.minDate}
+            maxDate={constraints.maxDate}
+            disabledDates={constraints.disabledDates}
+            aria-label={field.label || field.fieldname}
         />
     );
 };
@@ -264,12 +509,14 @@ export const DatetimeField: React.FC<FieldRendererProps<string>> = ({
     error,
 }) => {
     return (
-        <Input
-            type="datetime-local"
-            value={value ? value.replace(' ', 'T').substring(0, 16) : ''}
-            onChange={(e) => onChange(e.target.value.replace('T', ' '))}
-            disabled={disabled || field.read_only}
-            className={error ? 'border-destructive' : ''}
+        <DateTimePicker
+            id={field.fieldname}
+            value={value || ''}
+            onChange={onChange}
+            placeholder={`Select ${field.label?.toLowerCase() || 'date & time'}`}
+            disabled={Boolean(disabled || field.read_only)}
+            error={Boolean(error)}
+            aria-label={field.label || field.fieldname}
         />
     );
 };
@@ -281,22 +528,121 @@ export const TimeField: React.FC<FieldRendererProps<string>> = ({
     disabled,
     error,
 }) => {
+    const isDisabled = Boolean(disabled || field.read_only);
+    const displayValue = value ? normalizeTimeValue(value) : '';
+
+    const handleNow = () => {
+        if (isDisabled) return;
+        const now = new Date();
+        onChange(`${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`);
+    };
+
     return (
-        <Input
-            type="time"
-            value={value || ''}
-            onChange={(e) => onChange(e.target.value)}
-            disabled={disabled || field.read_only}
-            className={error ? 'border-destructive' : ''}
-        />
+        <div className="flex items-center gap-1.5">
+            <Input
+                type="time"
+                step={1}
+                aria-label={field.label || field.fieldname}
+                value={displayValue}
+                onChange={(e) => onChange(normalizeTimeValue(e.target.value))}
+                disabled={isDisabled}
+                className={cn('h-control flex-1', error && 'border-destructive')}
+            />
+            {!isDisabled && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleNow}
+                    className="h-control shrink-0 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                    title="Set current time"
+                >
+                    <Clock className="h-3.5 w-3.5" />
+                    Now
+                </Button>
+            )}
+        </div>
     );
 };
 
 // ============================================================================
-// Link Field - Reference to another DocType
+// Static / Display / Action Fields
 // ============================================================================
 
-// LinkField is now imported from ./LinkField.tsx
+export const ButtonField: React.FC<FieldRendererProps<unknown>> = ({
+    field,
+    disabled,
+    frm,
+}) => {
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => frm?.trigger(field.fieldname)}
+            disabled={Boolean(disabled || field.read_only)}
+        >
+            {field.label || field.fieldname}
+        </Button>
+    );
+};
+
+export const HeadingField: React.FC<FieldRendererProps<unknown>> = ({
+    field,
+    value,
+}) => {
+    return (
+        <h4 className="pt-1 text-base font-semibold tracking-tight text-foreground">
+            {field.label || String(value ?? '')}
+        </h4>
+    );
+};
+
+export const ImageField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+    doc,
+}) => {
+    const src = resolveImageSrc(value, field.options, doc);
+
+    if (!src) {
+        return (
+            <div className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 text-xs text-muted-foreground">
+                <ImageIcon className="h-5 w-5" />
+                <span>No image</span>
+            </div>
+        );
+    }
+
+    return (
+        <div className="inline-flex overflow-hidden rounded-md border border-border bg-muted/20 p-1">
+            <img
+                src={src}
+                alt={field.label || field.fieldname}
+                className="max-h-48 max-w-full rounded-sm object-contain"
+            />
+        </div>
+    );
+};
+
+export const HtmlField: React.FC<FieldRendererProps<string>> = ({
+    field,
+    value,
+}) => {
+    const rawContent =
+        typeof value === 'string' && value.trim()
+            ? value
+            : typeof field.options === 'string'
+                ? field.options
+                : '';
+    const safePreview = stripHtmlToText(rawContent);
+
+    return (
+        <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm text-foreground whitespace-pre-wrap">
+            {safePreview || <span className="text-muted-foreground">-</span>}
+        </div>
+    );
+};
 
 // ============================================================================
 // Color Field
@@ -375,47 +721,50 @@ export const ReadOnlyField: React.FC<FieldRendererProps<unknown>> = ({
 // ============================================================================
 
 export function registerDefaultFieldRenderers(): void {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const renderers: Record<FrappeFieldType, React.ComponentType<FieldRendererProps<any>>> = {
-        'Data': DataField,
-        'Password': PasswordField,
-        'Text': TextField,
-        'Small Text': SmallTextField,
-        'Long Text': LongTextField,
-        'Text Editor': TextField,
-        'Code': TextField,
-        'HTML Editor': TextField,
-        'Markdown Editor': TextField,
-        'Int': IntField,
-        'Float': FloatField,
-        'Currency': CurrencyField,
-        'Percent': PercentField,
-        'Select': SelectField,
-        'Check': CheckField,
-        'Date': DateField,
-        'Datetime': DatetimeField,
-        'Time': TimeField,
-        'Duration': DataField,
-        'Link': LinkField,
-        'Dynamic Link': LinkField,
-        'Color': ColorField,
-        'Rating': RatingField,
-        'Read Only': ReadOnlyField,
-        'Attach': DataField,
-        'Attach Image': DataField,
-        'Table': TableField,
-        'Table MultiSelect': TableField,
-        'Signature': DataField,
-        'Geolocation': DataField,
-        'Barcode': DataField,
-        'JSON': TextField,
-        'Section Break': DataField,
-        'Column Break': DataField,
-        'Tab Break': DataField,
-        'HTML': DataField,
-        'Image': DataField,
-        'Button': DataField,
-        'Heading': DataField,
+    const renderers: Record<FrappeFieldType, FieldRenderer> = {
+        'Data': asFieldRenderer(DataField),
+        'Password': asFieldRenderer(PasswordField),
+        'Phone': asFieldRenderer(PhoneField),
+        'Autocomplete': asFieldRenderer(AutocompleteField),
+        'Icon': asFieldRenderer(IconField),
+        'Text': asFieldRenderer(TextField),
+        'Small Text': asFieldRenderer(SmallTextField),
+        'Long Text': asFieldRenderer(LongTextField),
+        'Text Editor': asFieldRenderer(TextField),
+        'Code': asFieldRenderer(CodeField),
+        'HTML Editor': asFieldRenderer(TextField),
+        'Markdown Editor': asFieldRenderer(TextField),
+        'Int': asFieldRenderer(IntField),
+        'Long Int': asFieldRenderer(IntField),
+        'Float': asFieldRenderer(FloatField),
+        'Currency': asFieldRenderer(CurrencyField),
+        'Percent': asFieldRenderer(PercentField),
+        'Select': asFieldRenderer(SelectField),
+        'Check': asFieldRenderer(CheckField),
+        'Date': asFieldRenderer(DateField),
+        'Datetime': asFieldRenderer(DatetimeField),
+        'Time': asFieldRenderer(TimeField),
+        'Duration': asFieldRenderer(DurationField),
+        'Link': asFieldRenderer(LinkField),
+        'Dynamic Link': asFieldRenderer(LinkField),
+        'Color': asFieldRenderer(ColorField),
+        'Rating': asFieldRenderer(RatingField),
+        'Read Only': asFieldRenderer(ReadOnlyField),
+        'Attach': asFieldRenderer(AttachField),
+        'Attach Image': asFieldRenderer(AttachImageField),
+        'Table': asFieldRenderer(TableField),
+        'Table MultiSelect': asFieldRenderer(TableMultiSelectField),
+        'Signature': asFieldRenderer(DataField),
+        'Geolocation': asFieldRenderer(DataField),
+        'Barcode': asFieldRenderer(DataField),
+        'JSON': asFieldRenderer(CodeField),
+        'Section Break': asFieldRenderer(DataField),
+        'Column Break': asFieldRenderer(DataField),
+        'Tab Break': asFieldRenderer(DataField),
+        'HTML': asFieldRenderer(HtmlField),
+        'Image': asFieldRenderer(ImageField),
+        'Button': asFieldRenderer(ButtonField),
+        'Heading': asFieldRenderer(HeadingField),
     };
 
     for (const [fieldType, renderer] of Object.entries(renderers)) {
@@ -424,4 +773,3 @@ export function registerDefaultFieldRenderers(): void {
 
     console.log('[FieldRenderers] Registered default renderers for', Object.keys(renderers).length, 'field types');
 }
-
