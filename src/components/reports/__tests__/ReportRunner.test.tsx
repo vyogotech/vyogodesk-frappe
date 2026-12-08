@@ -25,6 +25,8 @@ vi.mock('../../../lib/frappe/dynamicFilters', () => ({
   getFrappeEvalContext: vi.fn().mockResolvedValue({
     defaultCompany: 'Acme Corp',
     currentFiscalYear: '2026-2027',
+    fiscalYearStartDate: '2026-04-01',
+    fiscalYearEndDate: '2027-03-31',
   }),
 }));
 
@@ -180,6 +182,58 @@ describe('ReportRunner Link, Dynamic Link, MultiSelectList filters & clickable c
           filters: expect.objectContaining({
             company: 'Globex Inc',
             account: ['Cash - AC'],
+          }),
+        })
+      );
+    });
+  });
+
+  it('resolves erpnext.utils.get_fiscal_year(date, true) to [name, start_date, end_date] for Job Card Summary', async () => {
+    callMock.mockImplementation(async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'frappe.client.get_value' && args?.doctype === 'Global Defaults') {
+        return { default_company: 'vyogo tech' };
+      }
+      if (method === 'frappe.client.get_list' && args?.doctype === 'Fiscal Year') {
+        return [{ name: '2026-2027', year_start_date: '2026-04-01', year_end_date: '2027-03-31' }];
+      }
+      if (method === 'frappe.desk.query_report.get_script') {
+        return {
+          filters: [],
+          script: `
+            frappe.query_reports["Job Card Summary"] = {
+              filters: [
+                { fieldname: "fiscal_year", label: "Fiscal Year", fieldtype: "Link", options: "Fiscal Year",
+                  default: erpnext.utils.get_fiscal_year(frappe.datetime.get_today()) },
+                { fieldname: "from_date", label: "From Posting Date", fieldtype: "Date",
+                  default: erpnext.utils.get_fiscal_year(frappe.datetime.get_today(), true)[1], reqd: 1 },
+                { fieldname: "to_date", label: "To Posting Date", fieldtype: "Date",
+                  default: erpnext.utils.get_fiscal_year(frappe.datetime.get_today(), true)[2], reqd: 1 }
+              ]
+            };
+          `,
+        };
+      }
+      if (method === 'frappe.desk.query_report.run') {
+        return { columns: [], result: [] };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportRunner reportName="Job Card Summary" />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(callMock).toHaveBeenCalledWith(
+        'frappe.desk.query_report.run',
+        expect.objectContaining({
+          report_name: 'Job Card Summary',
+          filters: expect.objectContaining({
+            fiscal_year: '2026-2027',
+            from_date: '2026-04-01',
+            to_date: '2027-03-31',
           }),
         })
       );
