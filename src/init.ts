@@ -11,9 +11,13 @@ import { registerDefaultFieldRenderers } from './views/fields/FieldRenderers';
 import { ExtensionRegistry } from './core/registry/ExtensionRegistry';
 import { DocTypeRegistry } from './core/registry/DocTypeRegistry';
 import { FieldRegistry } from './core/registry/FieldRegistry';
+import { RouteRegistry } from './core/registry/RouteRegistry';
 import { ScriptRegistry, registerClientScript } from './core/registry/ScriptRegistry';
 import { EventBus } from './core/eventbus/EventBus';
-import DataImportForm from './views/forms/DataImportForm';
+import {
+    registerBuiltInDocTypeOverrides,
+    registerBuiltInRoutes,
+} from './builtins/registerBuiltInOverrides';
 
 let initialized = false;
 
@@ -37,9 +41,11 @@ interface Registration {
  */
 const registrations: Registration[] = [
     { name: 'field-renderers', register: registerDefaultFieldRenderers },
-    // Same mechanism a real extension would use (ExtensionHost.registerForm) — Data Import just
-    // isn't third-party, it's a built-in override registered directly at boot.
-    { name: 'data-import-form', register: () => DocTypeRegistry.register('Data Import', { Form: DataImportForm }) },
+    // Built-in component & route overrides use the exact same DocTypeRegistry / RouteRegistry
+    // mechanism exposed to extensions (`host.doctypes.registerForm`, `host.routes.add`), so any
+    // downstream extension can replace them cleanly at boot without editing core files.
+    { name: 'builtin-doctype-overrides', register: registerBuiltInDocTypeOverrides },
+    { name: 'builtin-routes', register: registerBuiltInRoutes },
 ];
 
 /**
@@ -81,6 +87,7 @@ export function initializeFramework(): void {
             ExtensionRegistry,
             DocTypeRegistry,
             FieldRegistry,
+            RouteRegistry,
             ScriptRegistry,
             EventBus,
 

@@ -153,12 +153,17 @@ describe('routeForSidebarItem', () => {
     expect(routeForSidebarItem(link('x', { link_type: 'URL', url: '' }))).toBeNull();
   });
 
-  it('routes native SPA URL links like /banking internally while treating other URL links as external/server URLs', () => {
-    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' })).toBe(false);
-    expect(isExternalOrServerUrl({ route: '/banking/reconcile', linkType: 'URL' })).toBe(false);
-    expect(isExternalOrServerUrl({ route: '/desk', linkType: 'URL' })).toBe(true);
-    expect(isExternalOrServerUrl({ route: 'https://docs.frappe.io', linkType: 'URL' })).toBe(true);
-    expect(isExternalOrServerUrl({ route: '/doctype/Bank Account', linkType: 'DocType' })).toBe(false);
+  it('routes URL links internally whenever a matching route is registered in RouteRegistry', () => {
+    const registered = [{ path: '/banking' }, { path: '/banking/*' }, { path: '/pos/*' }];
+
+    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' }, registered)).toBe(false);
+    expect(isExternalOrServerUrl({ route: '/banking/reconcile', linkType: 'URL' }, registered)).toBe(false);
+    expect(isExternalOrServerUrl({ route: '/pos/register', linkType: 'URL' }, registered)).toBe(false);
+    // Unregistered relative Frappe URLs still route to the backend server
+    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' }, [])).toBe(true);
+    expect(isExternalOrServerUrl({ route: '/desk', linkType: 'URL' }, registered)).toBe(true);
+    expect(isExternalOrServerUrl({ route: 'https://docs.frappe.io', linkType: 'URL' }, registered)).toBe(true);
+    expect(isExternalOrServerUrl({ route: '/doctype/Bank Account', linkType: 'DocType' }, registered)).toBe(false);
 
     expect(resolveExternalHref('/desk', '')).toBe('/desk');
     expect(resolveExternalHref('/desk', 'https://erp.acme.com/')).toBe('https://erp.acme.com/desk');
