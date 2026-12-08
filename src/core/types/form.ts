@@ -15,7 +15,7 @@ export interface FormController<T extends Document = Document> {
     set_value<K extends keyof T>(fieldname: K, value: T[K]): Promise<void>;
 
     // Field property operations
-    set_df_property(fieldname: string, property: keyof DocField, value: any): void;
+    set_df_property(fieldname: string, property: keyof DocField, value: unknown): void;
     toggle_display(fieldname: string, show: boolean): void;
     toggle_reqd(fieldname: string, reqd: boolean): void;
     toggle_read_only(fieldname: string, read_only: boolean): void;
@@ -26,7 +26,7 @@ export interface FormController<T extends Document = Document> {
     refresh_fields(): void;
 
     // Events
-    trigger(event: string, ...args: any[]): void;
+    trigger(event: string, ...args: unknown[]): void;
 }
 
 export type FormHook = (frm: FormController) => void | boolean | Promise<void | boolean>;

@@ -12,13 +12,35 @@
 // `@/lib/api/client` + `@/lib/query/*` and deleting its `@/lib/frappe` import — once nothing
 // imports this file, delete it.
 
+import type { DocTypeMeta } from '@/core/types';
 import { buildApiError } from './api/errors';
 import { withCsrfHeader } from './api/csrf';
 import { createFrappeClient } from './api/client';
+import { getRuntimeConfig } from './api/config';
 
 export interface FrappeConfig {
   url: string;
   token?: string;
+}
+
+export interface FrappeDocListOptions {
+  fields?: string[];
+  filters?: Record<string, unknown> | unknown[][];
+  limit_start?: number;
+  limit_page_length?: number;
+  order_by?: string;
+}
+
+export interface FrappeCallResponse<T = unknown> {
+  message?: T;
+  results?: unknown[];
+  docs?: unknown[];
+  [key: string]: unknown;
+}
+
+export interface InitializeFrappeOptions {
+  /** Persist explicit URL to localStorage and read localStorage fallback when omitted. Default: true. */
+  persist?: boolean;
 }
 
 // Storage keys
@@ -47,10 +69,10 @@ class FrappeAPI {
     }
   }
 
-  private async makeRequest(endpoint: string, options: RequestInit = {}): Promise<any> {
+  private async makeRequest<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${this.baseUrl}${endpoint}`;
 
-    const defaultHeaders: HeadersInit = {
+    const defaultHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
@@ -65,7 +87,7 @@ class FrappeAPI {
       credentials: 'include', // Important for session-based auth
       headers: withCsrfHeader({
         ...defaultHeaders,
-        ...options.headers,
+        ...(options.headers as Record<string, string> | undefined),
       }),
     });
 
@@ -77,12 +99,12 @@ class FrappeAPI {
       throw error;
     }
 
-    const data = await response.json();
+    const data = (await response.json()) as T;
     return data;
   }
 
-  async call(method: string, args: any = {}): Promise<any> {
-    return this.makeRequest('/api/method/' + method, {
+  async call<T = FrappeCallResponse>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+    return this.makeRequest<T>('/api/method/' + method, {
       method: 'POST',
       body: JSON.stringify(args),
     });
@@ -90,7 +112,7 @@ class FrappeAPI {
 
   async login(username: string, password: string): Promise<boolean> {
     try {
-      const response = await this.makeRequest('/api/method/login', {
+      const response = await this.makeRequest<{ message?: string }>('/api/method/login', {
         method: 'POST',
         body: JSON.stringify({
           usr: username,
@@ -123,20 +145,23 @@ class FrappeAPI {
     }
   }
 
-  async getCurrentUser(): Promise<any> {
+  async getCurrentUser(): Promise<string | null> {
     try {
-      const response = await this.call('frappe.auth.get_logged_user');
-      return response.message;
+      const response = await this.call<{ message?: string | null }>('frappe.auth.get_logged_user');
+      return response.message ?? null;
     } catch {
       return null;
     }
   }
 
-  async getDoc(doctype: string, name: string): Promise<any> {
-    return this.makeRequest(`/api/resource/${doctype}/${name}`);
+  async getDoc<T = Record<string, unknown>>(doctype: string, name: string): Promise<T> {
+    return this.makeRequest<T>(`/api/resource/${doctype}/${name}`);
   }
 
-  async getDocList(doctype: string, options: any = {}): Promise<any[]> {
+  async getDocList<T = Record<string, unknown>>(
+    doctype: string,
+    options: FrappeDocListOptions = {}
+  ): Promise<T[]> {
     const params = new URLSearchParams();
 
     if (options.fields) {
@@ -158,27 +183,33 @@ class FrappeAPI {
     const queryString = params.toString();
     const endpoint = `/api/resource/${doctype}${queryString ? '?' + queryString : ''}`;
 
-    const response = await this.makeRequest(endpoint);
+    const response = await this.makeRequest<{ data?: T[] }>(endpoint);
     return response.data || [];
   }
 
-  async getMeta(doctype: string): Promise<any> {
+  async getMeta(doctype: string): Promise<{ docs?: DocTypeMeta[]; [key: string]: unknown }> {
     // Use the correct ERPNext API for getting doctype metadata
-    const response = await this.call('frappe.desk.form.load.getdoctype', {
-      doctype: doctype
+    return this.call<{ docs?: DocTypeMeta[]; [key: string]: unknown }>('frappe.desk.form.load.getdoctype', {
+      doctype,
     });
-    return response;
   }
 
-  async createDoc(doctype: string, doc: any): Promise<any> {
-    return this.makeRequest(`/api/resource/${doctype}`, {
+  async createDoc<T = Record<string, unknown>>(
+    doctype: string,
+    doc: Record<string, unknown>
+  ): Promise<T> {
+    return this.makeRequest<T>(`/api/resource/${doctype}`, {
       method: 'POST',
       body: JSON.stringify(doc),
     });
   }
 
-  async updateDoc(doctype: string, name: string, doc: any): Promise<any> {
-    return this.makeRequest(`/api/resource/${doctype}/${name}`, {
+  async updateDoc<T = Record<string, unknown>>(
+    doctype: string,
+    name: string,
+    doc: Record<string, unknown>
+  ): Promise<T> {
+    return this.makeRequest<T>(`/api/resource/${doctype}/${name}`, {
       method: 'PUT',
       body: JSON.stringify(doc),
     });
@@ -214,7 +245,8 @@ class FrappeAPI {
     if (!session) return false;
 
     try {
-      const parsed = JSON.parse(session);
+      const parsed = JSON.parse(session) as { timestamp?: unknown } | null;
+      if (!parsed || typeof parsed.timestamp !== 'number') return false;
       // Session expires after 24 hours
       const isExpired = Date.now() - parsed.timestamp > 24 * 60 * 60 * 1000;
       return !isExpired;
@@ -229,7 +261,7 @@ class FrappeAPI {
     if (!session) return null;
 
     try {
-      return JSON.parse(session);
+      return JSON.parse(session) as { username: string; url: string };
     } catch {
       return null;
     }
@@ -253,26 +285,35 @@ function getStoredUrl(): string {
 // Initialize Frappe app instance
 export let frappeAPI: FrappeAPI | null = null;
 
-export const initializeFrappe = (url?: string) => {
-  const targetUrl = url || getStoredUrl();
+export const initializeFrappe = (url?: string, options?: InitializeFrappeOptions): FrappeAPI => {
+  const persist = options?.persist !== false;
+  const targetUrl = persist ? url || getStoredUrl() : url ?? DEFAULT_ERPNEXT_URL;
   frappeAPI = new FrappeAPI({ url: targetUrl });
   // Keep the new FrappeClient (src/lib/api/client.ts) pointed at the same bench — both the old
   // shim and new-code call sites must agree on where "the bench" is.
   createFrappeClient(targetUrl);
 
-  // Store the URL for later use
-  if (typeof window !== 'undefined' && url) {
+  // Store the URL for later use only when persistence is enabled.
+  if (persist && typeof window !== 'undefined' && url) {
     localStorage.setItem(STORAGE_KEY_URL, targetUrl);
   }
 
   return frappeAPI;
 };
 
-export const getFrappeApp = () => {
+export const getFrappeApp = (): FrappeAPI => {
   if (!frappeAPI) {
-    frappeAPI = initializeFrappe();
+    const runtimeConfig = getRuntimeConfig();
+    frappeAPI = initializeFrappe(runtimeConfig.backendUrl || undefined, {
+      persist: !runtimeConfig.lockBackendUrl,
+    });
   }
   return frappeAPI;
+};
+
+/** Test-only escape hatch to clear the cached FrappeAPI singleton. */
+export const __resetFrappeForTests = (): void => {
+  frappeAPI = null;
 };
 
 // Export storage key for external use

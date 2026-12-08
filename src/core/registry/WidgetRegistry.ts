@@ -3,9 +3,14 @@
 // core dashboard-rendering code.
 
 import type { ComponentType } from 'react';
+import { createSubscribable } from './createSubscribable';
 
 class WidgetRegistryImpl {
   private widgets = new Map<string, ComponentType<never>>();
+  private subscribable = createSubscribable();
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
 
   register<P>(type: string, component: ComponentType<P>): void {
     // Widget prop shapes vary per widget type — this Map deliberately stores the erased type;
@@ -14,6 +19,7 @@ class WidgetRegistryImpl {
     // (which still forbids accidentally invoking it with the wrong props internally) rather than
     // widening the stored type to `any`.
     this.widgets.set(type, component as unknown as ComponentType<never>);
+    this.subscribable.notify();
   }
 
   get(type: string): ComponentType<never> | undefined {
@@ -26,6 +32,7 @@ class WidgetRegistryImpl {
 
   clear(): void {
     this.widgets.clear();
+    this.subscribable.notify();
   }
 }
 

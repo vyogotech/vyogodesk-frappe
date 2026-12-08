@@ -1,11 +1,24 @@
 import type { DocTypeComponents, FieldRenderer } from '../types';
+import { createSubscribable } from './createSubscribable';
+
+export type DefaultViewMode = 'default' | 'readonly' | 'hidden';
+
+interface DefaultViewEntry {
+    mode: DefaultViewMode;
+}
 
 /**
- * DocTypeRegistry - Registry for custom DocType components
- * Allows extensions to register custom Form, List, and Print components per DocType
+ * DocTypeRegistry - Registry for custom DocType components and default view modes.
+ * Allows extensions to register custom Form, List, and Print components per DocType,
+ * as well as control whether the built-in default view is normal, readonly, or hidden.
  */
 class DocTypeRegistryImpl {
     private components: Map<string, DocTypeComponents> = new Map();
+    private defaultViews: Map<string, DefaultViewEntry> = new Map();
+    private subscribable = createSubscribable();
+
+    subscribe = this.subscribable.subscribe;
+    getSnapshot = this.subscribable.getSnapshot;
 
     /**
      * Register components for a DocType
@@ -22,6 +35,30 @@ class DocTypeRegistryImpl {
             },
         });
         console.log(`[DocTypeRegistry] Registered components for: ${doctype}`, Object.keys(components));
+        this.subscribable.notify();
+    }
+
+    /**
+     * Set the default view mode ('default' | 'readonly' | 'hidden') for a DocType.
+     * Returns an unregister callback that restores the previous state only if this entry is still active.
+     */
+    setDefaultView(doctype: string, mode: DefaultViewMode): () => void {
+        const entry: DefaultViewEntry = { mode };
+        this.defaultViews.set(doctype, entry);
+        this.subscribable.notify();
+        return () => {
+            if (this.defaultViews.get(doctype) === entry) {
+                this.defaultViews.delete(doctype);
+                this.subscribable.notify();
+            }
+        };
+    }
+
+    /**
+     * Get the default view mode for a DocType (defaults to 'default').
+     */
+    getDefaultView(doctype: string): DefaultViewMode {
+        return this.defaultViews.get(doctype)?.mode ?? 'default';
     }
 
     /**
@@ -63,8 +100,8 @@ class DocTypeRegistryImpl {
      * Convenience wrapper around register() for the single-field-override case — this is the
      * method referenced by docs/agent-rules/add-field-renderer.md.
      */
-    registerFieldRenderer(doctype: string, fieldname: string, renderer: FieldRenderer): void {
-        this.register(doctype, { fields: { [fieldname]: renderer } });
+    registerFieldRenderer<T = unknown>(doctype: string, fieldname: string, renderer: FieldRenderer<T>): void {
+        this.register(doctype, { fields: { [fieldname]: renderer as unknown as FieldRenderer } });
     }
 
     /**
@@ -78,7 +115,9 @@ class DocTypeRegistryImpl {
      * Unregister components for a DocType
      */
     unregister(doctype: string): void {
-        this.components.delete(doctype);
+        if (this.components.delete(doctype)) {
+            this.subscribable.notify();
+        }
     }
 
     /**
@@ -93,6 +132,8 @@ class DocTypeRegistryImpl {
      */
     clear(): void {
         this.components.clear();
+        this.defaultViews.clear();
+        this.subscribable.notify();
     }
 }
 

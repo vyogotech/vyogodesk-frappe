@@ -14,6 +14,7 @@ import {
 import { useWorkspaces } from '@/hooks/useWorkspaces'
 import { useCommand } from '@/contexts/CommandContext'
 import { useAuth } from '@/contexts/AuthContext'
+import { useShellConfig } from '@/hooks/useShellConfig'
 import { resolveLucideIcon } from '@/lib/icons'
 
 import { NavDocuments } from "@/components/nav-documents"
@@ -34,6 +35,7 @@ import { Link } from "react-router-dom"
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { workspaces, isLoading } = useWorkspaces()
   const { user } = useAuth()
+  const shell = useShellConfig()
   const { toggle: toggleCommandPalette } = useCommand()
 
   // Search opens the command palette that already exists (Cmd+K). Settings and Get Help have no
@@ -77,10 +79,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               className="data-[slot=sidebar-menu-button]:!p-1.5"
             >
               <Link to="/">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                  <span className="text-lg font-black italic">F</span>
+                {shell.brand?.logo ?? (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                    <span className="text-lg font-black italic">F</span>
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0">
+                  <span className="text-base font-semibold truncate">
+                    {shell.brand?.name ?? 'Frappe Desk'}
+                  </span>
+                  {shell.brand?.subtitle && (
+                    <span className="text-xs text-muted-foreground truncate">
+                      {shell.brand.subtitle}
+                    </span>
+                  )}
                 </div>
-                <span className="text-base font-semibold">Frappe Desk</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -90,7 +103,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         {/* The current workspace's own grouped nav. Workspace switching moved to the rail
             (WorkspaceRail), so this pane shows one workspace at a time, as Desk does. */}
         <NavPanel />
-        {!isLoading && (
+        {!isLoading && shell.showWorkspaceExtras !== false && (
           <>
             {shortcuts.length > 0 && <NavDocuments items={shortcuts} />}
             <NavSecondary items={navSecondary} className="mt-auto" />

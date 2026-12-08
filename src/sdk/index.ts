@@ -1,13 +1,70 @@
-// The extension-author-facing SDK surface (1C). Types plus `defineExtension` — nearly empty at
-// runtime, deliberately: the extension imports nothing else, everything arrives through the
-// `host` object passed to `setup()`. This is what a real `@frappe-react-ui/sdk` npm package
-// would be; it lives inside the app for now since there's no separate package/workspace here,
-// but the import boundary is already the intended one — nothing outside this file should be
-// imported by an extension module.
+/**
+ * `frappe-react-ui/sdk` — the extension-author SDK surface.
+ *
+ * Extensions declare their integration via `defineExtension({ name, apiVersion, setup })`
+ * and receive an `ExtensionHost` instance, typed registry interfaces, auth/client helpers,
+ * and TanStack Query hooks without coupling to internal app modules.
+ */
 
 import type { ExtensionHost } from '@/core/registry/ExtensionHost';
 
 export type { ExtensionHost } from '@/core/registry/ExtensionHost';
+export type {
+  ShellBrand,
+  ShellConfig,
+  ShellTheme,
+  ShellUserMenuItem,
+} from '@/core/registry/ShellRegistry';
+
+// Registry & core types
+export type { DefaultViewMode } from '@/core/registry/DocTypeRegistry';
+export type {
+  NavItem,
+  NavSlot,
+  NavPaneComponent,
+  NavPaneProps,
+} from '@/core/registry/NavRegistry';
+export type { ExtensionRoute } from '@/core/registry/RouteRegistry';
+export type { FormButton, FormSlotName } from '@/core/registry/FormRegistry';
+export type { ListBulkAction, ListRowAction } from '@/core/registry/ListRegistry';
+export type { Command } from '@/core/registry/CommandRegistry';
+export type {
+  ClientScriptHooks,
+  DocField,
+  DocTypeComponents,
+  DocTypeMeta,
+  Document,
+  FieldRenderer,
+  FormController,
+  FrappeFieldType,
+  GetListArgs,
+} from '@/core/types';
+
+// Runtime, auth, and API clients
+export { useAuth } from '@/contexts/AuthContext';
+export { useShellConfig } from '@/hooks/useShellConfig';
+export {
+  getFrappeClient,
+  createFrappeClient,
+  type FrappeClient,
+} from '@/lib/api/client';
+export {
+  getRuntimeConfig,
+  loadRuntimeConfig,
+  type RuntimeConfig,
+} from '@/lib/api/config';
+
+// TanStack Query hooks & keys
+export {
+  useSession,
+  useSystemSettings,
+  useMeta,
+  useDoc,
+  useList,
+  useLinkSearch,
+} from '@/lib/query/queries';
+export { useSaveDoc, useDeleteDoc } from '@/lib/query/mutations';
+export { qk } from '@/lib/query/keys';
 
 export interface DefinedExtension {
   name: string;
@@ -17,6 +74,7 @@ export interface DefinedExtension {
   setup: (host: ExtensionHost) => void | Promise<void>;
 }
 
+/** Identity helper providing full TypeScript inference for extension definitions. */
 export function defineExtension(ext: DefinedExtension): DefinedExtension {
   return ext;
 }

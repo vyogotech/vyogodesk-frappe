@@ -1,13 +1,26 @@
 import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useFormController } from '@/hooks/useFormController';
-import { DocTypeRegistry } from '@/core/registry/DocTypeRegistry';
+import {
+    useDocTypeDefaultView,
+    useDocTypeForm,
+    useFormButtons,
+    useFormSlot,
+} from '@/hooks/useRegistry';
+import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
+import type { FormButton, FormSlotName } from '@/core/registry/FormRegistry';
 import { FieldDispatcher } from '@/views/fields/FieldDispatcher';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Sparkles } from 'lucide-react';
+import { ChevronDown, Sparkles } from 'lucide-react';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -42,17 +55,41 @@ const SmartForm: React.FC<{ doctype?: string; name?: string; onClose?: () => voi
     const doctype = propDoctype || params.doctype;
     const name = propName || params.name;
     const navigate = useNavigate();
-    const { toast } = useToast();
 
-    // Check for custom form component
-    const CustomForm = doctype ? DocTypeRegistry.getForm(doctype) : undefined;
+    const CustomForm = useDocTypeForm(doctype);
+    const defaultView = useDocTypeDefaultView(doctype);
+
     if (CustomForm) {
-        // @ts-expect-error - custom forms may not yet support onClose prop
-        return <CustomForm doctype={doctype!} name={name} onClose={onClose} />;
+        return (
+            <ExtensionErrorBoundary extensionName={doctype!}>
+                <CustomForm doctype={doctype!} name={name} onClose={onClose} />
+            </ExtensionErrorBoundary>
+        );
+    }
+
+    if (defaultView === 'hidden') {
+        return (
+            <div className="p-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{doctype}</CardTitle>
+                        <CardDescription>Not available in default view</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-muted-foreground mb-4">
+                            The default form view for {doctype} has been disabled.
+                        </p>
+                        <Button variant="outline" size="sm" onClick={() => (onClose ? onClose() : navigate(-1))}>
+                            {onClose ? 'Close' : 'Go Back'}
+                        </Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
     }
 
     // Use default dynamic form
-    return <DefaultForm doctype={doctype!} name={name} onClose={onClose} />;
+    return <DefaultForm doctype={doctype!} name={name} onClose={onClose} readOnly={defaultView === 'readonly'} />;
 };
 
 // ============================================================================
@@ -122,14 +159,19 @@ interface DefaultFormProps {
     doctype: string;
     name?: string;
     onClose?: () => void;
+    readOnly?: boolean;
 }
 
-const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => {
+const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readOnly = false }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { toast } = useToast();
     const isNew = !name || name === 'new';
     const [loadError, setLoadError] = React.useState<string | null>(null);
+    const customButtons = useFormButtons(doctype);
+    const beforeFieldsSlots = useFormSlot(doctype, 'before-fields');
+    const afterFieldsSlots = useFormSlot(doctype, 'after-fields');
+    const sidebarSlots = useFormSlot(doctype, 'sidebar');
 
     const prefill = location.state?.prefill;
 
@@ -205,9 +247,22 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
 
     const docstatus = doc.docstatus ?? 0;
     const isSubmittable = !!meta.is_submittable;
-    const canSubmit = isSubmittable && docstatus === 0 && !isNew;
-    const canCancelDoc = isSubmittable && docstatus === 1;
-    const canAmend = isSubmittable && docstatus === 2;
+    const canSubmit = !readOnly && isSubmittable && docstatus === 0 && !isNew;
+    const canCancelDoc = !readOnly && isSubmittable && docstatus === 1;
+    const canAmend = !readOnly && isSubmittable && docstatus === 2;
+    const isEditable = !readOnly && docstatus === 0;
+
+    const visibleCustomButtons = frm
+        ? customButtons.filter((button) => (button.condition ? button.condition(frm) : true))
+        : [];
+    const ungroupedButtons = visibleCustomButtons.filter((button) => !button.group);
+    const groupedButtons = new Map<string, FormButton[]>();
+    for (const button of visibleCustomButtons) {
+        if (!button.group) continue;
+        const list = groupedButtons.get(button.group) ?? [];
+        list.push(button);
+        groupedButtons.set(button.group, list);
+    }
 
     const handleSubmitDoc = async () => {
         try {
@@ -270,7 +325,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
                                 )}
                             </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <Button variant="outline" size="sm" onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}>
                                 {onClose ? 'Close' : '← Back to List'}
                             </Button>
@@ -284,7 +339,37 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
                                     Print
                                 </Button>
                             )}
-                            {!isNew && !canAmend && (
+                            {frm && ungroupedButtons.map((button, index) => (
+                                <Button
+                                    key={`ext-btn-${button.label}-${index}`}
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => button.onClick(frm)}
+                                >
+                                    {button.label}
+                                </Button>
+                            ))}
+                            {frm && Array.from(groupedButtons.entries()).map(([groupName, buttons]) => (
+                                <DropdownMenu key={`ext-group-${groupName}`}>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline" size="sm">
+                                            {groupName}
+                                            <ChevronDown className="ml-1.5 h-3.5 w-3.5" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        {buttons.map((button, index) => (
+                                            <DropdownMenuItem
+                                                key={`${groupName}-${button.label}-${index}`}
+                                                onClick={() => button.onClick(frm)}
+                                            >
+                                                {button.label}
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            ))}
+                            {!readOnly && !isNew && !canAmend && (
                                 <AlertDialog>
                                     <AlertDialogTrigger asChild>
                                         <Button variant="outline" size="sm" disabled={isSaving}>
@@ -331,13 +416,13 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
                                     </AlertDialogContent>
                                 </AlertDialog>
                             )}
-                            {docstatus === 0 && (
+                            {isEditable && (
                                 <Button size="sm" onClick={handleSubmit} disabled={isSaving}>
                                     {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
                                 </Button>
                             )}
                             <div className="flex gap-2">
-                                {isNew && onClose && (
+                                {!readOnly && isNew && onClose && (
                                     <Button variant="outline" size="sm" className="hidden sm:flex border-primary/20 text-primary hover:bg-primary/5 shadow-sm" onClick={() => console.log('Invoke AI')}>
                                         <Sparkles className="h-4 w-4 mr-1.5" /> AI Assist
                                     </Button>
@@ -352,48 +437,81 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
                     </div>
 
                     {/* Form */}
-                    <Card className="border-0 shadow-sm">
-                        <CardHeader className="space-y-1 pb-4">
-                            <CardTitle className="text-lg font-medium">
-                                {isNew ? `New ${doctype}` : name}
-                            </CardTitle>
-                            <CardDescription className="text-sm">
-                                {isNew ? 'Fill in the details below' : 'Update the fields you want to modify'}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="pt-0">
-                            <form onSubmit={handleSubmit} className="space-y-6">
-                                <DashboardPreview doc={doc} doctype={doctype} />
+                    <div className={sidebarSlots.length > 0 ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : undefined}>
+                        <div className={sidebarSlots.length > 0 ? 'lg:col-span-9' : undefined}>
+                            <Card className="border-0 shadow-sm">
+                                <CardHeader className="space-y-1 pb-4">
+                                    <CardTitle className="text-lg font-medium">
+                                        {isNew ? `New ${doctype}` : name}
+                                    </CardTitle>
+                                    <CardDescription className="text-sm">
+                                        {isNew ? 'Fill in the details below' : 'Update the fields you want to modify'}
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="pt-0">
+                                    <form onSubmit={handleSubmit} className="space-y-6">
+                                        <DashboardPreview doc={doc} doctype={doctype} />
 
-                                <FormContent
-                                    meta={meta}
-                                    doc={doc}
-                                    errors={errors}
-                                    setValue={setValue}
-                                    doctype={doctype}
-                                    frm={frm}
-                                    readOnly={docstatus !== 0}
-                                />
+                                        {beforeFieldsSlots.length > 0 && (
+                                            <div className="space-y-4">
+                                                {beforeFieldsSlots.map((node, i) => (
+                                                    <ExtensionErrorBoundary key={`before-fields-${i}`} extensionName={doctype}>
+                                                        {node}
+                                                    </ExtensionErrorBoundary>
+                                                ))}
+                                            </div>
+                                        )}
 
-                                {/* Actions */}
-                                <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-border">
-                                    {docstatus === 0 && (
-                                        <Button type="submit" disabled={isSaving} size="sm">
-                                            {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
-                                        </Button>
-                                    )}
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}
-                                    >
-                                        Cancel
-                                    </Button>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
+                                        <FormContent
+                                            meta={meta}
+                                            doc={doc}
+                                            errors={errors}
+                                            setValue={setValue}
+                                            doctype={doctype}
+                                            frm={frm}
+                                            readOnly={readOnly || docstatus !== 0}
+                                        />
+
+                                        {afterFieldsSlots.length > 0 && (
+                                            <div className="space-y-4">
+                                                {afterFieldsSlots.map((node, i) => (
+                                                    <ExtensionErrorBoundary key={`after-fields-${i}`} extensionName={doctype}>
+                                                        {node}
+                                                    </ExtensionErrorBoundary>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {/* Actions */}
+                                        <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-border">
+                                            {isEditable && (
+                                                <Button type="submit" disabled={isSaving} size="sm">
+                                                    {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
+                                                </Button>
+                                            )}
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}
+                                            >
+                                                Cancel
+                                            </Button>
+                                        </div>
+                                    </form>
+                                </CardContent>
+                            </Card>
+                        </div>
+                        {sidebarSlots.length > 0 && (
+                            <aside className="lg:col-span-3 space-y-4">
+                                {sidebarSlots.map((node, i) => (
+                                    <ExtensionErrorBoundary key={`sidebar-${i}`} extensionName={doctype}>
+                                        {node}
+                                    </ExtensionErrorBoundary>
+                                ))}
+                            </aside>
+                        )}
+                    </div>
                 </div>
             </div>
         </FormStoreProvider>
@@ -453,6 +571,21 @@ const PlainFields: React.FC<FieldContext & { fields: DocField[] }> = ({
     </div>
 );
 
+const FormTabSlot: React.FC<{ doctype: string; tabLabel: string }> = ({ doctype, tabLabel }) => {
+    const slotName: FormSlotName = `tab:${tabLabel}`;
+    const slots = useFormSlot(doctype, slotName);
+    if (slots.length === 0) return null;
+    return (
+        <div className="space-y-4">
+            {slots.map((node, i) => (
+                <ExtensionErrorBoundary key={`${slotName}-${i}`} extensionName={doctype}>
+                    {node}
+                </ExtensionErrorBoundary>
+            ))}
+        </div>
+    );
+};
+
 const TabbedSections: React.FC<FieldContext & { tabs: FormTab[] }> = ({ tabs, ...ctx }) => {
     const [selected, setSelected] = React.useState(() => tabs[0].key);
 
@@ -482,6 +615,7 @@ const TabbedSections: React.FC<FieldContext & { tabs: FormTab[] }> = ({ tabs, ..
                     {tab.sections.map((section) => (
                         <SectionRenderer key={section.key} section={section} {...ctx} />
                     ))}
+                    <FormTabSlot doctype={ctx.doctype} tabLabel={tab.label} />
                 </TabsContent>
             ))}
         </Tabs>

@@ -4,7 +4,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import type { ClientScriptHooks, DocTypeComponents, FieldRenderer, FrappeFieldType } from '@/core/types';
-import { DocTypeRegistry } from './DocTypeRegistry';
+import { DocTypeRegistry, type DefaultViewMode } from './DocTypeRegistry';
 import { FieldRegistry } from './FieldRegistry';
 import { NavRegistry, type NavItem, type NavSlot, type NavPaneComponent } from './NavRegistry';
 import { RouteRegistry, type ExtensionRoute } from './RouteRegistry';
@@ -13,16 +13,18 @@ import { ListRegistry, type ListBulkAction, type ListRowAction } from './ListReg
 import { CommandRegistry, type Command } from './CommandRegistry';
 import { WidgetRegistry } from './WidgetRegistry';
 import { registerClientScript } from './ScriptRegistry';
+import { ShellRegistry, type ShellConfig } from './ShellRegistry';
 
 export interface ExtensionHost {
   doctypes: {
     registerForm: (doctype: string, component: DocTypeComponents['Form']) => void;
     registerList: (doctype: string, component: DocTypeComponents['List']) => void;
     registerPrint: (doctype: string, component: DocTypeComponents['Print']) => void;
+    setDefaultView: (doctype: string, mode: DefaultViewMode) => () => void;
   };
   fields: {
-    register: (fieldType: FrappeFieldType | string, renderer: FieldRenderer) => void;
-    registerOverride: (doctype: string, fieldname: string, renderer: FieldRenderer) => void;
+    register: <T = unknown>(fieldType: FrappeFieldType | string, renderer: FieldRenderer<T>) => void;
+    registerOverride: <T = unknown>(doctype: string, fieldname: string, renderer: FieldRenderer<T>) => void;
   };
   /** Navigation. `addItem` injects a link; the rest replace or augment the panes themselves.
    *  Overrides resolve most-specific-first: panelFor(workspace) -> panel -> the built-in. */
@@ -45,16 +47,28 @@ export interface ExtensionHost {
   commands: { add: (command: Command) => () => void };
   widgets: { register: <P>(type: string, component: ComponentType<P>) => void };
   scripts: { on: (doctype: string, hooks: ClientScriptHooks) => () => void };
+  shell: { configure: (patch: Partial<ShellConfig>) => void };
+}
+
+export interface ExtensionHostOptions {
+  /** Only bundled extensions (`allowShell: true`) may configure the app shell. */
+  allowShell?: boolean;
 }
 
 /** @param extensionName attributed to any component this extension registers, so a render-time
  *  crash names the culprit rather than blanking a pane anonymously. */
-export function createExtensionHost(extensionName?: string): ExtensionHost {
+export function createExtensionHost(
+  extensionName?: string,
+  options?: ExtensionHostOptions
+): ExtensionHost {
+  const allowShell = options?.allowShell === true;
+
   return {
     doctypes: {
       registerForm: (doctype, component) => DocTypeRegistry.register(doctype, { Form: component }),
       registerList: (doctype, component) => DocTypeRegistry.register(doctype, { List: component }),
       registerPrint: (doctype, component) => DocTypeRegistry.register(doctype, { Print: component }),
+      setDefaultView: (doctype, mode) => DocTypeRegistry.setDefaultView(doctype, mode),
     },
     fields: {
       register: (fieldType, renderer) => FieldRegistry.register(fieldType, renderer),
@@ -82,5 +96,16 @@ export function createExtensionHost(extensionName?: string): ExtensionHost {
     commands: { add: (command) => CommandRegistry.add(command) },
     widgets: { register: (type, component) => WidgetRegistry.register(type, component) },
     scripts: { on: (doctype, hooks) => registerClientScript({ doctype, hooks }) },
+    shell: {
+      configure: (patch) => {
+        if (!allowShell) {
+          console.warn(
+            `[ExtensionHost] Ignoring shell.configure() from runtime extension "${extensionName ?? 'unknown'}" — only bundled extensions may configure the app shell.`
+          );
+          return;
+        }
+        ShellRegistry.configure(patch);
+      },
+    },
   };
 }

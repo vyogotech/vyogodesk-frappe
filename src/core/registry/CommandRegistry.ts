@@ -1,5 +1,7 @@
-// CommandRegistry (1C) — command-palette (⌘K) entries. CommandPalette.tsx currently hardcodes
-// its command list; 2D wires it to read from here so extensions can add entries.
+// CommandRegistry (1C) — command-palette (⌘K) entries.
+// Subscribable with cached snapshots for useSyncExternalStore.
+
+import { createSubscribable } from './createSubscribable';
 
 export interface Command {
   label: string;
@@ -11,11 +13,21 @@ export interface Command {
 
 class CommandRegistryImpl {
   private commands: Command[] = [];
+  private subscribable = createSubscribable<readonly Command[]>(() => [...this.commands]);
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
 
   add(command: Command): () => void {
     this.commands.push(command);
+    this.subscribable.notify();
+
     return () => {
-      this.commands = this.commands.filter((c) => c !== command);
+      const next = this.commands.filter((c) => c !== command);
+      if (next.length !== this.commands.length) {
+        this.commands = next;
+        this.subscribable.notify();
+      }
     };
   }
 
@@ -25,6 +37,7 @@ class CommandRegistryImpl {
 
   clear(): void {
     this.commands = [];
+    this.subscribable.notify();
   }
 }
 

@@ -16,8 +16,8 @@ let socketPromise: Promise<Socket> | null = null;
  *  every caller in the same session gets the same instance. */
 export function getSocket(): Promise<Socket> {
   if (!socketPromise) {
-    socketPromise = loadRuntimeConfig().then(({ benchUrl }) => {
-      const socket = io(benchUrl || undefined, {
+    socketPromise = loadRuntimeConfig().then(({ backendUrl }) => {
+      const socket = io(backendUrl || undefined, {
         withCredentials: true,
         // Frappe's realtime server namespaces by site; without a boot RPC to source
         // `frappe.boot.sitename` from, we connect to the default namespace and rely on the

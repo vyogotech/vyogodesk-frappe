@@ -1,0 +1,72 @@
+/**
+ * `frappe-react-ui/ui` — reusable SMVC views and shared UI primitives for extensions
+ * and custom DocType views.
+ */
+
+// SMVC & application views
+export { SmartList } from '@/views/lists';
+export { SmartForm } from '@/views/forms';
+export { SingleDocType } from '@/views/single/SingleDocType';
+export { PrintPreview } from '@/components/print/PrintPreview';
+export { ReportRunner } from '@/components/reports/ReportRunner';
+export { WorkspaceDashboard } from '@/components/WorkspaceDashboard';
+export { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
+
+// Shared shadcn/ui primitives
+export { Button } from '@/components/ui/button';
+export {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+export { Badge } from '@/components/ui/badge';
+export { Input } from '@/components/ui/input';
+export { Label } from '@/components/ui/label';
+export { Textarea } from '@/components/ui/textarea';
+export {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from '@/components/ui/table';
+export { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+export {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+export {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+export { Skeleton } from '@/components/ui/skeleton';
+export { Separator } from '@/components/ui/separator';
+export { Switch } from '@/components/ui/switch';
+export { Checkbox } from '@/components/ui/checkbox';
+export { toast, useToast } from '@/components/ui/use-toast';

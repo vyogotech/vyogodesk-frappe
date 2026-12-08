@@ -1,11 +1,10 @@
-// FormRegistry (1C) — the DATA layer for form toolbar buttons and named slots. This registry
-// only stores registrations; 2A is responsible for actually rendering them inside SmartForm
-// (the "+ toolbar/slot extension points" part of its Wave 2 brief). Splitting it this way is
-// what lets 1C ship a testable exit criterion ("add a form toolbar button") without needing
-// SmartForm's rendering to exist yet.
+// FormRegistry (1C) — the DATA layer for form toolbar buttons and named slots.
+// Subscribable with cached per-key array references so useSyncExternalStore gets
+// referentially stable snapshots between mutations.
 
 import type { ReactNode } from 'react';
 import type { FormController } from '@/core/types';
+import { createSubscribable } from './createSubscribable';
 
 export interface FormButton {
   label: string;
@@ -17,42 +16,68 @@ export interface FormButton {
 /** Matches Desk's named slots: before-fields, after-fields, sidebar, tab:<name>. */
 export type FormSlotName = 'before-fields' | 'after-fields' | 'sidebar' | `tab:${string}`;
 
+const EMPTY_BUTTONS: readonly FormButton[] = Object.freeze([]);
+const EMPTY_SLOTS: readonly ReactNode[] = Object.freeze([]);
+
 class FormRegistryImpl {
-  private buttons = new Map<string, FormButton[]>();
-  private slots = new Map<string, Map<FormSlotName, ReactNode[]>>();
+  private buttons = new Map<string, readonly FormButton[]>();
+  private slots = new Map<string, Map<FormSlotName, readonly ReactNode[]>>();
+  private subscribable = createSubscribable();
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
 
   addButton(doctype: string, button: FormButton): () => void {
-    const list = this.buttons.get(doctype) ?? [];
-    list.push(button);
-    this.buttons.set(doctype, list);
+    const existing = this.buttons.get(doctype) ?? EMPTY_BUTTONS;
+    this.buttons.set(doctype, [...existing, button]);
+    this.subscribable.notify();
+
     return () => {
-      this.buttons.set(doctype, (this.buttons.get(doctype) ?? []).filter((b) => b !== button));
+      const current = this.buttons.get(doctype);
+      if (!current) return;
+      const next = current.filter((b) => b !== button);
+      if (next.length !== current.length) {
+        if (next.length === 0) this.buttons.delete(doctype);
+        else this.buttons.set(doctype, next);
+        this.subscribable.notify();
+      }
     };
   }
 
-  getButtons(doctype: string): FormButton[] {
-    return this.buttons.get(doctype) ?? [];
+  getButtons(doctype: string): readonly FormButton[] {
+    return this.buttons.get(doctype) ?? EMPTY_BUTTONS;
   }
 
   addSlot(doctype: string, slot: FormSlotName, content: ReactNode): () => void {
-    const doctypeSlots = this.slots.get(doctype) ?? new Map<FormSlotName, ReactNode[]>();
-    const contents = doctypeSlots.get(slot) ?? [];
-    contents.push(content);
-    doctypeSlots.set(slot, contents);
-    this.slots.set(doctype, doctypeSlots);
+    let doctypeSlots = this.slots.get(doctype);
+    if (!doctypeSlots) {
+      doctypeSlots = new Map<FormSlotName, readonly ReactNode[]>();
+      this.slots.set(doctype, doctypeSlots);
+    }
+    const existing = doctypeSlots.get(slot) ?? EMPTY_SLOTS;
+    doctypeSlots.set(slot, [...existing, content]);
+    this.subscribable.notify();
+
     return () => {
-      const current = this.slots.get(doctype)?.get(slot) ?? [];
-      this.slots.get(doctype)?.set(slot, current.filter((c) => c !== content));
+      const current = this.slots.get(doctype)?.get(slot);
+      if (!current) return;
+      const next = current.filter((c) => c !== content);
+      if (next.length !== current.length) {
+        if (next.length === 0) this.slots.get(doctype)?.delete(slot);
+        else this.slots.get(doctype)?.set(slot, next);
+        this.subscribable.notify();
+      }
     };
   }
 
-  getSlotContent(doctype: string, slot: FormSlotName): ReactNode[] {
-    return this.slots.get(doctype)?.get(slot) ?? [];
+  getSlotContent(doctype: string, slot: FormSlotName): readonly ReactNode[] {
+    return this.slots.get(doctype)?.get(slot) ?? EMPTY_SLOTS;
   }
 
   clear(): void {
     this.buttons.clear();
     this.slots.clear();
+    this.subscribable.notify();
   }
 }
 

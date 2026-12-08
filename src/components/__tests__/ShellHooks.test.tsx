@@ -1,0 +1,241 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { ShellRegistry } from '@/core/registry/ShellRegistry';
+import { HomeRedirect } from '../HomeRedirect';
+import LoginForm from '../LoginForm';
+import { AppSidebar } from '../AppSidebar';
+import { Header } from '../Header';
+import { SidebarProvider } from '@/components/ui/sidebar';
+import { CommandProvider } from '@/contexts/CommandContext';
+
+const {
+  mockUseAuth,
+  mockUseWorkspaces,
+  mockLogin,
+  mockLogout,
+} = vi.hoisted(() => ({
+  mockUseAuth: vi.fn(),
+  mockUseWorkspaces: vi.fn(),
+  mockLogin: vi.fn(),
+  mockLogout: vi.fn(),
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+vi.mock('@/hooks/useWorkspaces', () => ({
+  useWorkspaces: () => mockUseWorkspaces(),
+}));
+
+vi.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+vi.mock('@/lib/frappe', () => ({
+  getFrappeApp: () => ({
+    call: vi.fn().mockResolvedValue({ message: [] }),
+  }),
+}));
+
+vi.mock('@/components/nav/NavPanel', () => ({
+  NavPanel: () => <div data-testid="nav-panel">NavPanel</div>,
+}));
+
+vi.mock('@/components/nav-documents', () => ({
+  NavDocuments: () => <div data-testid="nav-documents">NavDocuments</div>,
+}));
+
+vi.mock('@/components/nav-secondary', () => ({
+  NavSecondary: () => <div data-testid="nav-secondary">NavSecondary</div>,
+}));
+
+vi.mock('@/components/nav-user', () => ({
+  NavUser: ({ user }: { user: { name: string } }) => <div data-testid="nav-user">{user.name}</div>,
+}));
+
+vi.mock('@/store/uiStore', () => ({
+  useUIStore: () => ({ theme: 'light', setTheme: vi.fn() }),
+}));
+
+describe('Phase 2 Shell Hooks Integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLogin.mockResolvedValue(undefined);
+    mockUseAuth.mockReturnValue({
+      user: { name: 'admin', email: 'admin@acme.com', full_name: 'Admin User' },
+      isAuthenticated: true,
+      isLoading: false,
+      erpnextUrl: '',
+      backendUrl: '',
+      lockBackendUrl: false,
+      login: mockLogin,
+      establishSession: vi.fn(),
+      logout: mockLogout,
+      checkAuth: vi.fn(),
+    });
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [{ name: 'Home', label: 'Home', shortcuts: [{ name: 'Item', label: 'Item' }], widgets: [], links: [], cards: [], quickLists: [], sidebarTree: [] }],
+      isLoading: false,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    ShellRegistry.clear();
+  });
+
+  it('HomeRedirect navigates immediately to shell.homeRoute without waiting on useWorkspaces', async () => {
+    // Even if useWorkspaces is still loading, shell.homeRoute redirects right away
+    mockUseWorkspaces.mockReturnValue({ workspaces: [], isLoading: true });
+    ShellRegistry.configure({ homeRoute: '/custom/home' });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/custom/home" element={<div data-testid="custom-home">Custom Home</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('custom-home')).toBeInTheDocument();
+  });
+
+  it('HomeRedirect falls back to default workspace redirect when shell.homeRoute is unset', async () => {
+    mockUseWorkspaces.mockReturnValue({
+      workspaces: [{ name: 'Accounting', label: 'Accounting', shortcuts: [], widgets: [], links: [], cards: [], quickLists: [], sidebarTree: [] }],
+      isLoading: false,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route
+            path="/workspace/Accounting"
+            element={<div data-testid="workspace-accounting">Accounting</div>}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('workspace-accounting')).toBeInTheDocument();
+  });
+
+  it('LoginForm hides Instance URL when lockBackendUrl is true and preserves placeholders when false', async () => {
+    const user = userEvent.setup();
+
+    // Unlocked default Desk
+    const unlocked = render(<LoginForm />);
+    expect(screen.getByPlaceholderText('https://your-instance.erpnext.com')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter your username')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign In to Dashboard' })).toBeInTheDocument();
+    expect(screen.getByText('Enterprise Access')).toBeInTheDocument();
+    unlocked.unmount();
+
+    // Locked deployment with custom branding
+    mockUseAuth.mockReturnValue({
+      user: null,
+      isAuthenticated: false,
+      isLoading: false,
+      erpnextUrl: 'https://locked.acme.com',
+      backendUrl: 'https://locked.acme.com',
+      lockBackendUrl: true,
+      login: mockLogin,
+      establishSession: vi.fn(),
+      logout: mockLogout,
+      checkAuth: vi.fn(),
+    });
+    ShellRegistry.configure({
+      brand: {
+        name: 'Acme Portal',
+        subtitle: 'Sign in with your workspace account',
+        logo: <div data-testid="custom-login-logo">ACME</div>,
+      },
+    });
+
+    render(<LoginForm />);
+    expect(screen.queryByPlaceholderText('https://your-instance.erpnext.com')).toBeNull();
+    expect(screen.getByTestId('custom-login-logo')).toBeInTheDocument();
+    expect(screen.getByText('Acme Portal')).toBeInTheDocument();
+    expect(screen.getByText('Sign in with your workspace account')).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Enter your username'), 'alice');
+    await user.type(screen.getByPlaceholderText('••••••••'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Sign In to Dashboard' }));
+
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith('alice', 'secret', 'https://locked.acme.com');
+    });
+  });
+
+  it('AppSidebar renders shell.brand and respects showWorkspaceExtras: false', () => {
+    ShellRegistry.configure({
+      brand: {
+        name: 'Vyogo Cloud',
+        subtitle: 'Supply Chain',
+        logo: <div data-testid="sidebar-logo">V</div>,
+      },
+      showWorkspaceExtras: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <CommandProvider>
+          <SidebarProvider>
+            <AppSidebar />
+          </SidebarProvider>
+        </CommandProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('sidebar-logo')).toBeInTheDocument();
+    expect(screen.getByText('Vyogo Cloud')).toBeInTheDocument();
+    expect(screen.getByText('Supply Chain')).toBeInTheDocument();
+    expect(screen.queryByTestId('nav-documents')).toBeNull();
+    expect(screen.queryByTestId('nav-secondary')).toBeNull();
+  });
+
+  it('Header renders shell.brand.name, shell.headerActions, and shell.userMenuItems with Logout', async () => {
+    const user = userEvent.setup();
+    const onBilling = vi.fn();
+
+    ShellRegistry.configure({
+      brand: { name: 'Vyogo Cloud' },
+      headerActions: [<button key="sync" data-testid="custom-header-action">Sync</button>],
+      userMenuItems: [{ label: 'Billing', onClick: onBilling }],
+    });
+
+    render(
+      <MemoryRouter>
+        <CommandProvider>
+          <SidebarProvider>
+            <Header />
+          </SidebarProvider>
+        </CommandProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Vyogo Cloud')).toBeInTheDocument();
+    expect(screen.getByTestId('custom-header-action')).toBeInTheDocument();
+
+    // Open user dropdown menu (last button in header is the Avatar trigger)
+    const buttons = screen.getAllByRole('button');
+    const avatarTrigger = buttons[buttons.length - 1];
+    await user.click(avatarTrigger);
+
+    const billingItem = await screen.findByRole('menuitem', { name: 'Billing' });
+    expect(billingItem).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument();
+
+    await user.click(billingItem);
+    expect(onBilling).toHaveBeenCalledTimes(1);
+  });
+});

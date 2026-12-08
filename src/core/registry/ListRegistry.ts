@@ -1,5 +1,8 @@
-// ListRegistry (1C) — the DATA layer for list row actions and bulk actions. 2B renders these
-// inside SmartList (its "+ pluggable list/bulk actions" Wave 2 brief), same split as FormRegistry.
+// ListRegistry (1C) — the DATA layer for list row actions and bulk actions.
+// Subscribable with cached per-key array references so useSyncExternalStore gets
+// referentially stable snapshots between mutations.
+
+import { createSubscribable } from './createSubscribable';
 
 export interface ListBulkAction {
   label: string;
@@ -12,39 +15,63 @@ export interface ListRowAction {
   onClick: (name: string) => void;
 }
 
+const EMPTY_BULK_ACTIONS: readonly ListBulkAction[] = Object.freeze([]);
+const EMPTY_ROW_ACTIONS: readonly ListRowAction[] = Object.freeze([]);
+
 class ListRegistryImpl {
-  private bulkActions = new Map<string, ListBulkAction[]>();
-  private rowActions = new Map<string, ListRowAction[]>();
+  private bulkActions = new Map<string, readonly ListBulkAction[]>();
+  private rowActions = new Map<string, readonly ListRowAction[]>();
+  private subscribable = createSubscribable();
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
 
   addBulkAction(doctype: string, action: ListBulkAction): () => void {
-    const list = this.bulkActions.get(doctype) ?? [];
-    list.push(action);
-    this.bulkActions.set(doctype, list);
+    const existing = this.bulkActions.get(doctype) ?? EMPTY_BULK_ACTIONS;
+    this.bulkActions.set(doctype, [...existing, action]);
+    this.subscribable.notify();
+
     return () => {
-      this.bulkActions.set(doctype, (this.bulkActions.get(doctype) ?? []).filter((a) => a !== action));
+      const current = this.bulkActions.get(doctype);
+      if (!current) return;
+      const next = current.filter((a) => a !== action);
+      if (next.length !== current.length) {
+        if (next.length === 0) this.bulkActions.delete(doctype);
+        else this.bulkActions.set(doctype, next);
+        this.subscribable.notify();
+      }
     };
   }
 
-  getBulkActions(doctype: string): ListBulkAction[] {
-    return this.bulkActions.get(doctype) ?? [];
+  getBulkActions(doctype: string): readonly ListBulkAction[] {
+    return this.bulkActions.get(doctype) ?? EMPTY_BULK_ACTIONS;
   }
 
   addRowAction(doctype: string, action: ListRowAction): () => void {
-    const list = this.rowActions.get(doctype) ?? [];
-    list.push(action);
-    this.rowActions.set(doctype, list);
+    const existing = this.rowActions.get(doctype) ?? EMPTY_ROW_ACTIONS;
+    this.rowActions.set(doctype, [...existing, action]);
+    this.subscribable.notify();
+
     return () => {
-      this.rowActions.set(doctype, (this.rowActions.get(doctype) ?? []).filter((a) => a !== action));
+      const current = this.rowActions.get(doctype);
+      if (!current) return;
+      const next = current.filter((a) => a !== action);
+      if (next.length !== current.length) {
+        if (next.length === 0) this.rowActions.delete(doctype);
+        else this.rowActions.set(doctype, next);
+        this.subscribable.notify();
+      }
     };
   }
 
-  getRowActions(doctype: string): ListRowAction[] {
-    return this.rowActions.get(doctype) ?? [];
+  getRowActions(doctype: string): readonly ListRowAction[] {
+    return this.rowActions.get(doctype) ?? EMPTY_ROW_ACTIONS;
   }
 
   clear(): void {
     this.bulkActions.clear();
     this.rowActions.clear();
+    this.subscribable.notify();
   }
 }
 

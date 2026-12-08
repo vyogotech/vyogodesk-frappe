@@ -12,7 +12,15 @@ export interface InstallResult {
   error?: Error;
 }
 
-export async function installExtension(ext: DefinedExtension): Promise<InstallResult> {
+export interface InstallExtensionOptions {
+  /** Only bundled extensions (`allowShell: true`) may configure the app shell. */
+  allowShell?: boolean;
+}
+
+export async function installExtension(
+  ext: DefinedExtension,
+  options?: InstallExtensionOptions
+): Promise<InstallResult> {
   const major = Number.parseInt(ext.apiVersion.split('.')[0] ?? '', 10);
   if (!Number.isFinite(major) || major !== SUPPORTED_MAJOR) {
     const error = new Error(
@@ -22,7 +30,7 @@ export async function installExtension(ext: DefinedExtension): Promise<InstallRe
     return { ok: false, error };
   }
 
-  const host = createExtensionHost(ext.name);
+  const host = createExtensionHost(ext.name, { allowShell: options?.allowShell });
   try {
     await ext.setup(host);
     console.log(`[ExtensionHost] Installed extension "${ext.name}" (apiVersion ${ext.apiVersion})`);
@@ -32,4 +40,18 @@ export async function installExtension(ext: DefinedExtension): Promise<InstallRe
     console.error(`[ExtensionHost] Extension "${ext.name}" threw during setup() — degrading to core UI:`, err);
     return { ok: false, error: err };
   }
+}
+
+/**
+ * Install bundled first-party extensions with `allowShell: true` so they can customize
+ * branding, routes, login components, and theme tokens via `host.shell.configure()`.
+ */
+export async function installBundledExtensions(
+  extensions: readonly DefinedExtension[]
+): Promise<InstallResult[]> {
+  const results: InstallResult[] = [];
+  for (const ext of extensions) {
+    results.push(await installExtension(ext, { allowShell: true }));
+  }
+  return results;
 }

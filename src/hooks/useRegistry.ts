@@ -1,0 +1,93 @@
+import { useCallback, useSyncExternalStore } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import type { DocTypeComponents } from '@/core/types';
+import { RouteRegistry, type ExtensionRoute } from '@/core/registry/RouteRegistry';
+import { DocTypeRegistry, type DefaultViewMode } from '@/core/registry/DocTypeRegistry';
+import { FormRegistry, type FormButton, type FormSlotName } from '@/core/registry/FormRegistry';
+import { ListRegistry, type ListBulkAction, type ListRowAction } from '@/core/registry/ListRegistry';
+import { CommandRegistry, type Command } from '@/core/registry/CommandRegistry';
+import { WidgetRegistry } from '@/core/registry/WidgetRegistry';
+
+/** Reactive snapshot of extension-contributed routes. */
+export function useExtensionRoutes(): readonly ExtensionRoute[] {
+  return useSyncExternalStore(
+    RouteRegistry.subscribe,
+    RouteRegistry.getSnapshot,
+    RouteRegistry.getSnapshot
+  );
+}
+
+/** Reactive custom Form component for a DocType, or undefined. */
+export function useDocTypeForm(doctype?: string): DocTypeComponents['Form'] | undefined {
+  const getSnapshot = useCallback(
+    () => (doctype ? DocTypeRegistry.getForm(doctype) : undefined),
+    [doctype]
+  );
+  return useSyncExternalStore(DocTypeRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive custom List component for a DocType, or undefined. */
+export function useDocTypeList(doctype?: string): DocTypeComponents['List'] | undefined {
+  const getSnapshot = useCallback(
+    () => (doctype ? DocTypeRegistry.getList(doctype) : undefined),
+    [doctype]
+  );
+  return useSyncExternalStore(DocTypeRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive custom Print component for a DocType, or undefined. */
+export function useDocTypePrint(doctype?: string): DocTypeComponents['Print'] | undefined {
+  const getSnapshot = useCallback(
+    () => (doctype ? DocTypeRegistry.getPrint(doctype) : undefined),
+    [doctype]
+  );
+  return useSyncExternalStore(DocTypeRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive default view mode ('default' | 'readonly' | 'hidden') for a DocType. */
+export function useDocTypeDefaultView(doctype?: string): DefaultViewMode {
+  const getSnapshot = useCallback(
+    () => (doctype ? DocTypeRegistry.getDefaultView(doctype) : 'default'),
+    [doctype]
+  );
+  return useSyncExternalStore(DocTypeRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive extension-contributed toolbar buttons for a DocType form. */
+export function useFormButtons(doctype: string): readonly FormButton[] {
+  const getSnapshot = useCallback(() => FormRegistry.getButtons(doctype), [doctype]);
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive extension-contributed slot nodes for a DocType form slot. */
+export function useFormSlot(doctype: string, slot: FormSlotName): readonly ReactNode[] {
+  const getSnapshot = useCallback(() => FormRegistry.getSlotContent(doctype, slot), [doctype, slot]);
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive extension-contributed bulk actions for a DocType list. */
+export function useListBulkActions(doctype: string): readonly ListBulkAction[] {
+  const getSnapshot = useCallback(() => ListRegistry.getBulkActions(doctype), [doctype]);
+  return useSyncExternalStore(ListRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive extension-contributed row actions for a DocType list. */
+export function useListRowActions(doctype: string): readonly ListRowAction[] {
+  const getSnapshot = useCallback(() => ListRegistry.getRowActions(doctype), [doctype]);
+  return useSyncExternalStore(ListRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive snapshot of extension-contributed command palette entries. */
+export function useExtensionCommands(): readonly Command[] {
+  return useSyncExternalStore(
+    CommandRegistry.subscribe,
+    CommandRegistry.getSnapshot,
+    CommandRegistry.getSnapshot
+  );
+}
+
+/** Reactive custom workspace widget component for `type`, or undefined. */
+export function useCustomWidget(type: string): ComponentType<never> | undefined {
+  const getSnapshot = useCallback(() => WidgetRegistry.get(type), [type]);
+  return useSyncExternalStore(WidgetRegistry.subscribe, getSnapshot, getSnapshot);
+}
