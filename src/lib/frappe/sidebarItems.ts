@@ -161,15 +161,31 @@ function safeDecodePath(path: string): string {
 }
 
 /**
+ * Relative Frappe URL-link targets that vyogodesk-frappe implements natively inside React Router
+ * (e.g. ERPNext's `/banking` workspace -> native `BankingView`), so clicking them in the sidebar
+ * stays inside Vyogo Desk instead of redirecting to Frappe's standalone server page.
+ */
+const INTERNAL_APP_URL_PREFIXES = ['/banking'] as const;
+
+export function isInternalAppUrl(route: string): boolean {
+  const normalized = safeDecodePath(route).toLowerCase();
+  return INTERNAL_APP_URL_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+
+/**
  * Returns true when a sidebar link targets an external website OR a Frappe server-rendered
- * standalone web app/page (`link_type === "URL"`, e.g. ERPNext's `/banking` SPA) that must
- * bypass React Router instead of hitting this SPA's 404 catch-all.
+ * standalone web app/page (`link_type === "URL"`, e.g. `/desk` or external docs) that is NOT
+ * handled natively by this SPA's router.
  */
 export function isExternalOrServerUrl(
   item: Pick<SidebarLinkNode, 'route' | 'linkType'>
 ): boolean {
   if (!item.route) return false;
-  return item.linkType === 'URL' || /^https?:\/\//i.test(item.route);
+  if (/^https?:\/\//i.test(item.route)) return true;
+  if (isInternalAppUrl(item.route)) return false;
+  return item.linkType === 'URL';
 }
 
 /**

@@ -6,6 +6,7 @@ import NotFound from './pages/NotFound';
 const WorkspaceView = lazy(() => import('./components/WorkspaceView'));
 const DesktopView = lazy(() => import('./components/views/DesktopView'));
 const DashboardView = lazy(() => import('./components/views/DashboardView'));
+const BankingView = lazy(() => import('./components/views/BankingView'));
 const SmartList = lazy(() => import('./views/lists/SmartList'));
 const SmartForm = lazy(() => import('./views/forms/SmartForm'));
 const PrintView = lazy(() => import('./pages/PrintView'));
@@ -37,6 +38,8 @@ function withSuspense(element: ReactNode): ReactNode {
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
   { path: '/desktop', element: withSuspense(<DesktopView />) },
+  { path: '/banking', element: withSuspense(<BankingView />) },
+  { path: '/banking/*', element: withSuspense(<BankingView />) },
   { path: '/dashboard', element: withSuspense(<DashboardView />) },
   { path: '/dashboard/:dashboardName', element: withSuspense(<DashboardView />) },
   { path: '/workspace/:workspaceName', element: withSuspense(<WorkspaceView />) },
