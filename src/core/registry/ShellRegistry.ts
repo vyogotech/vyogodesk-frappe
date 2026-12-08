@@ -1,0 +1,101 @@
+/**
+ * ShellRegistry — singleton registry controlling app-shell branding, layout flags,
+ * custom login component, header/user menu slots, and CSS theme overrides.
+ *
+ * Security boundary: only bundled extensions (installed with `allowShell: true`)
+ * may mutate this registry via `host.shell.configure()`. Runtime extensions
+ * discovered from Frappe apps have `host.shell.configure()` gated to a warning no-op.
+ */
+
+import type { ComponentType, ReactNode } from 'react';
+import { createSubscribable } from './createSubscribable';
+
+export interface ShellBrand {
+  name: string;
+  subtitle?: string;
+  logo?: ReactNode;
+}
+
+export interface ShellUserMenuItem {
+  label: string;
+  icon?: ReactNode;
+  onClick: () => void;
+  destructive?: boolean;
+}
+
+export interface ShellTheme {
+  cssVars?: Record<string, string>;
+  darkCssVars?: Record<string, string>;
+  fontFamily?: string;
+}
+
+export interface ShellConfig {
+  brand?: ShellBrand;
+  homeRoute?: string;
+  rail?: 'workspaces' | 'hidden';
+  aiChatBar?: boolean;
+  showWorkspaceExtras?: boolean;
+  LoginComponent?: ComponentType;
+  headerActions?: ReactNode[];
+  userMenuItems?: ShellUserMenuItem[];
+  theme?: ShellTheme;
+}
+
+function mergeBrand(current: ShellBrand | undefined, patch: ShellBrand | undefined): ShellBrand | undefined {
+  if (!patch) return current;
+  return current ? { ...current, ...patch } : { ...patch };
+}
+
+function mergeTheme(current: ShellTheme | undefined, patch: ShellTheme | undefined): ShellTheme | undefined {
+  if (!patch) return current;
+  const cssVars =
+    current?.cssVars || patch.cssVars
+      ? { ...current?.cssVars, ...patch.cssVars }
+      : undefined;
+  const darkCssVars =
+    current?.darkCssVars || patch.darkCssVars
+      ? { ...current?.darkCssVars, ...patch.darkCssVars }
+      : undefined;
+
+  return {
+    ...current,
+    ...patch,
+    ...(cssVars !== undefined ? { cssVars } : {}),
+    ...(darkCssVars !== undefined ? { darkCssVars } : {}),
+  };
+}
+
+class ShellRegistryImpl {
+  private config: ShellConfig = {};
+  private subscribable = createSubscribable<Readonly<ShellConfig>>(() => ({ ...this.config }));
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
+
+  /** Merge a partial shell configuration patch and notify subscribers. */
+  configure(patch: Partial<ShellConfig>): void {
+    const brand = mergeBrand(this.config.brand, patch.brand);
+    const theme = mergeTheme(this.config.theme, patch.theme);
+
+    this.config = {
+      ...this.config,
+      ...patch,
+      ...(brand !== undefined ? { brand } : {}),
+      ...(theme !== undefined ? { theme } : {}),
+    };
+    this.subscribable.notify();
+  }
+
+  /** Return the current read-only shell configuration snapshot. */
+  getConfig(): Readonly<ShellConfig> {
+    return this.subscribable.getSnapshot();
+  }
+
+  /** Reset all shell configuration back to defaults (primarily for tests). */
+  clear(): void {
+    this.config = {};
+    this.subscribable.notify();
+  }
+}
+
+export const ShellRegistry = new ShellRegistryImpl();

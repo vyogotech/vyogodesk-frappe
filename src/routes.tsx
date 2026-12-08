@@ -1,12 +1,28 @@
+import { Suspense, lazy, type ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { HomeRedirect } from '@/components/HomeRedirect';
-import WorkspaceView from '@/components/WorkspaceView';
-import { SmartForm } from '@/views/forms';
-import { SmartList } from '@/views/lists';
-import PrintView from '@/pages/PrintView';
-import ReportView from '@/pages/ReportView';
-import { FileManager } from '@/components/views/FileManager';
 import NotFound from '@/pages/NotFound';
+
+const WorkspaceView = lazy(() => import('@/components/WorkspaceView'));
+const SmartList = lazy(() => import('@/views/lists/SmartList'));
+const SmartForm = lazy(() => import('@/views/forms/SmartForm'));
+const PrintView = lazy(() => import('@/pages/PrintView'));
+const ReportView = lazy(() => import('@/pages/ReportView'));
+const FileManager = lazy(() => import('@/components/views/FileManager'));
+
+function withSuspense(element: ReactNode): ReactNode {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-16">
+          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
+        </div>
+      }
+    >
+      {element}
+    </Suspense>
+  );
+}
 
 /**
  * The authenticated app's route table, as a plain array (W0.12) so RouteRegistry (1C, Wave 1)
@@ -19,12 +35,12 @@ import NotFound from '@/pages/NotFound';
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
-  { path: '/workspace/:workspaceName', element: <WorkspaceView /> },
-  { path: '/doctype/:doctype', element: <SmartList /> },
-  { path: '/doctype/:doctype/print/:name', element: <PrintView /> },
-  { path: '/doctype/:doctype/:name', element: <SmartForm /> },
-  { path: '/reports/:reportName', element: <ReportView /> },
-  { path: '/files', element: <FileManager /> },
+  { path: '/workspace/:workspaceName', element: withSuspense(<WorkspaceView />) },
+  { path: '/doctype/:doctype', element: withSuspense(<SmartList />) },
+  { path: '/doctype/:doctype/print/:name', element: withSuspense(<PrintView />) },
+  { path: '/doctype/:doctype/:name', element: withSuspense(<SmartForm />) },
+  { path: '/reports/:reportName', element: withSuspense(<ReportView />) },
+  { path: '/files', element: withSuspense(<FileManager />) },
   // ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE
   { path: '*', element: <NotFound /> },
 ];

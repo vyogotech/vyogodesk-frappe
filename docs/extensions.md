@@ -1,0 +1,227 @@
+# Extending `frappe-react-ui`
+
+`frappe-react-ui` can be deployed standalone as a general-purpose Frappe Desk UI or consumed as a library dependency by downstream vertical applications (customer portals, operations consoles, branded suites) without forking core code.
+
+---
+
+## Architecture & Package Entrypoints
+
+`package.json` exposes six entrypoints:
+
+| Import path | Purpose |
+| --- | --- |
+| `frappe-react-ui` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
+| `frappe-react-ui/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
+| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`) and shared shadcn/ui primitives |
+| `frappe-react-ui/styles.css` | Base Tailwind directives and CSS variables (`--primary`, `--sidebar-*`, `--chart-*`, `.dark` tokens) |
+| `frappe-react-ui/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
+| `frappe-react-ui/vite` | `createFrappeViteConfig` and `frappeUiInternalAlias` for consumer `vite.config.ts` |
+
+See [`examples/extension-starter/`](../examples/extension-starter/) for a complete minimal downstream project.
+
+---
+
+## Bootstrapping with `createFrappeApp`
+
+Call `createFrappeApp` in your application's `src/main.tsx`:
+
+```ts
+import './index.css';
+import { createFrappeApp } from 'frappe-react-ui';
+import { myExtension } from './extension';
+
+void createFrappeApp({
+  extensions: [myExtension],
+  // Optional compile-time override (runtime /config.json is loaded first if omitted)
+  // config: { backendUrl: 'https://erp.acme.com', lockBackendUrl: true },
+});
+```
+
+### Boot sequence (`bootstrapFrappeApp`)
+
+1. Applies `options.config` via `setRuntimeConfig(...)` if provided.
+2. Fetches `/config.json` (`loadRuntimeConfig()`), falling back to `VITE_BACKEND_URL` / `VITE_LOCK_BACKEND_URL`.
+3. Initializes `FrappeAPI` and `FrappeClient` with `config.backendUrl` and `{ persist: !config.lockBackendUrl }`.
+4. Initializes core registries and default field renderers (`initializeFramework()`).
+5. Installs bundled `options.extensions` via `installBundledExtensions(...)` (`allowShell: true`) **before** mounting `<FrappeApp />`.
+
+---
+
+## Defining an Extension (`defineExtension`)
+
+Every extension exports a definition created with `defineExtension`:
+
+```ts
+import { defineExtension, type ExtensionHost } from 'frappe-react-ui/sdk';
+
+export const myExtension = defineExtension({
+  name: 'my-extension',
+  apiVersion: '1.0',
+  setup(host: ExtensionHost) {
+    // Register customizations on `host`
+  },
+});
+```
+
+- `apiVersion` is checked against the host's supported major version (`1.x`). A mismatch logs a clear error and skips installing that extension without crashing the rest of the app.
+- Errors thrown inside `setup(host)` are caught and isolated so the core UI continues rendering.
+
+---
+
+## `ExtensionHost` (`host.*`) API Reference
+
+### `host.doctypes`
+Customize DocType views or default access mode:
+- `registerForm(doctype, Component)` — Replace `SmartForm` for `doctype`. Props: `{ doctype, name?, onClose? }`.
+- `registerList(doctype, Component)` — Replace `SmartList` for `doctype`. Props: `{ doctype }`.
+- `registerPrint(doctype, Component)` — Replace `PrintPreview` for `doctype`. Props: `{ doctype, name }`.
+- `setDefaultView(doctype, mode)` — Set `'default' | 'readonly' | 'hidden'` for a DocType (`readonly` locks forms from editing; `hidden` hides the DocType from built-in navigation/views). Returns an unsubscribe function.
+
+### `host.fields`
+Register or override field renderers (`FieldRenderer<T>`):
+- `register(fieldType, renderer)` — Register a renderer for a Frappe fieldtype (or custom type).
+- `registerOverride(doctype, fieldname, renderer)` — Override a single field on a specific DocType.
+
+### `host.nav`
+Inject links/slots or replace navigation panes (overrides resolve most-specific-first: `panelFor(workspace) -> panel -> built-in`):
+- `addItem(item)` — Add a `NavItem` (`{ label, route, icon?, workspace?, section?, roles? }`). Returns an unsubscribe function.
+- `addSlot(slot, node)` — Inject a React node into `'rail-top' | 'rail-bottom' | 'panel-header' | 'panel-footer'`.
+- `registerRail(Component)` — Replace the left `WorkspaceRail`.
+- `registerPanel(Component)` — Replace the sidebar panel globally.
+- `registerPanelFor(workspace, Component)` — Replace the sidebar panel for a single workspace.
+
+### `host.routes`
+- `add({ path, element })` — Register a React Router route matched **before** the catch-all `*` 404 route and wrapped in `ExtensionErrorBoundary`. Returns an unsubscribe function.
+
+### `host.forms`
+- `addButton(doctype, { label, onClick, group?, condition? })` — Add an action button to `SmartForm`'s toolbar.
+- `addSlot(doctype, slot, content)` — Inject custom UI into `'before-fields' | 'after-fields' | 'sidebar' | 'tab:<name>'`.
+
+### `host.lists`
+- `addBulkAction(doctype, { label, onClick, condition? })` — Add a bulk action for selected row names in `SmartList`.
+- `addRowAction(doctype, { label, onClick })` — Add a per-row action in `SmartList`.
+
+### `host.commands`
+- `add({ label, onRun, group?, icon?, shortcut? })` — Add an entry to the `⌘K` Command Palette.
+
+### `host.widgets`
+- `register(type, Component)` — Register a custom Workspace dashboard widget type.
+
+### `host.scripts`
+- `on(doctype, hooks)` — Register typed Frappe-style client script hooks (`onload`, `refresh`, `validate`, `before_save`, `after_save`, and field-change handlers).
+
+### `host.shell` *(bundled extensions only)*
+Configure app-shell branding, layout, login UI, header/user menu slots, and CSS tokens:
+
+```ts
+host.shell.configure({
+  brand: { name: 'Acme Ops', subtitle: 'Operations', logo: <MyLogo /> },
+  homeRoute: '/app/overview',
+  rail: 'hidden', // 'workspaces' | 'hidden'
+  aiChatBar: false,
+  showWorkspaceExtras: false,
+  LoginComponent: MyCustomLogin,
+  headerActions: [<HelpButton key="help" />],
+  userMenuItems: [{ label: 'Settings', onClick: () => {} }],
+  theme: {
+    cssVars: { '--primary': '221 83% 53%', '--primary-foreground': '0 0% 100%' },
+    darkCssVars: { '--primary': '217 91% 60%' },
+    fontFamily: 'Inter, sans-serif',
+  },
+});
+```
+
+---
+
+## Security Boundary: `allowShell` (Bundled vs. Runtime Extensions)
+
+`frappe-react-ui` supports two extension trust levels:
+
+1. **Bundled extensions** (`createFrappeApp({ extensions })` / `installBundledExtensions`) are compiled into your deployment bundle and installed with `allowShell: true`. They may call `host.shell.configure(...)` to customize branding, theme variables, navigation layout, and `LoginComponent`.
+2. **Runtime extensions** (`discoverAndInstallExtensions` / `installExtension` loaded dynamically from Frappe bench assets after login) are installed with `allowShell: false` (default). Calls to `host.shell.configure(...)` from runtime extensions are ignored with a console warning so untrusted or dynamic bench apps cannot hijack the login screen, branding, or theme.
+
+---
+
+## Custom Login Flows & `AuthContext.establishSession`
+
+When supplying a custom `LoginComponent` via `host.shell.configure({ LoginComponent })`, standard username/password logins can call `useAuth().login(username, password, backendUrl?)`.
+
+For OAuth/OIDC, OTP, magic-link, or custom token-exchange backends that set the Frappe `sid` session cookie via a custom endpoint, use `establishSession(exchange)`:
+
+```tsx
+import { useAuth, getFrappeClient } from 'frappe-react-ui/sdk';
+
+export function CustomOAuthLogin() {
+  const { establishSession } = useAuth();
+
+  const handleOtpVerify = async (code: string) => {
+    await establishSession(async () => {
+      await getFrappeClient().call('my_app.auth.verify_otp', { code });
+    });
+  };
+  // ...
+}
+```
+
+`establishSession` executes your `exchange` callback, synchronizes the active backend URL, and calls `checkAuth({ force: true })` to verify the authenticated Frappe user and trigger runtime extension discovery.
+
+---
+
+## Runtime Configuration (`backendUrl` & `lockBackendUrl`)
+
+Runtime configuration is resolved in the following order (later wins):
+
+1. Build-time Vite defaults: `VITE_BACKEND_URL` and `VITE_LOCK_BACKEND_URL`
+2. Runtime `/config.json` fetched at boot with `cache: 'no-store'`:
+   ```json
+   {
+     "backendUrl": "https://erp.acme.com",
+     "lockBackendUrl": true
+   }
+   ```
+3. Programmatic override passed to `createFrappeApp({ config })` / `setRuntimeConfig(...)`
+
+When `lockBackendUrl: true`:
+- `LoginForm` hides the **Instance URL** input.
+- `AuthProvider` ignores any previously saved `localStorage` URL (`frappe_canvas_erpnext_url`).
+
+### Same-Origin Deployment Behind Kong / Reverse Proxy
+
+When the UI and Frappe backend are served under the **same origin** (for example, behind Kong, Nginx, or Traefik routing `/api`, `/assets`, `/files`, and `/socket.io` to Frappe and `/` to the `frappe-react-ui` container):
+
+- Set `BACKEND_URL=""` (empty string)
+- Set `LOCK_BACKEND_URL=true`
+
+All API requests issue relative paths (`/api/method/...`), inheriting the browser origin and sharing first-party session/CSRF cookies with zero CORS configuration.
+
+---
+
+## Container Builds with Podman
+
+Always use `podman` (never `docker`).
+
+### Base Desk Containerfile
+
+From the `frappe-react-ui` repository root:
+
+```sh
+podman build -f Containerfile -t frappe-react-ui:latest .
+podman run --rm -p 8080:8080 \
+  -e BACKEND_URL="https://erp.acme.com" \
+  -e LOCK_BACKEND_URL="true" \
+  frappe-react-ui:latest
+```
+
+### Downstream Extension Starter Containerfile
+
+From `examples/extension-starter/` (or your downstream repo):
+
+```sh
+podman build -f Containerfile -t acme-ops-ui:latest .
+podman run --rm -p 8080:8080 \
+  -e BACKEND_URL="" \
+  -e LOCK_BACKEND_URL="true" \
+  acme-ops-ui:latest
+```
+
+Both images run rootless on unprivileged nginx port `8080` and generate `/usr/share/nginx/html/config.json` at container startup via `/docker-entrypoint.d/40-frappe-config.sh`.

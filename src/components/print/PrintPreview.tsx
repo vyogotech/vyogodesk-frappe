@@ -5,6 +5,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Printer } from 'lucide-react';
 import { getFrappeApp } from '@/lib/frappe';
+import { useDocTypePrint } from '@/hooks/useRegistry';
+import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
 
 interface PrintPreviewProps {
   doctype: string;
@@ -12,6 +14,18 @@ interface PrintPreviewProps {
 }
 
 export const PrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => {
+  const CustomPrint = useDocTypePrint(doctype);
+  if (CustomPrint) {
+    return (
+      <ExtensionErrorBoundary extensionName={doctype}>
+        <CustomPrint doctype={doctype} name={name} />
+      </ExtensionErrorBoundary>
+    );
+  }
+  return <DefaultPrintPreview doctype={doctype} name={name} />;
+};
+
+const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => {
   const [printFormat, setPrintFormat] = useState('Standard');
   const [availableFormats, setAvailableFormats] = useState<string[]>(['Standard']);
   const [withLetterhead, setWithLetterhead] = useState(true);
@@ -46,12 +60,15 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
       // doc/name must be separate strings, not {doctype, name} — the server only fully loads
       // the document (fields, child tables) via this path; an object routes to frappe.get_doc()
       // instead, which builds a doc from just the given keys and renders every field blank.
-      const response = await frappe.call('frappe.www.printview.get_html_and_style', {
-        doc: doctype,
-        name,
-        print_format: printFormat,
-        no_letterhead: withLetterhead ? 0 : 1,
-      });
+      const response = await frappe.call<{ message?: string | { html?: string } }>(
+        'frappe.www.printview.get_html_and_style',
+        {
+          doc: doctype,
+          name,
+          print_format: printFormat,
+          no_letterhead: withLetterhead ? 0 : 1,
+        }
+      );
       const result = response?.message;
       setHtmlContent(typeof result === 'string' ? result : result?.html || '');
     } catch (err) {

@@ -11,15 +11,15 @@ class FieldRegistryImpl {
     /**
      * Register a field renderer for a field type
      */
-    register<T = any>(fieldType: FrappeFieldType | string, renderer: FieldRenderer<T>): void {
-        this.renderers.set(fieldType, renderer as FieldRenderer);
+    register<T = unknown>(fieldType: FrappeFieldType | string, renderer: FieldRenderer<T>): void {
+        this.renderers.set(fieldType, renderer as unknown as FieldRenderer);
         console.log(`[FieldRegistry] Registered renderer for: ${fieldType}`);
     }
 
     /**
      * Register a field renderer override for a specific doctype + fieldname
      */
-    registerOverride<T = any>(
+    registerOverride<T = unknown>(
         doctype: string,
         fieldname: string,
         renderer: FieldRenderer<T>
@@ -27,7 +27,7 @@ class FieldRegistryImpl {
         if (!this.overrides.has(doctype)) {
             this.overrides.set(doctype, new Map());
         }
-        this.overrides.get(doctype)!.set(fieldname, renderer as FieldRenderer);
+        this.overrides.get(doctype)!.set(fieldname, renderer as unknown as FieldRenderer);
         console.log(`[FieldRegistry] Registered override for: ${doctype}.${fieldname}`);
     }
 

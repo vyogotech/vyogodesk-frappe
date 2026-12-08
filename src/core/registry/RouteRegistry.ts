@@ -1,8 +1,9 @@
 // RouteRegistry (1C) — extension-contributed routes. W0.12 already made src/routes.tsx a plain
 // array; this registry is the mechanism for a downstream extension to add to it without editing
-// that file. src/routes.tsx should read RouteRegistry.getRoutes() and append them (2D/3C wiring).
+// that file. Subscribable with cached snapshots for useSyncExternalStore.
 
 import type { ReactElement } from 'react';
+import { createSubscribable } from './createSubscribable';
 
 export interface ExtensionRoute {
   path: string;
@@ -11,11 +12,27 @@ export interface ExtensionRoute {
 
 class RouteRegistryImpl {
   private routes: ExtensionRoute[] = [];
+  private subscribable = createSubscribable<readonly ExtensionRoute[]>(() => [...this.routes]);
+
+  subscribe = this.subscribable.subscribe;
+  getSnapshot = this.subscribable.getSnapshot;
 
   add(route: ExtensionRoute): () => void {
-    this.routes.push(route);
+    const existingIndex = this.routes.findIndex((r) => r.path === route.path);
+    if (existingIndex !== -1) {
+      console.warn(`[RouteRegistry] Duplicate route path "${route.path}" — replacing previous registration.`);
+      this.routes[existingIndex] = route;
+    } else {
+      this.routes.push(route);
+    }
+    this.subscribable.notify();
+
     return () => {
-      this.routes = this.routes.filter((r) => r !== route);
+      const next = this.routes.filter((r) => r !== route);
+      if (next.length !== this.routes.length) {
+        this.routes = next;
+        this.subscribable.notify();
+      }
     };
   }
 
@@ -25,6 +42,7 @@ class RouteRegistryImpl {
 
   clear(): void {
     this.routes = [];
+    this.subscribable.notify();
   }
 }
 

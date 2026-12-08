@@ -66,7 +66,10 @@ export const LinkField: React.FC<FieldRendererProps<string>> = ({
         setLoading(true);
         try {
             const frappe = getFrappeApp();
-            const result = await frappe.call('frappe.desk.search.search_link', {
+            const result = await frappe.call<{
+                results?: Record<string, unknown>[];
+                message?: Record<string, unknown>[];
+            }>('frappe.desk.search.search_link', {
                 doctype: targetDocType,
                 txt: txt,
                 page_length: 10,

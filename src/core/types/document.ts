@@ -59,7 +59,7 @@ export interface DocField {
     reqd?: boolean;
     read_only?: boolean;
     hidden?: boolean;
-    default?: any;
+    default?: unknown;
     description?: string;
     in_list_view?: boolean;
     in_standard_filter?: boolean;
@@ -107,7 +107,7 @@ export interface Document {
     modified?: string;
     modified_by?: string;
     owner?: string;
-    [key: string]: any;
+    [key: string]: unknown;
 }
 
 /**

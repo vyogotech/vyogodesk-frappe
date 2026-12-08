@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     CommandDialog,
@@ -8,13 +8,15 @@ import {
     CommandEmpty,
     CommandGroup,
     CommandItem,
-    CommandSeparator,
     CommandShortcut,
 } from '@/components/ui/command';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { getFrappeApp } from '@/lib/frappe';
 import { useCommand } from '@/contexts/CommandContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import { useExtensionCommands } from '@/hooks/useRegistry';
+import type { Command } from '@/core/registry/CommandRegistry';
+import { resolveLucideIcon } from '@/lib/icons';
 import {
     FileText,
     LayoutDashboard,
@@ -22,8 +24,14 @@ import {
     Box,
     Search,
     Loader2,
-    Plus
+    Plus,
+    Terminal
 } from 'lucide-react';
+
+interface DocTypeSummary {
+    name: string;
+    module?: string;
+}
 
 interface SearchResult {
     value: string;
@@ -52,6 +60,27 @@ export function CommandPalette() {
     const navigate = useNavigate();
     const { workspaces } = useWorkspaces();
     const frappe = getFrappeApp();
+    const extensionCommands = useExtensionCommands();
+
+    const groupedExtensionCommands = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        const filtered = query
+            ? extensionCommands.filter(
+                  (cmd) =>
+                      cmd.label.toLowerCase().includes(query) ||
+                      (cmd.group ?? 'Actions').toLowerCase().includes(query)
+              )
+            : extensionCommands;
+
+        const groups = new Map<string, Command[]>();
+        for (const cmd of filtered) {
+            const groupName = cmd.group ?? 'Actions';
+            const list = groups.get(groupName) ?? [];
+            list.push(cmd);
+            groups.set(groupName, list);
+        }
+        return Array.from(groups.entries());
+    }, [extensionCommands, search]);
 
     useEffect(() => {
         const down = (e: KeyboardEvent) => {
@@ -97,8 +126,8 @@ export function CommandPalette() {
                 order_by: 'modified desc'
             });
 
-            if (response && response.message) {
-                setDoctypes(response.message.map((d: any) => d.name));
+            if (response && Array.isArray(response.message)) {
+                setDoctypes((response.message as DocTypeSummary[]).map((d) => d.name));
             }
         } catch (e) {
             console.error('Failed to fetch DocTypes', e);
@@ -122,36 +151,34 @@ export function CommandPalette() {
                 }));
 
             // Prepare parallel remote calls
-            const searchCalls = [
+            const [docTypeResponse, globalSearchResponse] = await Promise.all([
                 // 2. DocTypes (Remote)
-                frappe.call('frappe.client.get_list', {
+                frappe.call<{ message?: DocTypeSummary[] }>('frappe.client.get_list', {
                     doctype: 'DocType',
                     filters: [['name', 'like', `%${txt}%`], ['istable', '=', 0]],
                     fields: ['name', 'module'],
                     limit_page_length: 5
-                }).catch(e => {
+                }).catch((e): { message: DocTypeSummary[] } => {
                     console.error('DocType search failed', e);
                     return { message: [] };
                 }),
                 
                 // 3. Global Documents (Remote)
-                frappe.call('frappe.search.search', {
+                frappe.call<{ results?: SearchResult[]; message?: SearchResult[] } | SearchResult[]>('frappe.search.search', {
                     txt: txt,
-                }).catch(e => {
+                }).catch((e): { results: SearchResult[]; message?: SearchResult[] } => {
                     console.error('Global search failed', e);
                     return { results: [] };
                 })
-            ];
-
-            const [docTypeResponse, globalSearchResponse] = await Promise.all(searchCalls);
+            ]);
 
             // Process DocTypes
             const matchedDocTypes: SearchResult[] = [];
-            if (docTypeResponse && docTypeResponse.message) {
-                docTypeResponse.message.forEach((d: any) => {
+            if (docTypeResponse && Array.isArray(docTypeResponse.message)) {
+                docTypeResponse.message.forEach((d) => {
                     matchedDocTypes.push({
                         value: `${d.name} List`,
-                        description: `DocType in ${d.module}`,
+                        description: `DocType in ${d.module ?? ''}`,
                         route: `/doctype/${d.name}`,
                         doctype: 'DocType',
                         name: d.name
@@ -168,10 +195,10 @@ export function CommandPalette() {
 
             // Process Global Documents
             let matchedDocuments: SearchResult[] = [];
-            if (globalSearchResponse && globalSearchResponse.results) {
-                matchedDocuments = globalSearchResponse.results;
-            } else if (Array.isArray(globalSearchResponse)) {
+            if (Array.isArray(globalSearchResponse)) {
                 matchedDocuments = globalSearchResponse;
+            } else if (globalSearchResponse && globalSearchResponse.results) {
+                matchedDocuments = globalSearchResponse.results;
             } else if (globalSearchResponse && globalSearchResponse.message) {
                 matchedDocuments = globalSearchResponse.message;
             }
@@ -220,6 +247,26 @@ export function CommandPalette() {
         });
     };
 
+    const renderExtensionGroups = () =>
+        groupedExtensionCommands.map(([groupName, commands]) => (
+            <CommandGroup key={`ext-group-${groupName}`} heading={groupName}>
+                {commands.map((cmd, idx) => {
+                    const Icon = cmd.icon ? resolveLucideIcon(cmd.icon, Terminal) : Terminal;
+                    return (
+                        <CommandItem
+                            key={`ext-cmd-${groupName}-${cmd.label}-${idx}`}
+                            value={`ext-${groupName}-${cmd.label}`}
+                            onSelect={() => runCommand(cmd.onRun)}
+                        >
+                            <Icon className="mr-2 h-4 w-4" />
+                            <span>{cmd.label}</span>
+                            {cmd.shortcut && <CommandShortcut>{cmd.shortcut}</CommandShortcut>}
+                        </CommandItem>
+                    );
+                })}
+            </CommandGroup>
+        ));
+
     return (
         <CommandDialog open={open} onOpenChange={setOpen} shouldFilter={false}>
             <CommandInput
@@ -242,6 +289,8 @@ export function CommandPalette() {
                                 <span>Settings</span>
                             </CommandItem>
                         </CommandGroup>
+
+                        {renderExtensionGroups()}
 
                         {workspaces && workspaces.length > 0 && (
                             <CommandGroup heading="Workspaces">
@@ -272,15 +321,18 @@ export function CommandPalette() {
                     </>
                 )}
 
-                {!loading && search !== '' && 
-                 groupedResults.workspaces.length === 0 && 
-                 groupedResults.doctypes.length === 0 && 
-                 groupedResults.documents.length === 0 && (
+                {!loading && search !== '' &&
+                 groupedResults.workspaces.length === 0 &&
+                 groupedResults.doctypes.length === 0 &&
+                 groupedResults.documents.length === 0 &&
+                 groupedExtensionCommands.length === 0 && (
                     <CommandEmpty>No results found.</CommandEmpty>
                 )}
 
                 {!loading && search !== '' && (
                     <>
+                        {renderExtensionGroups()}
+
                         {groupedResults.workspaces.length > 0 && (
                             <CommandGroup heading="Workspaces">
                                 {groupedResults.workspaces.map((result, index) => (

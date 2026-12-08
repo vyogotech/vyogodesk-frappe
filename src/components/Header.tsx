@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useCommand } from '@/contexts/CommandContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useShellConfig } from '@/hooks/useShellConfig';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
     DropdownMenu,
@@ -19,6 +20,7 @@ export function Header() {
     const { toggle } = useCommand();
     const { user, logout } = useAuth();
     const { theme, setTheme } = useUIStore();
+    const shell = useShellConfig();
 
     return (
         <header className="border-b h-16 flex items-center px-6 justify-between bg-background/80 backdrop-blur-md sticky top-0 z-30 w-full shadow-sm">
@@ -26,7 +28,7 @@ export function Header() {
                 <SidebarTrigger className="hover-elevate" />
                 <div className="h-6 w-[1px] bg-border hidden sm:block" />
                 <h1 className="text-sm font-bold tracking-tight bg-gradient-to-r from-primary to-blue-600 bg-clip-text text-transparent hidden sm:block">
-                  Frappe Desk
+                  {shell.brand?.name ?? 'Frappe Desk'}
                 </h1>
             </div>
 
@@ -58,9 +60,15 @@ export function Header() {
                           <Sun className="h-5 w-5" />
                       )}
                   </Button>
-                  <Button variant="ghost" size="icon" className="rounded-full relative">
-                    <Bell className="h-5 w-5 text-muted-foreground" />
-                  </Button>
+                  {shell.headerActions?.length ? (
+                    shell.headerActions.map((action, idx) => (
+                      <React.Fragment key={idx}>{action}</React.Fragment>
+                    ))
+                  ) : (
+                    <Button variant="ghost" size="icon" className="rounded-full relative">
+                      <Bell className="h-5 w-5 text-muted-foreground" />
+                    </Button>
+                  )}
                   
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -81,10 +89,27 @@ export function Header() {
                         </div>
                       </DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem className="cursor-pointer">
-                        <Settings className="mr-2 h-4 w-4" />
-                        <span>Settings</span>
-                      </DropdownMenuItem>
+                      {shell.userMenuItems?.length ? (
+                        shell.userMenuItems.map((item, idx) => (
+                          <DropdownMenuItem
+                            key={`${item.label}-${idx}`}
+                            onClick={item.onClick}
+                            className={
+                              item.destructive
+                                ? 'cursor-pointer text-destructive focus:text-destructive'
+                                : 'cursor-pointer'
+                            }
+                          >
+                            {item.icon && <span className="mr-2 flex items-center">{item.icon}</span>}
+                            <span>{item.label}</span>
+                          </DropdownMenuItem>
+                        ))
+                      ) : (
+                        <DropdownMenuItem className="cursor-pointer">
+                          <Settings className="mr-2 h-4 w-4" />
+                          <span>Settings</span>
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={logout} className="cursor-pointer text-destructive focus:text-destructive">
                         <LogOut className="mr-2 h-4 w-4" />

@@ -65,8 +65,8 @@ async function listInstalledApps(): Promise<string[]> {
   return Object.keys(versions ?? {});
 }
 
-async function fetchManifest(app: string, benchUrl: string, fetchFn: typeof fetch): Promise<ManifestShape | null> {
-  const url = `${benchUrl}/assets/${app}/ui/extension.manifest.json`;
+async function fetchManifest(app: string, backendUrl: string, fetchFn: typeof fetch): Promise<ManifestShape | null> {
+  const url = `${backendUrl}/assets/${app}/ui/extension.manifest.json`;
 
   let res: Response;
   try {
@@ -100,14 +100,14 @@ async function fetchManifest(app: string, benchUrl: string, fetchFn: typeof fetc
 
 type AppOutcome = { app: string; outcome: 'installed' } | { app: string; outcome: 'skipped'; reason: string };
 
-async function discoverOneApp(app: string, benchUrl: string, fetchFn: typeof fetch, importFn: ImportFn): Promise<AppOutcome> {
+async function discoverOneApp(app: string, backendUrl: string, fetchFn: typeof fetch, importFn: ImportFn): Promise<AppOutcome> {
   try {
-    const manifest = await fetchManifest(app, benchUrl, fetchFn);
+    const manifest = await fetchManifest(app, backendUrl, fetchFn);
     if (!manifest) {
       return { app, outcome: 'skipped', reason: 'no extension manifest' };
     }
 
-    const entryUrl = /^https?:\/\//.test(manifest.entry) ? manifest.entry : `${benchUrl}${manifest.entry}`;
+    const entryUrl = /^https?:\/\//.test(manifest.entry) ? manifest.entry : `${backendUrl}${manifest.entry}`;
 
     const mod = await importFn(entryUrl);
     const candidate = (mod as { default?: unknown } | null)?.default;
@@ -157,16 +157,16 @@ export async function discoverAndInstallExtensions(options: DiscoverExtensionsOp
     }
   }
 
-  let benchUrl = '';
+  let backendUrl = '';
   try {
-    benchUrl = (await loadRuntimeConfig()).benchUrl;
+    backendUrl = (await loadRuntimeConfig()).backendUrl;
   } catch (error) {
     // loadRuntimeConfig() is designed to never throw, but stay defensive here too — an empty
-    // benchUrl just means asset/manifest URLs resolve relative to the SPA's own origin.
-    console.debug('[discoverExtensions] loadRuntimeConfig() threw unexpectedly — assuming same-origin bench', error);
+    // backendUrl just means asset/manifest URLs resolve relative to the SPA's own origin.
+    console.debug('[discoverExtensions] loadRuntimeConfig() threw unexpectedly — assuming same-origin backend', error);
   }
 
-  const outcomes = await Promise.all(apps.map((app) => discoverOneApp(app, benchUrl, fetchFn, importFn)));
+  const outcomes = await Promise.all(apps.map((app) => discoverOneApp(app, backendUrl, fetchFn, importFn)));
 
   for (const outcome of outcomes) {
     if (outcome.outcome === 'installed') {

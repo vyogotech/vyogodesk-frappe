@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
+import { useShellConfig } from '@/hooks/useShellConfig';
 
-export const HomeRedirect: React.FC = () => {
+const WorkspaceHomeRedirect: React.FC = () => {
   const { workspaces, isLoading } = useWorkspaces();
   const navigate = useNavigate();
 
@@ -10,7 +11,7 @@ export const HomeRedirect: React.FC = () => {
     if (!isLoading) {
       if (workspaces.length > 0) {
         // Find 'Home' or 'Build' or just use the first available workspace
-        const defaultWorkspace = workspaces.find(w => w.name === 'Home') || workspaces[0];
+        const defaultWorkspace = workspaces.find((w) => w.name === 'Home') || workspaces[0];
         navigate(`/workspace/${defaultWorkspace.name}`, { replace: true });
       }
     }
@@ -25,4 +26,21 @@ export const HomeRedirect: React.FC = () => {
   }
 
   return null;
+};
+
+export const HomeRedirect: React.FC = () => {
+  const shell = useShellConfig();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (shell.homeRoute) {
+      navigate(shell.homeRoute, { replace: true });
+    }
+  }, [shell.homeRoute, navigate]);
+
+  if (shell.homeRoute) {
+    return null;
+  }
+
+  return <WorkspaceHomeRedirect />;
 };

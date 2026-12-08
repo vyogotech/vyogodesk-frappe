@@ -1,24 +1,28 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '@/lib/frappe';
+import { getRuntimeConfig } from '@/lib/api/config';
 import { discoverAndInstallExtensions } from '@/core/registry/discoverExtensions';
 import { setEvalSessionUser } from '@/lib/expr/evalScope';
 
-interface User {
+export interface User {
   name: string;
   email: string;
   full_name: string;
   user_image?: string;
 }
 
-interface AuthContextType {
+export interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   erpnextUrl: string;
+  backendUrl: string;
+  lockBackendUrl: boolean;
   login: (username: string, password: string, erpnextUrl?: string) => Promise<void>;
+  establishSession: (exchange: () => Promise<void>) => Promise<void>;
   logout: () => void;
-  checkAuth: () => Promise<void>;
+  checkAuth: (options?: { force?: boolean }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -37,44 +41,59 @@ interface AuthProviderProps {
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const queryClient = useQueryClient();
+  const initialConfig = getRuntimeConfig();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [lockBackendUrl, setLockBackendUrl] = useState<boolean>(initialConfig.lockBackendUrl);
   const [erpnextUrl, setErpnextUrl] = useState<string>(() => {
-    // No public-demo-server default (that let a misconfigured build silently post real
-    // credentials to a server nobody chose) — get stored URL on initial load, or empty.
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(STORAGE_KEY_URL) || '';
+    // Locked deployments ignore localStorage so stale saved URLs cannot override `/config.json`.
+    if (initialConfig.lockBackendUrl) {
+      return initialConfig.backendUrl;
     }
-    return '';
+    // No public-demo-server default — read stored URL or runtime config default, else empty.
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(STORAGE_KEY_URL) || initialConfig.backendUrl || '';
+    }
+    return initialConfig.backendUrl || '';
   });
 
-  const checkAuth = async () => {
+  const checkAuth = async (options?: { force?: boolean }) => {
     try {
+      const runtimeConfig = getRuntimeConfig();
+      setLockBackendUrl(runtimeConfig.lockBackendUrl);
       const frappe = getFrappeApp();
 
-      // Check if there's a stored session
-      if (!frappe.hasStoredSession()) {
+      // Standalone Desk with no configured URL and no locked backend fails closed to LoginForm
+      // without issuing unconfigured network requests.
+      if (!options?.force && !frappe.getBaseUrl() && !runtimeConfig.lockBackendUrl) {
         setUser(null);
         setIsLoading(false);
         return;
       }
 
-      // Try to get current user info from server
+      // Cookie-first verification: ask the backend directly who is logged in via `sid` cookie.
       const currentUser = await frappe.getCurrentUser();
 
       if (currentUser && currentUser !== 'Guest') {
-        // Fetch full user details
         try {
-          const response = await frappe.call('frappe.client.get', {
+          const response = await frappe.call<{
+            message?: {
+              name?: string;
+              email?: string;
+              full_name?: string;
+              user_image?: string;
+            };
+          }>('frappe.client.get', {
             doctype: 'User',
             name: currentUser,
           });
           if (response.message) {
+            const msg = response.message;
             setUser({
-              name: response.message.name,
-              email: response.message.email,
-              full_name: response.message.full_name || response.message.name,
-              user_image: response.message.user_image,
+              name: msg.name || currentUser,
+              email: msg.email || currentUser,
+              full_name: msg.full_name || msg.name || currentUser,
+              user_image: msg.user_image,
             });
           } else {
             setUser({
@@ -84,7 +103,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             });
           }
         } catch {
-          // Fallback to basic user info
           setUser({
             name: currentUser,
             email: currentUser,
@@ -105,15 +123,27 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const login = async (username: string, password: string, newErpnextUrl?: string) => {
     setIsLoading(true);
     try {
-      // Initialize Frappe with the provided URL if given
-      if (newErpnextUrl) {
+      const runtimeConfig = getRuntimeConfig();
+      if (!runtimeConfig.lockBackendUrl && newErpnextUrl) {
         initializeFrappe(newErpnextUrl);
         setErpnextUrl(newErpnextUrl);
       }
 
       const frappe = getFrappeApp();
       await frappe.login(username, password);
-      await checkAuth();
+      await checkAuth({ force: true });
+    } catch (error) {
+      setIsLoading(false);
+      throw error;
+    }
+  };
+
+  const establishSession = async (exchange: () => Promise<void>) => {
+    setIsLoading(true);
+    try {
+      await exchange();
+      setErpnextUrl(getFrappeApp().getBaseUrl());
+      await checkAuth({ force: true });
     } catch (error) {
       setIsLoading(false);
       throw error;
@@ -135,7 +165,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   useEffect(() => {
-    // Check for existing session on startup
     checkAuth();
   }, []);
 
@@ -164,7 +193,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isAuthenticated: !!user,
     isLoading,
     erpnextUrl,
+    backendUrl: erpnextUrl,
+    lockBackendUrl,
     login,
+    establishSession,
     logout,
     checkAuth,
   };

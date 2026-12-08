@@ -103,7 +103,7 @@ export class FormControllerImpl implements IFormController {
     // Field Property Operations
     // ============================================================================
 
-    set_df_property(fieldname: string, property: keyof DocField, value: any): void {
+    set_df_property(fieldname: string, property: keyof DocField, value: unknown): void {
         this.store.getState().setOverride(fieldname, property, value);
     }
 
@@ -226,7 +226,7 @@ export class FormControllerImpl implements IFormController {
     // Event Triggering
     // ============================================================================
 
-    trigger(event: string, ...args: any[]): void {
+    trigger(event: string, ...args: unknown[]): void {
         ScriptRegistry.executeHook(this.doctype, event, this, ...args);
     }
 }
@@ -247,17 +247,17 @@ export function createNewDocument(doctype: string, meta: DocTypeMeta): Document 
     return doc;
 }
 
-function parseFieldDefault(field: DocField): any {
+function parseFieldDefault(field: DocField): unknown {
     const { fieldtype, default: defaultValue } = field;
     if (defaultValue === undefined || defaultValue === null) return undefined;
 
     switch (fieldtype) {
         case 'Int':
-            return parseInt(defaultValue, 10) || 0;
+            return parseInt(String(defaultValue), 10) || 0;
         case 'Float':
         case 'Currency':
         case 'Percent':
-            return parseFloat(defaultValue) || 0;
+            return parseFloat(String(defaultValue)) || 0;
         case 'Check':
             return defaultValue === '1' || defaultValue === 1 || defaultValue === true;
         case 'Table':

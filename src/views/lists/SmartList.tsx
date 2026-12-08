@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useListController } from '@/hooks/useListController';
-import { DocTypeRegistry } from '@/core/registry/DocTypeRegistry';
+import {
+    useDocTypeDefaultView,
+    useDocTypeList,
+    useListBulkActions,
+    useListRowActions,
+} from '@/hooks/useRegistry';
+import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,13 +42,41 @@ import { SingleDocType } from '@/views/single';
  */
 const SmartList: React.FC = () => {
     const { doctype } = useParams<{ doctype: string }>();
+    const navigate = useNavigate();
 
-    const CustomList = doctype ? DocTypeRegistry.getList(doctype) : undefined;
+    const CustomList = useDocTypeList(doctype);
+    const defaultView = useDocTypeDefaultView(doctype);
+
     if (CustomList) {
-        return <CustomList doctype={doctype!} />;
+        return (
+            <ExtensionErrorBoundary extensionName={doctype!}>
+                <CustomList doctype={doctype!} />
+            </ExtensionErrorBoundary>
+        );
     }
 
-    return <DefaultList doctype={doctype!} />;
+    if (defaultView === 'hidden') {
+        return (
+            <div className="p-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{doctype}</CardTitle>
+                        <CardDescription>Not available in default view</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-muted-foreground mb-4">
+                            The default list view for {doctype} has been disabled.
+                        </p>
+                        <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+                            Go Back
+                        </Button>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    return <DefaultList doctype={doctype!} readOnly={defaultView === 'readonly'} />;
 };
 
 const DocstatusBadge: React.FC<{ docstatus?: 0 | 1 | 2 }> = ({ docstatus }) => {
@@ -58,13 +92,17 @@ const DocstatusBadge: React.FC<{ docstatus?: 0 | 1 | 2 }> = ({ docstatus }) => {
 
 interface DefaultListProps {
     doctype: string;
+    readOnly?: boolean;
 }
 
-const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
+const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false }) => {
     const navigate = useNavigate();
     const { toast } = useToast();
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+    const selectedNames = React.useMemo(() => Array.from(selectedItems), [selectedItems]);
+    const bulkActions = useListBulkActions(doctype);
+    const rowActions = useListRowActions(doctype);
     
     // Sheet State (JIRA-style split view)
     const [selectedDocName, setSelectedDocName] = useState<string | null>(null);
@@ -206,6 +244,9 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
 
     const totalPages = total !== null ? Math.ceil(total / pageSize) : null;
     const isSheetOpen = selectedDocName !== null;
+    const visibleBulkActions = selectedNames.length > 0
+        ? bulkActions.filter((action) => (action.condition ? action.condition(selectedNames) : true))
+        : [];
 
     return (
         <div className="flex-1 space-y-4 p-8 pt-6 bg-background">
@@ -216,7 +257,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
                     <p className="text-muted-foreground">Manage your {doctype.toLowerCase()} records here.</p>
                 </div>
                 <div className="flex items-center space-x-2">
-                    {selectedItems.size > 0 && (
+                    {!readOnly && selectedItems.size > 0 && (
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
                                 <Button variant="destructive">
@@ -237,6 +278,16 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
                             </AlertDialogContent>
                         </AlertDialog>
                     )}
+                    {visibleBulkActions.map((action, index) => (
+                        <Button
+                            key={`bulk-${action.label}-${index}`}
+                            variant="outline"
+                            className="h-9"
+                            onClick={() => action.onClick(selectedNames)}
+                        >
+                            {action.label}
+                        </Button>
+                    ))}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="outline" className="h-9" disabled={!meta}>
@@ -249,7 +300,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
                             <DropdownMenuItem onClick={() => handleExport('Excel')}>Export as Excel</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    {meta?.allow_import ? (
+                    {!readOnly && meta?.allow_import ? (
                         <Button
                             variant="outline"
                             className="h-9"
@@ -259,10 +310,12 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
                             Import
                         </Button>
                     ) : null}
-                    <Button onClick={handleNewDoc} className="h-9">
-                        <PlusCircle className="mr-2 h-4 w-4" />
-                        New {doctype}
-                    </Button>
+                    {!readOnly && (
+                        <Button onClick={handleNewDoc} className="h-9">
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            New {doctype}
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -398,31 +451,48 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype }) => {
                                                         </TableCell>
                                                     )}
                                                     <TableCell className="py-3" onClick={(e) => e.stopPropagation()}>
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger asChild>
-                                                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                                                                    <MoreHorizontal className="h-4 w-4" />
-                                                                </Button>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end">
-                                                                <AlertDialog>
-                                                                    <AlertDialogTrigger asChild>
-                                                                        <DropdownMenuCheckboxItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={(e) => e.preventDefault()}>
-                                                                            Delete
-                                                                        </DropdownMenuCheckboxItem>
-                                                                    </AlertDialogTrigger>
-                                                                    <AlertDialogContent>
-                                                                        <AlertDialogHeader>
-                                                                            <AlertDialogTitle>Delete {item.name}?</AlertDialogTitle>
-                                                                        </AlertDialogHeader>
-                                                                        <AlertDialogFooter>
-                                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                            <AlertDialogAction onClick={() => handleDelete(item.name)}>Delete</AlertDialogAction>
-                                                                        </AlertDialogFooter>
-                                                                    </AlertDialogContent>
-                                                                </AlertDialog>
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
+                                                        {(!readOnly || rowActions.length > 0) && (
+                                                            <DropdownMenu>
+                                                                <DropdownMenuTrigger asChild>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        aria-label={`Actions for ${item.name}`}
+                                                                        className="h-8 w-8 p-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                                                                    >
+                                                                        <MoreHorizontal className="h-4 w-4" />
+                                                                    </Button>
+                                                                </DropdownMenuTrigger>
+                                                                <DropdownMenuContent align="end">
+                                                                    {rowActions.map((action, index) => (
+                                                                        <DropdownMenuItem
+                                                                            key={`row-${action.label}-${index}`}
+                                                                            onClick={() => action.onClick(item.name)}
+                                                                        >
+                                                                            {action.label}
+                                                                        </DropdownMenuItem>
+                                                                    ))}
+                                                                    {!readOnly && (
+                                                                        <AlertDialog>
+                                                                            <AlertDialogTrigger asChild>
+                                                                                <DropdownMenuCheckboxItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={(e) => e.preventDefault()}>
+                                                                                    Delete
+                                                                                </DropdownMenuCheckboxItem>
+                                                                            </AlertDialogTrigger>
+                                                                            <AlertDialogContent>
+                                                                                <AlertDialogHeader>
+                                                                                    <AlertDialogTitle>Delete {item.name}?</AlertDialogTitle>
+                                                                                </AlertDialogHeader>
+                                                                                <AlertDialogFooter>
+                                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                                                    <AlertDialogAction onClick={() => handleDelete(item.name)}>Delete</AlertDialogAction>
+                                                                                </AlertDialogFooter>
+                                                                            </AlertDialogContent>
+                                                                        </AlertDialog>
+                                                                    )}
+                                                                </DropdownMenuContent>
+                                                            </DropdownMenu>
+                                                        )}
                                                     </TableCell>
                                                 </TableRow>
                                             ))
