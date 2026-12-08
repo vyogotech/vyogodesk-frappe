@@ -125,7 +125,7 @@ describe('routeForSidebarItem', () => {
       '/workspace/Accounting'
     );
     expect(routeForSidebarItem(link('Selling', { link_type: 'Dashboard' }))).toBe(
-      '/doctype/Dashboard/Selling'
+      '/dashboard/Selling'
     );
     expect(routeForSidebarItem(link('External', { link_type: 'URL', url: 'https://x.test' }))).toBe(
       'https://x.test'

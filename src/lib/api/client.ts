@@ -26,7 +26,12 @@ export interface FrappeClient {
     args: GetListArgs
   ): Promise<{ rows: TRow[]; keys: readonly string[]; totalCount: number | null; hasMore: boolean }>;
   getCount(args: { doctype: string; filters?: GetListArgs['filters']; limit?: number }): Promise<number | null>;
-  getMeta(doctype: string): Promise<{ meta: DocTypeMeta; childMetas: Record<string, DocTypeMeta>; docperms: DocPerm[] }>;
+  getMeta(doctype: string): Promise<{
+    meta: DocTypeMeta;
+    childMetas: Record<string, DocTypeMeta>;
+    docperms: DocPerm[];
+    userSettings?: Record<string, unknown>;
+  }>;
   deleteDoc(doctype: string, name: string): Promise<void>;
   uploadFile(args: UploadFileArgs): Promise<UploadedFile>;
   /** For endpoints that return a raw file (Content-Disposition: attachment) instead of JSON —
@@ -34,7 +39,7 @@ export interface FrappeClient {
   downloadFile(method: string, args?: Record<string, unknown>): Promise<{ blob: Blob; filename: string }>;
   /** The session probe — a 401/403 here means "not logged in", not "permission denied on this doc". */
   getLoggedUser(): Promise<string>;
-  searchLink(args: { doctype: string; txt: string; filters?: unknown }): Promise<LinkOption[]>;
+  searchLink(args: { doctype: string; txt: string; filters?: unknown; query?: string }): Promise<LinkOption[]>;
   setCsrfToken(token: string | null): void;
   onAuthFailure(cb: (e: FrappeApiError) => void): () => void;
 }
@@ -135,17 +140,21 @@ class FrappeClientImpl implements FrappeClient {
   ): Promise<{ rows: TRow[]; keys: readonly string[]; totalCount: number | null; hasMore: boolean }> {
     const pageLength = args.pageLength ?? 20;
     const start = args.start ?? 0;
+    // Frappe Desk always sends `filters: []` (never omits it); Virtual DocTypes like
+    // `Bulk Transaction Log` iterate `args.get("filters")` and crash with
+    // `TypeError: 'NoneType' object is not iterable` when the key is absent.
+    const filters = args.filters ?? [];
 
     const [listResult, totalCount] = await Promise.all([
       this.call<{ keys?: string[]; values?: unknown[][] }>('frappe.desk.reportview.get', {
         doctype: args.doctype,
         fields: args.fields,
-        filters: args.filters,
+        filters,
         order_by: args.orderBy,
         start,
         page_length: pageLength,
       }),
-      this.getCount({ doctype: args.doctype, filters: args.filters }),
+      this.getCount({ doctype: args.doctype, filters }),
     ]);
 
     // compress() early-returns the bare input when the result set is empty, so `keys`/`values`
@@ -170,24 +179,54 @@ class FrappeClientImpl implements FrappeClient {
   async getCount(args: { doctype: string; filters?: GetListArgs['filters']; limit?: number }): Promise<number | null> {
     const result = await this.call<number | null>('frappe.desk.reportview.get_count', {
       doctype: args.doctype,
-      filters: args.filters,
+      filters: args.filters ?? [],
     });
-    // null means the backend hit its 1-second statement timeout — genuinely unknown, not zero.
+    // null means the backend hit its 1-second statement timeout (or a Virtual DocType returned no count) — genuinely unknown, not zero.
     return result ?? null;
   }
 
-  async getMeta(doctype: string): Promise<{ meta: DocTypeMeta; childMetas: Record<string, DocTypeMeta>; docperms: DocPerm[] }> {
-    const params = new URLSearchParams({ doctype, with_parent: '1', save_user_settings: '0' });
+  async getMeta(doctype: string): Promise<{
+    meta: DocTypeMeta;
+    childMetas: Record<string, DocTypeMeta>;
+    docperms: DocPerm[];
+    userSettings?: Record<string, unknown>;
+  }> {
+    // CRITICAL: `with_parent` MUST be '0'. Frappe's `getdoctype` uses `with_parent=1` only for
+    // Report Builder — when passed for a child table (e.g. `Sales Invoice Item`), Frappe swaps
+    // the response to the parent DocType (`Sales Invoice`) at `docs[0]`, causing every child
+    // table to render its parent's fields! With `with_parent=0`, parent DocTypes still bundle
+    // all child DocTypes, while child DocTypes return their own metadata cleanly.
+    const params = new URLSearchParams({ doctype, with_parent: '0', save_user_settings: '0' });
     const body = (await this.request(`/api/method/frappe.desk.form.load.getdoctype?${params}`)) as {
       docs?: (DocTypeMeta & { permissions?: DocPerm[] })[];
+      user_settings?: string | Record<string, unknown>;
     };
-    const [meta, ...children] = body.docs ?? [];
+    const docs = body.docs ?? [];
+    const meta = docs.find((d) => d.name === doctype) ?? docs[0];
     if (!meta) throw new FrappeApiError(`No meta returned for ${doctype}`, { httpStatus: 404 });
 
     const childMetas: Record<string, DocTypeMeta> = {};
-    for (const child of children) childMetas[child.name] = child;
+    for (const entry of docs) {
+      if (entry.name !== meta.name) {
+        childMetas[entry.name] = entry;
+      }
+    }
 
-    return { meta, childMetas, docperms: meta.permissions ?? [] };
+    let userSettings: Record<string, unknown> | undefined;
+    if (typeof body.user_settings === 'string' && body.user_settings.trim()) {
+      try {
+        const parsed = JSON.parse(body.user_settings);
+        if (parsed && typeof parsed === 'object') {
+          userSettings = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Ignore malformed user_settings JSON.
+      }
+    } else if (body.user_settings && typeof body.user_settings === 'object') {
+      userSettings = body.user_settings;
+    }
+
+    return { meta, childMetas, docperms: meta.permissions ?? [], userSettings };
   }
 
   async deleteDoc(doctype: string, name: string): Promise<void> {
@@ -243,12 +282,17 @@ class FrappeClientImpl implements FrappeClient {
     return this.call<string>('frappe.auth.get_logged_user');
   }
 
-  async searchLink(args: { doctype: string; txt: string; filters?: unknown }): Promise<LinkOption[]> {
-    return this.call<LinkOption[]>('frappe.desk.search.search_link', {
-      doctype: args.doctype,
-      txt: args.txt,
-      filters: args.filters,
-    });
+  async searchLink(args: { doctype: string; txt: string; filters?: unknown; query?: string }): Promise<LinkOption[]> {
+    const body = (await this.request('/api/method/frappe.desk.search.search_link', {
+      method: 'POST',
+      body: JSON.stringify({
+        doctype: args.doctype,
+        txt: args.txt,
+        filters: args.filters,
+        ...(args.query ? { query: args.query } : {}),
+      }),
+    })) as { message?: LinkOption[]; results?: LinkOption[] };
+    return body.message ?? body.results ?? [];
   }
 }
 

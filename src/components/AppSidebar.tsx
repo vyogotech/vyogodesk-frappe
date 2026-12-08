@@ -1,26 +1,35 @@
-"use client"
-
 import * as React from "react"
+import { Link, useNavigate } from "react-router-dom"
 import {
-  ArrowUpCircleIcon,
-  HelpCircleIcon,
-  LayoutDashboardIcon,
-  SearchIcon,
-  SettingsIcon,
-  LogOutIcon,
-  FileText
+  Check,
+  ChevronsUpDown,
+  FileText,
+  GalleryVerticalEnd,
+  LayoutGrid,
+  Search,
 } from "lucide-react"
 
-import { useWorkspaces } from '../hooks/useWorkspaces'
-import { useCommand } from '../contexts/CommandContext'
-import { useAuth } from '../contexts/AuthContext'
-import { useShellConfig } from '../hooks/useShellConfig'
-import { resolveLucideIcon } from '../lib/icons'
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace"
+import { useCommand } from "../contexts/CommandContext"
+import { useAuth } from "../contexts/AuthContext"
+import { useShellConfig } from "../hooks/useShellConfig"
+import { DEFAULT_BRAND_NAME } from "../core/registry/ShellRegistry"
+import { resolveLucideIcon } from "../lib/icons"
+import { resolveEffectiveAiMode, useUIStore } from "../store/uiStore"
 
-import { NavDocuments } from "./nav-documents"
+import { AIChatBar } from "./AIChatBar"
 import { NavPanel } from "./nav/NavPanel"
 import { NavSecondary } from "./nav-secondary"
 import { NavUser } from "./nav-user"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -29,90 +38,158 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
 } from "./ui/sidebar"
-import { Link } from "react-router-dom"
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const { workspaces, isLoading } = useWorkspaces()
+  const { workspace: currentWorkspace, workspaces, isLoading } = useCurrentWorkspace()
   const { user } = useAuth()
   const shell = useShellConfig()
+  const {
+    aiMode = "hidden",
+    aiModeUserSet = false,
+    setCurrentWorkspace,
+  } = useUIStore()
   const { toggle: toggleCommandPalette } = useCommand()
+  const { isMobile } = useSidebar()
+  const navigate = useNavigate()
 
-  // Search opens the command palette that already exists (Cmd+K). Settings and Get Help have no
-  // destination in this app yet, so they render disabled rather than as links to nowhere.
+  const effectiveAiMode = resolveEffectiveAiMode(shell.aiChatBar, aiMode, aiModeUserSet)
+
   const navSecondary = React.useMemo(
     () => [
-      { title: 'Settings', icon: SettingsIcon },
-      { title: 'Get Help', icon: HelpCircleIcon },
-      { title: 'Search', icon: SearchIcon, onClick: toggleCommandPalette },
+      { title: "Search", icon: Search, onClick: toggleCommandPalette },
     ],
     [toggleCommandPalette]
   )
 
-
-  // Extract Top 5 shortcuts across all workspaces for NavDocuments
-  const shortcuts = React.useMemo(() => {
-    if (!workspaces) return []
-    return workspaces
-      .flatMap(ws => ws.shortcuts)
-      .slice(0, 5)
-      .map(sc => ({
-        name: sc.label,
-        url: sc.link_to ? `/doctype/${sc.link_to}` : '#',
-        icon: resolveLucideIcon(sc.icon, FileText)
-      }))
-  }, [workspaces])
-
   const userData = {
-    name: user?.full_name || "Administrator",
-    email: user?.email || "admin@example.com",
+    id: user?.name || "Administrator",
+    name: user?.full_name || user?.name || "Administrator",
+    email: user?.email || user?.name || "",
     avatar: user?.user_image || "",
   }
 
+  const showWorkspaceSwitcher = shell.rail !== "hidden" && workspaces.length > 0
+  const ActiveWorkspaceIcon = resolveLucideIcon(
+    currentWorkspace?.icon,
+    GalleryVerticalEnd
+  )
+
+  const primaryTitle = shell.brand?.name ?? currentWorkspace?.label ?? DEFAULT_BRAND_NAME
+  const secondarySubtitle =
+    shell.brand?.subtitle ??
+    (shell.brand?.name ? currentWorkspace?.label : DEFAULT_BRAND_NAME)
+
   return (
-    <Sidebar collapsible="offcanvas" {...props}>
+    <Sidebar collapsible="icon" variant="inset" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              className="data-[slot=sidebar-menu-button]:!p-1.5"
-            >
-              <Link to="/">
-                {shell.brand?.logo ?? (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                    <span className="text-lg font-black italic">F</span>
-                  </div>
-                )}
-                <div className="flex flex-col min-w-0">
-                  <span className="text-base font-semibold truncate">
-                    {shell.brand?.name ?? 'Frappe Desk'}
-                  </span>
-                  {shell.brand?.subtitle && (
-                    <span className="text-xs text-muted-foreground truncate">
-                      {shell.brand.subtitle}
-                    </span>
+            {showWorkspaceSwitcher ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton
+                    size="lg"
+                    className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                  >
+                    {shell.brand?.logo ?? (
+                      <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                        <ActiveWorkspaceIcon className="size-4" />
+                      </div>
+                    )}
+                    <div className="grid flex-1 text-left text-sm leading-tight">
+                      <span className="truncate font-semibold">{primaryTitle}</span>
+                      {secondarySubtitle && (
+                        <span className="truncate text-xs text-muted-foreground">
+                          {secondarySubtitle}
+                        </span>
+                      )}
+                    </div>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  className="max-h-[70vh] w-[--radix-dropdown-menu-trigger-width] min-w-56 overflow-y-auto rounded-lg"
+                  align="start"
+                  side={isMobile ? "bottom" : "right"}
+                  sideOffset={4}
+                >
+                  <DropdownMenuItem
+                    onClick={() => navigate("/desktop")}
+                    className="gap-2 p-2 font-medium"
+                  >
+                    <div className="flex size-6 items-center justify-center rounded-sm border bg-background">
+                      <LayoutGrid className="size-4 shrink-0" />
+                    </div>
+                    <span className="flex-1 truncate">Desktop (All Apps)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    Workspaces
+                  </DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    {workspaces.map((ws) => {
+                      const WsIcon = resolveLucideIcon(ws.icon, FileText)
+                      const isActive = currentWorkspace?.name === ws.name
+                      return (
+                        <DropdownMenuItem
+                          key={ws.name}
+                          onClick={() => {
+                            setCurrentWorkspace?.(ws.name)
+                            navigate(`/workspace/${encodeURIComponent(ws.name)}`)
+                          }}
+                          className="gap-2 p-2"
+                        >
+                          <div className="flex size-6 items-center justify-center rounded-sm border bg-background">
+                            <WsIcon className="size-4 shrink-0" />
+                          </div>
+                          <span className="flex-1 truncate">{ws.label}</span>
+                          {isActive && <Check className="size-4 shrink-0 text-primary" />}
+                        </DropdownMenuItem>
+                      )
+                    })}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <SidebarMenuButton size="lg" asChild>
+                <Link to="/">
+                  {shell.brand?.logo ?? (
+                    <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                      <GalleryVerticalEnd className="size-4" />
+                    </div>
                   )}
-                </div>
-              </Link>
-            </SidebarMenuButton>
+                  <div className="grid flex-1 text-left text-sm leading-tight">
+                    <span className="truncate font-semibold">
+                      {shell.brand?.name ?? DEFAULT_BRAND_NAME}
+                    </span>
+                    {shell.brand?.subtitle && (
+                      <span className="truncate text-xs text-muted-foreground">
+                        {shell.brand.subtitle}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              </SidebarMenuButton>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
+
       <SidebarContent>
-        {/* The current workspace's own grouped nav. Workspace switching moved to the rail
-            (WorkspaceRail), so this pane shows one workspace at a time, as Desk does. */}
         <NavPanel />
         {!isLoading && shell.showWorkspaceExtras !== false && (
-          <>
-            {shortcuts.length > 0 && <NavDocuments items={shortcuts} />}
-            <NavSecondary items={navSecondary} className="mt-auto" />
-          </>
+          <NavSecondary items={navSecondary} className="mt-auto" />
         )}
+        {effectiveAiMode === "sidebar" && <AIChatBar mode="sidebar" />}
       </SidebarContent>
+
       <SidebarFooter>
         <NavUser user={userData} />
       </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   )
 }

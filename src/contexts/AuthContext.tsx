@@ -4,6 +4,7 @@ import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '../lib/frappe';
 import { getRuntimeConfig } from '../lib/api/config';
 import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
 import { setEvalSessionUser } from '../lib/expr/evalScope';
+import { initializeDeskRuntime, resetDeskRuntime } from '../lib/deskRuntime';
 
 export interface User {
   name: string;
@@ -161,6 +162,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // Non-negotiable: without this, the next user to log in on this device sees whatever
       // documents/lists TanStack Query still has cached from the previous session.
       queryClient.clear();
+      resetDeskRuntime();
     }
   };
 
@@ -182,6 +184,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (user && !extensionsDiscoveredRef.current) {
       extensionsDiscoveredRef.current = true;
       discoverAndInstallExtensions();
+      void initializeDeskRuntime();
     }
     if (!user) {
       extensionsDiscoveredRef.current = false;

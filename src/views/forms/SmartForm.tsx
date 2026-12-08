@@ -20,7 +20,8 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../components/ui/accordion';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { ChevronDown, Info, LayoutDashboard } from 'lucide-react';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -35,10 +36,9 @@ import {
 import { useToast } from '../../hooks/use-toast';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
-import { ChartWidget } from '../../components/widgets/ChartWidget';
-import { NumberCardWidget } from '../../components/widgets/NumberCardWidget';
 import { FormStoreProvider } from '../../store/formStore';
 import { getFrappeClient } from '../../lib/api/client';
+import { createPromptNameField, requiresPromptName } from '../../lib/frappe/naming';
 import type { FormControllerImpl } from '../../controllers/FormController';
 import { SingleDocType } from '../single';
 
@@ -46,9 +46,19 @@ import { SingleDocType } from '../single';
  * SmartForm - SMVC-based dynamic form component
  * Automatically uses custom DocType forms if registered
  */
-const SmartForm: React.FC<{ doctype?: string; name?: string; onClose?: () => void }> = ({
+export interface SmartFormProps {
+    doctype?: string;
+    name?: string;
+    prefill?: Record<string, unknown>;
+    onSave?: (doc: Document) => void;
+    onClose?: () => void;
+}
+
+const SmartForm: React.FC<SmartFormProps> = ({
     doctype: propDoctype,
     name: propName,
+    prefill,
+    onSave,
     onClose,
 }) => {
     const params = useParams<{ doctype: string; name?: string }>();
@@ -89,80 +99,35 @@ const SmartForm: React.FC<{ doctype?: string; name?: string; onClose?: () => voi
     }
 
     // Use default dynamic form
-    return <DefaultForm doctype={doctype!} name={name} onClose={onClose} readOnly={defaultView === 'readonly'} />;
-};
-
-// ============================================================================
-// Dashboard Preview Component
-// ============================================================================
-
-interface DashboardChartRef {
-    chart: string;
-    width?: string;
-}
-
-interface DashboardCardRef {
-    card: string;
-}
-
-const DashboardPreview: React.FC<{ doc: Document; doctype: string }> = ({ doc, doctype }) => {
-    // Only render for 'Dashboard' DocType
-    if (doctype !== 'Dashboard') return null;
-
-    const charts = (doc.charts as DashboardChartRef[] | undefined) || [];
-    const numberCards = (doc.cards as DashboardCardRef[] | undefined) || [];
-
-    if (charts.length === 0 && numberCards.length === 0) return null;
-
     return (
-        <div className="space-y-6 mb-8 p-6 bg-muted/20 border rounded-lg">
-            <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold tracking-tight">Dashboard Preview</h3>
-                <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">Live Preview</span>
-            </div>
-
-            {/* Number Cards Grid */}
-            {numberCards.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {numberCards.map((card, index: number) => (
-                        <div key={index} className="col-span-1 h-32">
-                            <NumberCardWidget
-                                cardName={card.card}
-                                col={12} // Full width of the grid cell
-                            />
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            {/* Charts Grid */}
-            {charts.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {charts.map((chart, index: number) => {
-                        const isFullWidth = chart.width === 'Full';
-                        return (
-                            <div key={index} className={isFullWidth ? 'col-span-1 md:col-span-2' : 'col-span-1'}>
-                                <ChartWidget
-                                    chartName={chart.chart}
-                                    col={12} // Full width of the grid cell
-                                />
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
+        <DefaultForm
+            doctype={doctype!}
+            name={name}
+            prefill={prefill}
+            onSave={onSave}
+            onClose={onClose}
+            readOnly={defaultView === 'readonly'}
+        />
     );
 };
 
 interface DefaultFormProps {
     doctype: string;
     name?: string;
+    prefill?: Record<string, unknown>;
+    onSave?: (doc: Document) => void;
     onClose?: () => void;
     readOnly?: boolean;
 }
 
-const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readOnly = false }) => {
+const DefaultForm: React.FC<DefaultFormProps> = ({
+    doctype,
+    name,
+    prefill: propPrefill,
+    onSave: onSavedProp,
+    onClose,
+    readOnly = false,
+}) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { toast } = useToast();
@@ -173,7 +138,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
     const afterFieldsSlots = useFormSlot(doctype, 'after-fields');
     const sidebarSlots = useFormSlot(doctype, 'sidebar');
 
-    const prefill = location.state?.prefill;
+    const prefill = propPrefill ?? location.state?.prefill;
 
     const {
         frm,
@@ -184,6 +149,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
         isSaving,
         isDirty,
         errors,
+        intro,
+        saveDisabled,
         save,
         setValue,
     } = useFormController({
@@ -195,8 +162,9 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                 title: 'Success',
                 description: `${doctype} ${isNew ? 'created' : 'updated'} successfully`,
             });
+            onSavedProp?.(savedDoc);
             if (onClose) onClose();
-            else navigate(`/doctype/${doctype}`);
+            else if (!onSavedProp) navigate(`/doctype/${doctype}`);
         },
         onError: (error) => {
             const msg = error.message || `Failed to ${isNew ? 'create' : 'update'} ${doctype}`;
@@ -237,6 +205,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        e.stopPropagation();
         try {
             await save('Save');
         } catch {
@@ -369,6 +338,18 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                             ))}
+                            {doctype === 'Dashboard' && !isNew && name && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => navigate(`/dashboard/${encodeURIComponent(name)}`)}
+                                    className="gap-1.5"
+                                >
+                                    <LayoutDashboard className="size-3.5" />
+                                    Show Dashboard
+                                </Button>
+                            )}
                             {!readOnly && !isNew && !canAmend && (
                                 <AlertDialog>
                                     <AlertDialogTrigger asChild>
@@ -417,24 +398,28 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                                 </AlertDialog>
                             )}
                             {isEditable && (
-                                <Button size="sm" onClick={handleSubmit} disabled={isSaving}>
+                                <Button size="sm" onClick={handleSubmit} disabled={isSaving || saveDisabled}>
                                     {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
                                 </Button>
                             )}
-                            <div className="flex gap-2">
-                                {!readOnly && isNew && onClose && (
-                                    <Button variant="outline" size="sm" className="hidden sm:flex border-primary/20 text-primary hover:bg-primary/5 shadow-sm" onClick={() => console.log('Invoke AI')}>
-                                        <Sparkles className="h-4 w-4 mr-1.5" /> AI Assist
-                                    </Button>
-                                )}
-                                {canSubmit && (
-                                    <Button onClick={handleSubmitDoc} variant="default" className="shadow-md">
-                                        Submit
-                                    </Button>
-                                )}
-                            </div>
+                            {canSubmit && (
+                                <Button onClick={handleSubmitDoc} variant="default" size="sm">
+                                    Submit
+                                </Button>
+                            )}
                         </div>
                     </div>
+
+                    {/* Optional Desk frm.set_intro() / dashboard.set_headline() banner */}
+                    {intro?.message && (
+                        <Alert
+                            variant={intro.color === 'red' || intro.color === 'error' ? 'destructive' : 'default'}
+                            className="bg-muted/40"
+                        >
+                            <Info className="size-4" />
+                            <AlertDescription>{intro.message}</AlertDescription>
+                        </Alert>
+                    )}
 
                     {/* Form */}
                     <div className={sidebarSlots.length > 0 ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : undefined}>
@@ -450,8 +435,6 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                                 </CardHeader>
                                 <CardContent className="pt-0">
                                     <form onSubmit={handleSubmit} className="space-y-6">
-                                        <DashboardPreview doc={doc} doctype={doctype} />
-
                                         {beforeFieldsSlots.length > 0 && (
                                             <div className="space-y-4">
                                                 {beforeFieldsSlots.map((node, i) => (
@@ -459,6 +442,21 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                                                         {node}
                                                     </ExtensionErrorBoundary>
                                                 ))}
+                                            </div>
+                                        )}
+
+                                        {isNew && requiresPromptName(meta) && (
+                                            <div className="max-w-md">
+                                                <FieldDispatcher
+                                                    field={createPromptNameField(meta)}
+                                                    value={doc.__newname}
+                                                    onChange={(value) => setValue('__newname', value)}
+                                                    doctype={doctype}
+                                                    error={errors.__newname}
+                                                    frm={frm}
+                                                    doc={doc}
+                                                    disabled={readOnly}
+                                                />
                                             </div>
                                         )}
 
@@ -551,26 +549,6 @@ interface FormContentProps extends FieldContext {
     meta: DocTypeMeta;
 }
 
-const PlainFields: React.FC<FieldContext & { fields: DocField[] }> = ({
-    fields, doc, errors, setValue, doctype, frm, readOnly,
-}) => (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {fields.map((field) => (
-            <FieldDispatcher
-                key={field.fieldname}
-                field={field}
-                value={doc[field.fieldname]}
-                onChange={(value) => setValue(field.fieldname, value)}
-                doctype={doctype}
-                error={errors[field.fieldname]}
-                frm={frm}
-                doc={doc}
-                disabled={readOnly && !field.allow_on_submit}
-            />
-        ))}
-    </div>
-);
-
 const FormTabSlot: React.FC<{ doctype: string; tabLabel: string }> = ({ doctype, tabLabel }) => {
     const slotName: FormSlotName = `tab:${tabLabel}`;
     const slots = useFormSlot(doctype, slotName);
@@ -626,19 +604,14 @@ const FormContent: React.FC<FormContentProps> = ({ meta, ...ctx }) => {
     const { doc } = ctx;
     // Grouping now depends on `doc`, not just the meta — Tab/Section Break depends_on has to be
     // re-evaluated whenever a value it reads changes.
-    const { tabs, sections, fields } = React.useMemo(
+    const { tabs, sections } = React.useMemo(
         () => groupFieldsByStructure(meta.fields, doc),
         [meta.fields, doc]
     );
 
-    // `fields` here are whatever precedes the FIRST Tab/Section Break — these must always render
-    // even when tabs/sections also exist later in the doctype (bug C6: they were previously
-    // dropped entirely whenever tabs.length > 0 or sections.length > 0 won the branch below).
-    const leadingFields = fields.length > 0 && <PlainFields fields={fields} {...ctx} />;
-
-    // Sections declared before the first Tab Break (e.g. Journal Entry's leading "Company"/
-    // "Posting Date" section) render as plain sections above the tab strip — same placement Desk
-    // itself uses — not silently dropped, and not force-fit into whichever tab happens to be first.
+    // Sections declared before the first Tab Break (including implicit opening sections matching
+    // Desk's `layout.js:175`) render cleanly above any tab strip without cramming Tables or Code
+    // fields into an arbitrary 3-column grid.
     const renderedSections = sections.map((section) => (
         <SectionRenderer key={section.key} section={section} {...ctx} />
     ));
@@ -647,25 +620,14 @@ const FormContent: React.FC<FormContentProps> = ({ meta, ...ctx }) => {
     if (tabs.length > 0) {
         return (
             <div className="space-y-6">
-                {leadingFields}
                 {renderedSections}
                 <TabbedSections tabs={tabs} {...ctx} />
             </div>
         );
     }
 
-    // Render sections if present
-    if (sections.length > 0) {
-        return (
-            <div className="space-y-6">
-                {leadingFields}
-                {renderedSections}
-            </div>
-        );
-    }
-
-    // No tabs or sections — just the leading (only) fields.
-    return <PlainFields fields={fields} {...ctx} />;
+    // Render sections
+    return <div className="space-y-6">{renderedSections}</div>;
 };
 
 // ============================================================================
@@ -742,7 +704,6 @@ function pruneSections(sections: FormSection[]): FormSection[] {
 function groupFieldsByStructure(fields: DocField[], doc: Document) {
     const tabs: FormTab[] = [];
     const sections: FormSection[] = [];
-    const leadingFields: DocField[] = [];
 
     let currentTab: FormTab | null = null;
     let currentSection: FormSection | null = null;
@@ -803,13 +764,26 @@ function groupFieldsByStructure(fields: DocField[], doc: Document) {
                 }
                 currentSection.columns[currentColumnIndex].push(field);
             } else if (currentTab) {
-                if (currentTab.sections.length === 0) {
-                    currentTab.sections.push({ label: '', key: `${currentTab.key}-implicit`, hidden: false, columns: [[]] });
-                }
-                const lastSection = currentTab.sections[currentTab.sections.length - 1];
-                lastSection.columns[0].push(field);
+                // Start an implicit section owned by currentSection so subsequent Column Breaks
+                // inside this tab (e.g. Item's Details tab) actually split into columns.
+                currentSection = {
+                    label: '',
+                    key: `${currentTab.key}-implicit`,
+                    hidden: false,
+                    columns: [[field]],
+                };
+                currentColumnIndex = 0;
             } else {
-                leadingFields.push(field);
+                // Mirror Frappe Desk (`layout.js:175`): fields before the first Section/Tab Break
+                // belong to an implicit opening section so Column Breaks work and single-column
+                // DocTypes (e.g. Dashboard) give Tables and Code editors full width.
+                currentSection = {
+                    label: '',
+                    key: 'opening-section',
+                    hidden: false,
+                    columns: [[field]],
+                };
+                currentColumnIndex = 0;
             }
         }
     }
@@ -824,7 +798,6 @@ function groupFieldsByStructure(fields: DocField[], doc: Document) {
             .map((tab) => ({ ...tab, sections: pruneSections(tab.sections) }))
             .filter((tab) => tab.sections.length > 0),
         sections: pruneSections(sections),
-        fields: leadingFields,
     };
 }
 
@@ -834,7 +807,7 @@ function groupFieldsByStructure(fields: DocField[], doc: Document) {
 
 const FormSkeleton: React.FC = () => (
     <div className="min-h-screen bg-background">
-        <div className="container max-w-4xl mx-auto p-6">
+        <div className="container w-full max-w-4xl mx-auto p-6">
             <div className="animate-pulse space-y-6">
                 <div className="space-y-2">
                     <div className="h-8 bg-muted rounded w-1/4" />

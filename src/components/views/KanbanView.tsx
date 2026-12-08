@@ -761,7 +761,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
   const isBusy = loading || loadingBoardDetails || !configReady;
 
   return (
-    <div className={cn(embedded ? 'space-y-4' : 'p-8 max-w-[1600px] mx-auto space-y-4')}>
+    <div className={cn(embedded ? 'flex w-full flex-col gap-4' : 'flex w-full flex-col gap-4 p-4 md:p-6')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Select value={selectValue} onValueChange={(v) => void handleSelectorChange(v)}>

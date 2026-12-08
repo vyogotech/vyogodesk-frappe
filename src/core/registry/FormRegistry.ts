@@ -29,7 +29,14 @@ class FormRegistryImpl {
 
   addButton(doctype: string, button: FormButton): () => void {
     const existing = this.buttons.get(doctype) ?? EMPTY_BUTTONS;
-    this.buttons.set(doctype, [...existing, button]);
+    const duplicateIdx = existing.findIndex(
+      (b) => b.label === button.label && (b.group ?? '') === (button.group ?? '')
+    );
+    const nextButtons =
+      duplicateIdx >= 0
+        ? [...existing.slice(0, duplicateIdx), button, ...existing.slice(duplicateIdx + 1)]
+        : [...existing, button];
+    this.buttons.set(doctype, nextButtons);
     this.subscribable.notify();
 
     return () => {
@@ -42,6 +49,25 @@ class FormRegistryImpl {
         this.subscribable.notify();
       }
     };
+  }
+
+  removeButton(doctype: string, label: string, group?: string): void {
+    const current = this.buttons.get(doctype);
+    if (!current) return;
+    const next = current.filter(
+      (b) => !(b.label === label && (group === undefined || (b.group ?? '') === group))
+    );
+    if (next.length !== current.length) {
+      if (next.length === 0) this.buttons.delete(doctype);
+      else this.buttons.set(doctype, next);
+      this.subscribable.notify();
+    }
+  }
+
+  clearButtons(doctype: string): void {
+    if (this.buttons.delete(doctype)) {
+      this.subscribable.notify();
+    }
   }
 
   getButtons(doctype: string): readonly FormButton[] {

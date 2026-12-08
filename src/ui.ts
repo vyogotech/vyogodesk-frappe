@@ -5,13 +5,19 @@
 
 // SMVC & application views
 export { SmartList, type SmartListProps } from './views/lists';
-export { SmartForm } from './views/forms';
+export {
+  SmartForm,
+  type SmartFormProps,
+  QuickEntryDialog,
+  type QuickEntryDialogProps,
+} from './views/forms';
 export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
 export { KanbanView, type KanbanViewProps } from './components/views/KanbanView';
 export { PrintPreview } from './components/print/PrintPreview';
 export { ReportRunner } from './components/reports/ReportRunner';
 export { WorkspaceDashboard } from './components/WorkspaceDashboard';
+export { DashboardView, type DashboardViewProps } from './components/views/DashboardView';
 export { ExtensionErrorBoundary } from './core/registry/ExtensionErrorBoundary';
 
 // Token-driven status badges (see docs/theming.md)

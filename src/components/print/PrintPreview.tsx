@@ -90,12 +90,12 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6">
-      <div className="flex justify-between items-center bg-card p-4 border rounded-xl shadow-sm">
-        <div className="flex items-center gap-4">
-          <div className="w-48">
+    <div className="flex w-full flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="w-52">
             <Select value={printFormat} onValueChange={setPrintFormat}>
-              <SelectTrigger>
+              <SelectTrigger className="h-9">
                 <SelectValue placeholder="Print Format" />
               </SelectTrigger>
               <SelectContent>
@@ -107,26 +107,26 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <Checkbox
               id="letterhead"
               checked={withLetterhead}
               onCheckedChange={(checked) => setWithLetterhead(checked === true)}
             />
-            <label htmlFor="letterhead" className="text-xs cursor-pointer font-medium">
+            <label htmlFor="letterhead" className="cursor-pointer text-xs font-medium">
               With Letterhead
             </label>
           </div>
         </div>
 
         <div className="flex gap-2">
-          <Button variant="default" size="sm" onClick={handlePrint}>
-            <Printer className="h-4 w-4 mr-1" /> Print / PDF
+          <Button type="button" variant="default" size="sm" onClick={handlePrint} className="gap-1.5">
+            <Printer className="size-4" /> Print / PDF
           </Button>
         </div>
       </div>
 
-      <Card className="min-h-[700px] border shadow-md p-8 bg-white text-black">
+      <Card className="w-full overflow-hidden border bg-white text-black shadow-sm">
         <CardContent className="p-0">
           {loading ? (
             <div className="py-24 text-center text-sm text-muted-foreground">Loading print preview...</div>
@@ -136,7 +136,7 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
               title="Print Preview"
               srcDoc={htmlContent}
               sandbox="allow-same-origin allow-scripts allow-modals"
-              className="w-full h-[700px] border-0"
+              className="h-[calc(100svh-13rem)] min-h-[700px] w-full border-0"
             />
           )}
         </CardContent>

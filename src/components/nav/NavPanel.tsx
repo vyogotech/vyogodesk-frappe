@@ -1,22 +1,27 @@
 import React, { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { SidebarMenu, SidebarGroup } from '../ui/sidebar';
-import { Skeleton } from '../ui/skeleton';
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+} from '../ui/sidebar';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 import { useCurrentWorkspace } from '../../hooks/useCurrentWorkspace';
 import { useNavItems, useNavSlot, usePanelOverride } from '../../hooks/useNavRegistry';
-import type { SidebarNode, SidebarSectionNode } from '../../lib/frappe/sidebarItems';
+import { matchesNavRoute, type SidebarNode, type SidebarSectionNode } from '../../lib/frappe/sidebarItems';
 import { NavLinkRow } from './NavLinkRow';
 import { NavSection } from './NavSection';
 
 function sectionContainsPath(section: SidebarSectionNode, path: string): boolean {
-  return section.items.some((item) => item.route === path);
+  return section.items.some((item) => matchesNavRoute(path, item.route));
 }
 
 /**
- * The wider of the two nav panes: the current workspace's own `sidebar_items`, rendered as
- * top-level entries plus collapsible sections (see lib/frappe/sidebarItems.ts for the grouping
- * rules, which are Desk's, not "everything until the next break").
+ * Current workspace navigation tree rendered in standard shadcn sidebar-07 style:
+ * SidebarGroup -> SidebarGroupLabel -> single SidebarMenu with top-level links and
+ * collapsible SidebarMenuSub sections.
  *
  * Extension points, resolved most-specific-first:
  *   registerPanelFor(workspace) -> registerPanel() -> this component
@@ -33,8 +38,6 @@ export function NavPanel() {
 
   const tree: SidebarNode[] = useMemo(() => workspace?.sidebarTree ?? [], [workspace]);
 
-  // A whole-panel override still gets the slots around it, so an app replacing the panel doesn't
-  // silently drop other extensions' contributions.
   if (override) {
     const Override = override.component;
     return (
@@ -46,43 +49,62 @@ export function NavPanel() {
 
   if (isLoading) {
     return (
-      <SidebarGroup className="gap-2">
-        {[...Array(6)].map((_, i) => (
-          <Skeleton key={i} className="h-7 w-full" />
-        ))}
+      <SidebarGroup>
+        <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+        <SidebarMenu>
+          {[...Array(6)].map((_, i) => (
+            <SidebarMenuItem key={i}>
+              <SidebarMenuSkeleton showIcon />
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
       </SidebarGroup>
     );
   }
 
   if (!workspace) {
-    return <div className="px-3 py-2 text-xs text-sidebar-foreground/60">No workspace selected</div>;
+    return (
+      <SidebarGroup>
+        <div className="px-2 py-1.5 text-xs text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden">
+          No workspace selected
+        </div>
+      </SidebarGroup>
+    );
   }
 
   return (
-    <SidebarGroup className="gap-0.5">
+    <SidebarGroup>
       {headerSlots.map((slot, i) => (
         <ExtensionErrorBoundary key={`header-${i}`} extensionName={slot.extensionName}>
           {slot.node}
         </ExtensionErrorBoundary>
       ))}
 
-      {tree.map((node, i) =>
-        node.kind === 'section' ? (
-          <NavSection
-            key={`section-${node.label}-${i}`}
-            section={node}
-            containsActiveRoute={sectionContainsPath(node, pathname)}
-            currentPath={pathname}
-          />
-        ) : (
-          <SidebarMenu key={`link-${node.label}-${i}`}>
-            <NavLinkRow item={node} currentPath={pathname} />
-          </SidebarMenu>
-        )
-      )}
+      <SidebarGroupLabel>{workspace.label}</SidebarGroupLabel>
 
-      {extensionItems.length > 0 && (
-        <SidebarMenu className="mt-2">
+      {tree.length === 0 && extensionItems.length === 0 ? (
+        <div className="px-2 py-1.5 text-xs text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden">
+          No items in this workspace
+        </div>
+      ) : (
+        <SidebarMenu>
+          {tree.map((node, i) =>
+            node.kind === 'section' ? (
+              <NavSection
+                key={`section-${workspace.name}-${node.label}-${i}`}
+                section={node}
+                containsActiveRoute={sectionContainsPath(node, pathname)}
+                currentPath={pathname}
+              />
+            ) : (
+              <NavLinkRow
+                key={`link-${workspace.name}-${node.label}-${i}`}
+                item={node}
+                currentPath={pathname}
+              />
+            )
+          )}
+
           {extensionItems.map((item, i) => (
             <NavLinkRow
               key={`ext-${item.label}-${i}`}

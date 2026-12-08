@@ -2,12 +2,12 @@ import { useEffect, useMemo } from "react";
 import { Toaster } from "./components/ui/toaster";
 import { Toaster as Sonner } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { SidebarProvider } from "./components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "./components/ui/sidebar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, useRoutes, type RouteObject } from "react-router-dom";
+import { BrowserRouter, useNavigate, useRoutes, type RouteObject } from "react-router-dom";
+import { setScriptRouterNavigate, setScriptSessionUser } from "./lib/scripts";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppSidebar } from "./components/AppSidebar";
-import { WorkspaceRail, RAIL_WIDTH } from "./components/nav/WorkspaceRail";
 import LoginForm from "./components/LoginForm";
 import { initializeFrappe } from "./lib/frappe";
 import { loadRuntimeConfig, setRuntimeConfig, type RuntimeConfig } from "./lib/api/config";
@@ -23,7 +23,9 @@ import { useShellConfig } from "./hooks/useShellConfig";
 import { ExtensionErrorBoundary } from "./core/registry/ExtensionErrorBoundary";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { AIChatBar } from "./components/AIChatBar";
+import { DeskDialogHost } from "./components/DeskDialogHost";
 import { applyShellTheme } from "./lib/shellTheme";
+import { resolveEffectiveAiMode, useUIStore } from "./store/uiStore";
 
 const queryClient = new QueryClient();
 
@@ -53,12 +55,43 @@ export async function bootstrapFrappeApp(options?: BootstrapOptions): Promise<vo
 }
 
 const AuthenticatedApp = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const navigate = useNavigate();
   const shell = useShellConfig();
   const extensionRoutes = useExtensionRoutes();
+  const { aiMode, aiModeUserSet, toggleAiAssistant } = useUIStore();
+
+  useEffect(() => {
+    setScriptRouterNavigate((to) => navigate(to));
+    return () => setScriptRouterNavigate(null);
+  }, [navigate]);
+
+  useEffect(() => {
+    setScriptSessionUser(user?.name);
+  }, [user?.name]);
+
+  const aiEnabled = shell.aiChatBar !== false;
+  const effectiveAiMode = resolveEffectiveAiMode(shell.aiChatBar, aiMode, aiModeUserSet);
 
   // Token overrides + density from host.shell.configure({ theme }); see lib/shellTheme.
   useEffect(() => applyShellTheme(shell.theme), [shell.theme]);
+
+  // Global ⌘J / Ctrl+J shortcut to toggle the AI Assistant when enabled.
+  useEffect(() => {
+    if (!aiEnabled || !isAuthenticated) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        const fallback =
+          typeof shell.aiChatBar === 'string' && shell.aiChatBar !== 'hidden'
+            ? shell.aiChatBar
+            : undefined;
+        toggleAiAssistant(fallback);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [aiEnabled, isAuthenticated, shell.aiChatBar, toggleAiAssistant]);
 
   const mergedRoutes = useMemo<RouteObject[]>(() => {
     if (extensionRoutes.length === 0) return routes;
@@ -82,8 +115,8 @@ const AuthenticatedApp = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      <div className="flex min-h-svh items-center justify-center bg-background">
+        <div className="size-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
       </div>
     );
   }
@@ -100,30 +133,20 @@ const AuthenticatedApp = () => {
     return <LoginForm />;
   }
 
-  const hideRail = shell.rail === "hidden";
-
   return (
     <CommandProvider>
       <SidebarProvider>
         <CommandPalette />
-        <div
-          className="min-h-screen flex w-full"
-          style={{ ["--rail-width" as string]: hideRail ? "0px" : RAIL_WIDTH }}
-        >
-          {/* Rail first, then the collapsible panel — matching Desk, where collapsing the
-              sidebar leaves the rail in place. */}
-          {!hideRail && <WorkspaceRail />}
-          {/* The shadcn Sidebar's visible pane is `position: fixed; left: 0`, so without this it
-              renders UNDERNEATH the in-flow rail and clips the panel's labels. Offsetting both
-              states keeps the collapse animation intact: expanded sits beside the rail, collapsed
-              still slides fully off-screen. */}
-          <AppSidebar className="left-[var(--rail-width)] group-data-[collapsible=offcanvas]:left-[calc(var(--rail-width)-var(--sidebar-width))]" />
-          <main className="flex-1 flex flex-col relative">
-            <Header />
-            <div className="flex-1 p-2">{routeElement}</div>
-            {shell.aiChatBar !== false && <AIChatBar />}
-          </main>
-        </div>
+        <DeskDialogHost />
+        <AppSidebar variant="inset" />
+        <SidebarInset className="min-w-0">
+          <Header />
+          <div className="flex min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 flex-col">{routeElement}</div>
+            {effectiveAiMode === 'panel' && <AIChatBar mode="panel" />}
+          </div>
+          {effectiveAiMode === 'floating' && <AIChatBar mode="floating" />}
+        </SidebarInset>
       </SidebarProvider>
     </CommandProvider>
   );

@@ -51,6 +51,19 @@ export interface CalendarDateFieldOption {
     fieldtype: 'Date' | 'Datetime';
 }
 
+export interface DeskCalendarSettings {
+    field_map?: {
+        start?: string;
+        end?: string;
+        title?: string;
+        id?: string;
+        allDay?: string;
+        status?: string;
+    };
+    get_events_method?: string;
+    filters?: unknown[];
+}
+
 export interface CalendarConfig {
     viewName?: string;
     startField: string;
@@ -58,6 +71,8 @@ export interface CalendarConfig {
     subjectField: string;
     allDay: boolean;
     isSavedView: boolean;
+    getEventsMethod?: string;
+    deskFilters?: unknown[];
     candidateDateFields: CalendarDateFieldOption[];
     savedViews: SavedCalendarView[];
 }
@@ -385,11 +400,27 @@ export function resolveCalendarConfig(
         activeView?: SavedCalendarView | null;
         preferredStartField?: string;
         preferredEndField?: string;
+        deskCalendar?: DeskCalendarSettings | null;
     }
 ): CalendarConfig {
     const candidateDateFields = getCalendarDateFields(meta);
     const savedViews = options?.savedViews ?? [];
     const activeView = options?.activeView;
+    const deskCalendar = options?.deskCalendar;
+
+    if (deskCalendar?.field_map?.start && !options?.preferredStartField) {
+        return {
+            startField: deskCalendar.field_map.start,
+            endField: deskCalendar.field_map.end || undefined,
+            subjectField: deskCalendar.field_map.title || meta?.title_field || 'name',
+            allDay: Boolean(deskCalendar.field_map.allDay),
+            isSavedView: false,
+            getEventsMethod: deskCalendar.get_events_method,
+            deskFilters: deskCalendar.filters,
+            candidateDateFields,
+            savedViews,
+        };
+    }
 
     if (activeView && activeView.start_date_field) {
         return {

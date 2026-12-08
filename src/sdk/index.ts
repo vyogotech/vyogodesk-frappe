@@ -10,6 +10,7 @@ import type { ExtensionHost } from '../core/registry/ExtensionHost';
 
 export type { ExtensionHost } from '../core/registry/ExtensionHost';
 export type {
+  AiAssistantMode,
   ShellBrand,
   ShellConfig,
   ShellDensity,
@@ -30,6 +31,15 @@ export type { ExtensionRoute } from '../core/registry/RouteRegistry';
 export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
 export type { ListBulkAction, ListRowAction } from '../core/registry/ListRegistry';
 export type { ListFilter } from '../controllers/ListController';
+export {
+  generateLocalDocName,
+  requiresPromptName,
+  getAutonameField,
+  createPromptNameField,
+  validateDocumentName,
+  prepareDocForSave,
+  buildInitialNamePrefill,
+} from '../lib/frappe/naming';
 export {
   resolveKanbanConfig,
   resolveCalendarConfig,

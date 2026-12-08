@@ -1,6 +1,13 @@
 import type { Document, DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../core/types';
 import { EventBus } from '../core/eventbus/EventBus';
 import { getFrappeClient } from '../lib/api/client';
+import {
+    ensureDeskRuntimeInstalled,
+    evaluateDeskScript,
+    getOrCreateFrappeRuntime,
+    isDeskRuntimeEnabled,
+    registerDocTypeMeta,
+} from '../lib/deskRuntime';
 
 export interface ListFilter {
     fieldname: string;
@@ -25,6 +32,8 @@ export interface ListState {
     page: number;
     pageSize: number;
     filters: ListFilter[];
+    orderBy?: string;
+    orderDir?: 'asc' | 'desc';
     isLoading: boolean;
     error: string | null;
 }
@@ -89,8 +98,18 @@ export class ListController {
 
     async loadMeta(): Promise<DocTypeMeta> {
         if (!this.meta) {
-            const { meta } = await getFrappeClient().getMeta(this.doctype);
+            const { meta, childMetas } = await getFrappeClient().getMeta(this.doctype);
             this.meta = meta;
+            if (isDeskRuntimeEnabled() && meta) {
+                ensureDeskRuntimeInstalled();
+                registerDocTypeMeta(meta, childMetas ?? {});
+                if (meta.__list_js) {
+                    evaluateDeskScript(meta.__list_js, `${this.doctype}.__list_js`, 'doctype_js', this.doctype);
+                }
+                if (meta.__custom_list_js) {
+                    evaluateDeskScript(meta.__custom_list_js, `${this.doctype}.__custom_list_js`, 'doctype_js', this.doctype);
+                }
+            }
         }
         return this.meta;
     }
@@ -103,8 +122,15 @@ export class ListController {
     private defaultListFields(): string[] {
         const inListView = (this.meta?.fields ?? []).filter((f) => f.in_list_view).map((f) => f.fieldname);
         const titleField = this.meta?.title_field;
+        const deskSettings = isDeskRuntimeEnabled()
+            ? getOrCreateFrappeRuntime().listview_settings?.[this.doctype]
+            : undefined;
+        const rawAddFields = deskSettings?.add_fields;
+        const addFields = Array.isArray(rawAddFields)
+            ? rawAddFields.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+            : [];
         return Array.from(
-            new Set(['name', 'docstatus', 'modified', ...(titleField ? [titleField] : []), ...inListView])
+            new Set(['name', 'docstatus', 'modified', ...(titleField ? [titleField] : []), ...inListView, ...addFields])
         );
     }
 
@@ -174,6 +200,8 @@ export class ListController {
                 total: totalCount,
                 hasMore,
                 filters: [...this.currentFilters],
+                orderBy: this.currentOrderBy,
+                orderDir: this.currentOrderDir,
                 isLoading: false,
             });
         } catch (error) {
@@ -208,6 +236,17 @@ export class ListController {
 
     async setPageSize(pageSize: number): Promise<void> {
         await this.load({ page: 1, pageSize });
+    }
+
+    async setSort(orderBy: string | undefined, orderDir: 'asc' | 'desc' = 'asc'): Promise<void> {
+        this.currentOrderBy = orderBy;
+        this.currentOrderDir = orderBy ? orderDir : undefined;
+        await this.load({
+            page: 1,
+            pageSize: this.state.pageSize,
+            orderBy: this.currentOrderBy,
+            orderDir: this.currentOrderDir,
+        });
     }
 
     // ============================================================================

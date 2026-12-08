@@ -1,18 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useId } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from '../ui/chart';
-import { Bar, BarChart, Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Area, AreaChart, Pie, PieChart, Cell, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { getFrappeClient } from '../../lib/api/client';
-import { buildReportChartFilters, getAllFilters } from '../../lib/frappe/reportUtils';
+import { buildReportChartFilters, getAllFilters, getFilterTuples } from '../../lib/frappe/reportUtils';
 import { resolveChartSourceSettings, fetchChartSourceData } from '../../lib/frappe/chartSource';
-import { resolveDynamicFilters } from '../../lib/frappe/dynamicFilters';
+import { resolveDynamicFilters, resolveDynamicFilterTuples } from '../../lib/frappe/dynamicFilters';
 import { resolveSeriesColors, type ChartColorSources } from '../../lib/frappe/chartColors';
-import { BarChart3Icon } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 
 interface ChartProps {
   chartName: string;
   col?: number;
+  /** Optional dashboard-level `chart_options` JSON returned by `dashboard.get_permitted_charts`. */
+  dashboardCustomOptions?: string;
+  /** Incrementing token from parent DashboardView "Refresh All" to force a server refresh. */
+  refreshToken?: number;
 }
 
 interface ChartData {
@@ -20,258 +25,353 @@ interface ChartData {
   datasets: { name: string; values: number[] }[];
 }
 
-export function ChartWidget({ chartName }: ChartProps) {
+function stripHtmlTags(text: string): string {
+  return text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export function ChartWidget({ chartName, dashboardCustomOptions, refreshToken = 0 }: ChartProps) {
+  const chartUid = useId().replace(/:/g, '');
   const [chartData, setChartData] = useState<ChartData | null>(null);
   const [chartType, setChartType] = useState<string>('Line');
-  // Colour config as Frappe stores it (y_axis rows / custom_options / color), kept so rendering
-  // can resolve each series' colour instead of hardcoding a theme ramp.
+  const [isStackedBar, setIsStackedBar] = useState<boolean>(false);
   const [colorSources, setColorSources] = useState<ChartColorSources>({});
   const [reportColors, setReportColors] = useState<unknown>(undefined);
   const [unsupported, setUnsupported] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    loadChartData();
-  }, [chartName]);
-
-  const loadChartData = async () => {
-    setIsLoading(true);
-    setUnsupported(null);
-    try {
-      const client = getFrappeClient();
-      const doc = await client.call<any>('frappe.client.get', { 
-        doctype: 'Dashboard Chart', 
-        name: chartName 
-      });
-
-      setChartType((doc.type as string) || 'Line');
-      setColorSources({ color: doc.color, custom_options: doc.custom_options, y_axis: doc.y_axis });
-      setReportColors(undefined);
-
-      if (doc.chart_type === 'Report') {
-        // Use the same logic as Frappe Desk's chart_widget.js:
-        //   get_filters_for_chart_type → get_report_filters → get_script
-        //   update_default_date_filters → overwrite stale saved dates with fresh server defaults
-        //   set_chart_filters → merge user-saved with chart defaults
-        const mergedFilters = await buildReportChartFilters(doc);
-
-        // dynamic_filters_json wins over filters_json: the stored literals are frozen at whenever
-        // the chart was authored (standard charts still carry 2020-21 dates), while these are
-        // expressions meant to resolve against the CURRENT company/fiscal year. Several standard
-        // charts put a mandatory filter here and nowhere else, so omitting them made the report
-        // throw rather than merely return stale data.
-        const dynamicFilters = await resolveDynamicFilters(doc.dynamic_filters_json);
-        const reportFilters = { ...mergedFilters, ...dynamicFilters };
-
-        const reportResult = await client.call<any>('frappe.desk.query_report.run', {
-          report_name: doc.report_name,
-          filters: reportFilters,
-          ignore_prepared_report: 1
+  const loadChartData = useCallback(
+    async (forceRefresh = false) => {
+      setIsLoading(true);
+      setUnsupported(null);
+      setErrorMsg(null);
+      setIsStackedBar(false);
+      try {
+        const client = getFrappeClient();
+        const doc = await client.call<Record<string, unknown>>('frappe.client.get', {
+          doctype: 'Dashboard Chart',
+          name: chartName,
         });
 
-        // Desk's get_report_chart_data (chart_widget.js) branches FIRST on this: when the report
-        // returns its own `chart` and the chart doc sets use_report_chart, that chart IS the
-        // answer — x_field/y_axes are never consulted. Standard charts like "Purchase Order
-        // Trends" and "Asset Value Analytics" are exactly this shape: use_report_chart = 1 and NO
-        // x_field/y_axes at all, so building from those fields yielded empty labels and rendered
-        // "No chart data available" even though the report had returned a full chart.
-        const reportChart = reportResult?.chart;
-        if (doc.use_report_chart && reportChart?.data?.labels?.length) {
-          // The report declares its own render type ("line"/"bar", lowercased) — prefer it over
-          // the chart doc's, which is what Desk effectively does via chart.type/custom_options.
-          const reportType = typeof reportChart.type === 'string' ? reportChart.type : '';
-          if (reportType) setChartType(reportType.charAt(0).toUpperCase() + reportType.slice(1));
-          setReportColors(reportChart.colors);
+        setChartType(typeof doc.type === 'string' && doc.type ? doc.type : 'Line');
+        const chartCustomOptions =
+          typeof doc.custom_options === 'string' && doc.custom_options.trim()
+            ? doc.custom_options
+            : dashboardCustomOptions;
+        setColorSources({
+          color: typeof doc.color === 'string' ? doc.color : undefined,
+          custom_options: chartCustomOptions,
+          y_axis: Array.isArray(doc.y_axis)
+            ? (doc.y_axis as ChartColorSources['y_axis'])
+            : undefined,
+        });
+        setReportColors(undefined);
 
-          setChartData({
-            labels: reportChart.data.labels.map((l: unknown) => String(l)),
-            datasets: (reportChart.data.datasets || []).map((ds: any) => ({
-              name: ds.name || 'Value',
-              values: (ds.values || []).map((v: unknown) => Number(v) || 0),
-            })),
+        if (doc.chart_type === 'Report') {
+          const mergedFilters = await buildReportChartFilters(doc);
+          const dynamicFilters = await resolveDynamicFilters(
+            typeof doc.dynamic_filters_json === 'string' ? doc.dynamic_filters_json : undefined
+          );
+          const reportFilters = { ...mergedFilters, ...dynamicFilters };
+
+          const reportResult = await client.call<{
+            chart?: {
+              type?: string;
+              colors?: unknown;
+              barOptions?: { stacked?: boolean | number };
+              data?: { labels?: unknown[]; datasets?: { name?: string; values?: unknown[] }[] };
+            };
+            result?: (Record<string, unknown> | unknown[])[];
+            columns?: (string | { fieldname?: string; label?: string })[];
+          }>('frappe.desk.query_report.run', {
+            report_name: doc.report_name,
+            filters: reportFilters,
+            ignore_prepared_report: 1,
           });
+
+          const reportChart = reportResult?.chart;
+          if (doc.use_report_chart && reportChart?.data?.labels?.length) {
+            const reportType = typeof reportChart.type === 'string' ? reportChart.type : '';
+            if (reportType) {
+              setChartType(reportType.charAt(0).toUpperCase() + reportType.slice(1));
+            }
+            setIsStackedBar(Boolean(reportChart.barOptions?.stacked));
+            setReportColors(reportChart.colors);
+
+            setChartData({
+              labels: reportChart.data.labels.map((l) => String(l)),
+              datasets: (reportChart.data.datasets || []).map((ds) => ({
+                name: ds.name || 'Value',
+                values: (ds.values || []).map((v) => Number(v) || 0),
+              })),
+            });
+            return;
+          }
+
+          const resultData = reportResult?.result || [];
+          const columns = reportResult?.columns || [];
+          const xField = typeof doc.x_field === 'string' && doc.x_field ? doc.x_field : 'name';
+          const rawYAxes = Array.isArray(doc.y_axes) && doc.y_axes.length > 0
+            ? (doc.y_axes as { y_field?: string }[])
+            : typeof doc.y_field === 'string' && doc.y_field
+              ? [{ y_field: doc.y_field }]
+              : [];
+
+          const getFieldValue = (row: Record<string, unknown> | unknown[], fieldname: string) => {
+            if (!row) return undefined;
+            if (!Array.isArray(row)) return row[fieldname];
+
+            const colIndex = columns.findIndex((col) => {
+              const colName = typeof col === 'string' ? col.split(':')[0] : (col.fieldname || col.label);
+              return colName === fieldname;
+            });
+            return colIndex >= 0 ? row[colIndex] : undefined;
+          };
+
+          const processedLabels: string[] = [];
+          const processedValues: Record<string, number[]> = {};
+          rawYAxes.forEach((y) => {
+            processedValues[y.y_field || 'Value'] = [];
+          });
+
+          resultData.forEach((row) => {
+            const xVal = getFieldValue(row, xField);
+            if (xVal == null || xVal === '') return;
+
+            processedLabels.push(String(xVal));
+            rawYAxes.forEach((yAxis) => {
+              const yFieldName = yAxis.y_field || 'Value';
+              const yVal = getFieldValue(row, yFieldName);
+              processedValues[yFieldName].push(Number(yVal) || 0);
+            });
+          });
+
+          const datasets = rawYAxes.map((yAxis) => ({
+            name: yAxis.y_field || 'Value',
+            values: processedValues[yAxis.y_field || 'Value'],
+          }));
+
+          setChartData(processedLabels.length > 0 ? { labels: processedLabels, datasets } : null);
           return;
         }
 
-        const resultData = reportResult?.result || [];
-        const columns = reportResult?.columns || [];
-        const xField = doc.x_field || 'name';
-        const yAxes = Array.isArray(doc.y_axes) && doc.y_axes.length > 0 
-          ? doc.y_axes 
-          : (doc.y_field ? [{ y_field: doc.y_field }] : []);
+        if (doc.chart_type === 'Custom') {
+          const sourceName = typeof doc.source === 'string' ? doc.source : '';
+          const source = await resolveChartSourceSettings(sourceName);
+          if (!source) {
+            setUnsupported(`Couldn't resolve chart source "${sourceName || '(none)'}"`);
+            setChartData(null);
+            return;
+          }
 
-        const getFieldValue = (row: any, fieldname: string) => {
-          if (!row) return undefined;
-          if (!Array.isArray(row)) return row[fieldname];
-          
-          const colIndex = columns.findIndex((col: any) => {
-            const colName = typeof col === 'string' ? col : (col.fieldname || col.label);
-            return colName === fieldname;
-          });
-          return colIndex >= 0 ? row[colIndex] : undefined;
+          const customFilters = {
+            ...getAllFilters(doc),
+            ...(await resolveDynamicFilters(
+              typeof doc.dynamic_filters_json === 'string' ? doc.dynamic_filters_json : undefined
+            )),
+          };
+          const customArgs: Record<string, unknown> = {
+            chart_name: chartName,
+            refresh: forceRefresh ? 1 : 0,
+          };
+          if (Object.keys(customFilters).length > 0) {
+            customArgs.filters = JSON.stringify(customFilters);
+          }
+
+          const customResult = await fetchChartSourceData<ChartData>(source.method, customArgs);
+          setChartData(customResult?.labels?.length ? customResult : null);
+          return;
+        }
+
+        // Standard (`Count`, `Sum`, `Average`, `Group By`) charts call `dashboard_chart.get`.
+        // CRITICAL (verified against `frappe/desk/doctype/dashboard_chart/dashboard_chart.py:125-130`):
+        // `filters` MUST be a JSON array of filter tuples (`[[doctype, field, op, value], ...]`),
+        // NEVER a dict — the server calls `filters.append(...)` and throws HTTP 500 on dicts!
+        const filterTuples = [
+          ...getFilterTuples({
+            filters_json: typeof doc.filters_json === 'string' ? doc.filters_json : undefined,
+            document_type: typeof doc.document_type === 'string' ? doc.document_type : undefined,
+          }),
+          ...(await resolveDynamicFilterTuples(
+            typeof doc.dynamic_filters_json === 'string' ? doc.dynamic_filters_json : undefined
+          )),
+        ];
+
+        const callArgs: Record<string, unknown> = {
+          chart_name: chartName,
+          refresh: forceRefresh ? 1 : 0,
         };
 
-        const processedLabels: string[] = [];
-        const processedValues: Record<string, number[]> = {};
-        yAxes.forEach((y: any) => {
-          processedValues[y.y_field || 'Value'] = [];
-        });
+        if (typeof doc.timespan === 'string' && doc.timespan) {
+          callArgs.timespan = doc.timespan;
+        }
+        if (typeof doc.time_interval === 'string' && doc.time_interval) {
+          callArgs.time_interval = doc.time_interval;
+        }
+        if (filterTuples.length > 0) {
+          callArgs.filters = JSON.stringify(filterTuples);
+        }
 
-        resultData.forEach((row: any) => {
-          const xVal = getFieldValue(row, xField);
-          if (xVal == null || xVal === '') return; // Skip invalid rows
-          
-          processedLabels.push(String(xVal));
-          yAxes.forEach((yAxis: any) => {
-            const yFieldName = yAxis.y_field || 'Value';
-            const yVal = getFieldValue(row, yFieldName);
-            processedValues[yFieldName].push(Number(yVal) || 0);
-          });
-        });
+        const result = await client.call<ChartData>(
+          'frappe.desk.doctype.dashboard_chart.dashboard_chart.get',
+          callArgs
+        );
 
-        const labels = processedLabels;
-        const datasets = yAxes.map((yAxis: any) => ({
-          name: yAxis.y_field || 'Value',
-          values: processedValues[yAxis.y_field || 'Value']
-        }));
-
-        setChartData({ labels, datasets });
+        setChartData(result?.labels?.length ? result : null);
+      } catch (error) {
+        console.error(`Failed to load chart data for ${chartName}:`, error);
+        const rawMessage = error instanceof Error ? error.message : 'Unable to load chart';
+        setErrorMsg(stripHtmlTags(rawMessage));
+        setChartData(null);
+      } finally {
         setIsLoading(false);
-        return;
       }
+    },
+    [chartName, dashboardCustomOptions]
+  );
 
-      if (doc.chart_type === 'Custom') {
-        // Custom charts must NOT go through dashboard_chart.get — it appends a filter on
-        // chart.document_type, which Custom charts don't have, so the server dies with
-        // "DocType  not found". Desk resolves the chart's `source` to a whitelisted method and
-        // calls that instead (chart_widget.js#get_settings).
-        const source = await resolveChartSourceSettings(doc.source);
-        if (!source) {
-          setUnsupported(`Couldn't resolve chart source "${doc.source || '(none)'}"`);
-          setChartData(null);
-          return;
-        }
+  useEffect(() => {
+    void loadChartData(refreshToken > 0);
+  }, [loadChartData, refreshToken]);
 
-        // Only what the CHART declares. Deliberately not injecting the source's own filter
-        // defaults: those are computed from the client's idea of the default company, and this
-        // bench proves that guess can be wrong — Global Defaults says "Vyogo Technologies" while
-        // the stock (and every warehouse holding it) belongs to "Vyogo Technologies (Demo)".
-        // Sending the wrong company returned an EMPTY chart, whereas sending nothing lets the
-        // source's Python fall back to frappe.defaults.get_defaults() and return real data.
-        // Under-specifying beats over-specifying here.
-        const customFilters = {
-          ...getAllFilters(doc),
-          ...(await resolveDynamicFilters(doc.dynamic_filters_json)),
-        };
-        // refresh: 0 — these sources are wrapped in @cache_source, and forcing a refresh makes
-        // every mount recompute AND rewrite the cache. With several charts loading at once that
-        // contends on the same rows and the server returns 508 QueryDeadlockError (observed here).
-        // Reading the cache is the normal path; Desk only forces a refresh on explicit user action.
-        const customArgs: Record<string, unknown> = { chart_name: chartName, refresh: 0 };
-        if (Object.keys(customFilters).length > 0) {
-          customArgs.filters = JSON.stringify(customFilters);
-        }
-
-        const customResult = await fetchChartSourceData<ChartData>(source.method, customArgs);
-        setChartData(customResult?.labels?.length ? customResult : null);
-        return;
-      }
-
-      const savedFilters = { ...getAllFilters(doc), ...(await resolveDynamicFilters(doc.dynamic_filters_json)) };
-      const callArgs: any = {
-        chart_name: chartName,
-        refresh: 1,
-      };
-
-      if (doc.timespan) callArgs.timespan = doc.timespan;
-      if (doc.time_grain) callArgs.time_grain = doc.time_grain;
-      if (Object.keys(savedFilters).length > 0) {
-        callArgs.filters = JSON.stringify(savedFilters);
-      }
-
-      const result = await client.call<ChartData>('frappe.desk.doctype.dashboard_chart.dashboard_chart.get', callArgs);
-
-      setChartData(result?.labels ? result : null);
-    } catch (error) {
-      console.error(`Failed to load chart data for ${chartName}:`, error);
-      setChartData(null);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const isPieOrDonut = chartType === 'Pie' || chartType === 'Donut';
 
   const rows =
     chartData?.labels.map((label, i) => ({
       label,
-      ...Object.fromEntries(chartData.datasets.map((ds) => [ds.name, ds.values[i]])),
+      ...Object.fromEntries(chartData.datasets.map((ds) => [ds.name, ds.values[i] ?? 0])),
     })) ?? [];
 
-  const seriesColors = resolveSeriesColors(colorSources, chartData?.datasets.length ?? 0, reportColors);
+  const pieData =
+    isPieOrDonut && chartData
+      ? chartData.labels
+          .map((label, i) => ({
+            name: label,
+            value: Math.abs(Number(chartData.datasets[0]?.values[i]) || 0),
+          }))
+          .filter((d) => d.value > 0)
+      : [];
 
-  const chartConfig: ChartConfig = Object.fromEntries(
-    (chartData?.datasets ?? []).map((ds, i) => [ds.name, { label: ds.name.replace(/_/g, ' '), color: seriesColors[i] }])
-  );
+  const colorCount = isPieOrDonut ? Math.max(pieData.length, 1) : (chartData?.datasets.length ?? 0);
+  const seriesColors = resolveSeriesColors(colorSources, colorCount, reportColors);
+
+  const chartConfig: ChartConfig = isPieOrDonut
+    ? Object.fromEntries(
+        pieData.map((item, i) => [item.name, { label: item.name, color: seriesColors[i] }])
+      )
+    : Object.fromEntries(
+        (chartData?.datasets ?? []).map((ds, i) => [
+          ds.name,
+          { label: ds.name.replace(/_/g, ' '), color: seriesColors[i] },
+        ])
+      );
+
+  const hasRenderableData = isPieOrDonut ? pieData.length > 0 : rows.length > 0 && Boolean(chartData);
 
   return (
-    <Card className="flex flex-col hover:shadow-md transition-all duration-200">
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <div className="flex flex-col space-y-1.5">
-          <CardTitle className="text-sm font-medium">{chartName}</CardTitle>
-        </div>
+    <Card className="flex flex-col transition-all duration-200 hover:shadow-md">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{chartName}</CardTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Refresh ${chartName}`}
+          title="Refresh chart"
+          onClick={() => void loadChartData(true)}
+          disabled={isLoading}
+          className="size-7 text-muted-foreground hover:text-foreground"
+        >
+          <RefreshCw className={isLoading ? 'size-3.5 animate-spin' : 'size-3.5'} />
+        </Button>
       </CardHeader>
       <CardContent className="flex-1 pb-4">
         {isLoading ? (
-          <Skeleton className="h-[200px] w-full" />
+          <Skeleton className="h-[220px] w-full" />
         ) : unsupported ? (
-          <div className="h-[200px] bg-muted/20 rounded-md border border-dashed flex items-center justify-center">
-            <span className="text-muted-foreground text-sm">{unsupported}</span>
+          <div className="flex h-[220px] items-center justify-center rounded-md border border-dashed bg-muted/20 px-4 text-center">
+            <span className="text-sm text-muted-foreground">{unsupported}</span>
           </div>
-        ) : rows.length > 0 && chartData ? (
+        ) : errorMsg ? (
+          <div className="flex h-[220px] flex-col items-center justify-center gap-1.5 rounded-md border border-dashed bg-muted/20 px-4 text-center">
+            <AlertCircle className="size-4 text-muted-foreground" />
+            <span className="max-w-md text-xs text-muted-foreground">{errorMsg}</span>
+          </div>
+        ) : hasRenderableData && chartData ? (
           <ChartContainer config={chartConfig} className="h-[250px] w-full">
-            {chartType === 'Bar' || chartType === 'Percentage' ? (
+            {isPieOrDonut ? (
+              <PieChart>
+                <ChartTooltip content={<ChartTooltipContent nameKey="name" />} />
+                <Pie
+                  data={pieData}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={chartType === 'Donut' ? '58%' : 0}
+                  outerRadius="82%"
+                  paddingAngle={2}
+                  stroke="hsl(var(--card))"
+                  strokeWidth={2}
+                >
+                  {pieData.map((entry, i) => (
+                    <Cell key={entry.name} fill={seriesColors[i]} />
+                  ))}
+                </Pie>
+                <ChartLegend content={<ChartLegendContent nameKey="name" />} />
+              </PieChart>
+            ) : chartType === 'Bar' || chartType === 'Percentage' ? (
               <BarChart data={rows} margin={{ left: -15, right: 10, top: 20, bottom: 0 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-muted" />
+                <CartesianGrid vertical={false} strokeDasharray="3 3" strokeOpacity={0.5} className="stroke-border" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={12} tickFormatter={(value) => String(value).slice(0, 15)} />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={40} tickFormatter={(value) => value >= 1000 ? `${(value/1000).toFixed(0)}k` : value} />
-                <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={45} tickFormatter={(value) => Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(0)}k` : value} />
+                <ChartTooltip cursor={{ fill: 'hsl(var(--muted) / 0.45)' }} content={<ChartTooltipContent indicator="dot" />} />
                 <ChartLegend content={<ChartLegendContent />} />
-                {chartData.datasets.map((ds, i) => (
-                  <Bar key={ds.name} dataKey={ds.name} fill={seriesColors[i]} radius={[4, 4, 0, 0]} maxBarSize={40} />
-                ))}
+                {chartData.datasets.map((ds, i) => {
+                  const isTopStack = isStackedBar && i === chartData.datasets.length - 1;
+                  return (
+                    <Bar
+                      key={ds.name}
+                      dataKey={ds.name}
+                      fill={seriesColors[i]}
+                      stackId={isStackedBar ? 'stack' : undefined}
+                      radius={!isStackedBar ? [6, 6, 0, 0] : isTopStack ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                      maxBarSize={40}
+                    />
+                  );
+                })}
               </BarChart>
             ) : (
               <AreaChart data={rows} margin={{ left: -15, right: 10, top: 20, bottom: 0 }}>
                 <defs>
                   {chartData.datasets.map((ds, i) => (
-                    <linearGradient key={`fill-${ds.name}`} id={`fill-${ds.name}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={seriesColors[i]} stopOpacity={0.3} />
-                      <stop offset="95%" stopColor={seriesColors[i]} stopOpacity={0} />
+                    <linearGradient key={`${chartUid}-fill-${i}`} id={`${chartUid}-fill-${i}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={seriesColors[i]} stopOpacity={0.24} />
+                      <stop offset="95%" stopColor={seriesColors[i]} stopOpacity={0.02} />
                     </linearGradient>
                   ))}
                 </defs>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-muted" />
+                <CartesianGrid vertical={false} strokeDasharray="3 3" strokeOpacity={0.5} className="stroke-border" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} fontSize={12} tickFormatter={(value) => String(value).slice(0, 15)} />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={40} tickFormatter={(value) => value >= 1000 ? `${(value/1000).toFixed(0)}k` : value} />
-                <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} fontSize={12} width={45} tickFormatter={(value) => Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(0)}k` : value} />
+                <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
                 <ChartLegend content={<ChartLegendContent />} />
                 {chartData.datasets.map((ds, i) => (
                   <Area
                     key={ds.name}
                     dataKey={ds.name}
-                    type="natural"
-                    fill={`url(#fill-${ds.name})`}
+                    type="monotone"
+                    fill={`url(#${chartUid}-fill-${i})`}
                     fillOpacity={1}
                     stroke={seriesColors[i]}
                     strokeWidth={2}
-                    activeDot={{ r: 6 }}
+                    activeDot={{ r: 5, strokeWidth: 2 }}
                   />
                 ))}
               </AreaChart>
             )}
           </ChartContainer>
         ) : (
-          <div className="h-[200px] bg-muted/20 rounded-md border border-dashed flex items-center justify-center">
-            <span className="text-muted-foreground text-sm">No chart data available</span>
+          <div className="flex h-[220px] items-center justify-center rounded-md border border-dashed bg-muted/20">
+            <span className="text-sm text-muted-foreground">No chart data available</span>
           </div>
         )}
       </CardContent>

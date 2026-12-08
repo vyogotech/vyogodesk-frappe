@@ -74,6 +74,7 @@ export function createFrappeViteConfig(options = {}) {
       allowedHosts: true,
       proxy: {
         '/api': backendTarget,
+        '/app': backendTarget,
         '/assets': backendTarget,
         '/files': backendTarget,
         '/socket.io': { target: socketTarget, ws: true },

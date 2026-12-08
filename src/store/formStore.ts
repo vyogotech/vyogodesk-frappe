@@ -10,7 +10,12 @@
 
 import { createContext, useContext } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
-import type { Document, DocField } from '../core/types';
+import type { Document, DocField, DocTypeMeta } from '../core/types';
+
+export interface FormIntro {
+  message: string;
+  color?: string;
+}
 
 export interface FormState {
   draft: Document;
@@ -18,9 +23,22 @@ export interface FormState {
   errors: Record<string, string>;
   /** set_df_property targets — also the seam for 3B's `frm.set_query` shim (link_filters). */
   overrides: Map<string, Partial<DocField>>;
+  /** Child table DocType metas returned by parent `getdoctype` bundle (avoids redundant fetches). */
+  childMetas: Record<string, DocTypeMeta>;
+  /** Parsed `user_settings` from parent `getdoctype` (e.g. `GridView` child-table column settings). */
+  userSettings: Record<string, unknown>;
+  /** Optional Desk-style form intro/headline banner set by `frm.set_intro(...)`. */
+  intro: FormIntro | null;
+  /** Controlled by `frm.disable_save()` / `frm.enable_save()`. */
+  saveDisabled: boolean;
   setValue<K extends string>(fieldname: K, value: unknown): void;
   setError(fieldname: string, msg: string | null): void;
   setOverride(fieldname: string, prop: keyof DocField, value: unknown): void;
+  setMetaBundle(childMetas: Record<string, DocTypeMeta>, userSettings?: Record<string, unknown>): void;
+  setIntro(message: string | null, color?: string): void;
+  setSaveDisabled(disabled: boolean): void;
+  /** Flush in-place mutations from Desk client scripts into React state without clearing errors/overrides. */
+  syncFromScript(nextDoc: Document, markDirty?: boolean): void;
   /** The ONLY thing that clears dirty/errors/overrides — a fresh load or a completed save. */
   resetTo(doc: Document): void;
 }
@@ -31,6 +49,10 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
     isDirty: false,
     errors: {},
     overrides: new Map(),
+    childMetas: {},
+    userSettings: {},
+    intro: null,
+    saveDisabled: false,
 
     setValue(fieldname, value) {
       set({
@@ -56,8 +78,35 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
       set({ overrides });
     },
 
+    setMetaBundle(childMetas, userSettings = {}) {
+      set({ childMetas, userSettings });
+    },
+
+    setIntro(message, color) {
+      set({ intro: message ? { message, color } : null });
+    },
+
+    setSaveDisabled(disabled) {
+      set({ saveDisabled: disabled });
+    },
+
+    syncFromScript(nextDoc, markDirty) {
+      const cloned: Document = { ...nextDoc };
+      for (const [key, val] of Object.entries(nextDoc)) {
+        if (Array.isArray(val)) {
+          cloned[key] = val.map((item) =>
+            item && typeof item === 'object' ? { ...(item as Record<string, unknown>) } : item,
+          );
+        }
+      }
+      set({
+        draft: cloned,
+        isDirty: markDirty !== undefined ? markDirty : get().isDirty,
+      });
+    },
+
     resetTo(doc) {
-      set({ draft: doc, isDirty: false, errors: {}, overrides: new Map() });
+      set({ draft: doc, isDirty: false, errors: {}, overrides: new Map(), intro: null, saveDisabled: false });
     },
   }));
 }
@@ -72,4 +121,23 @@ export function useFormStore<T>(selector: (state: FormState) => T): T {
     throw new Error('useFormStore must be used within a <FormStoreProvider>');
   }
   return useStore(store, selector);
+}
+
+const DUMMY_FORM_STORE = createFormStore({ name: '', doctype: '' });
+
+/** Safe override reader usable in components that may also render standalone outside a FormStoreProvider. */
+export function useOptionalFormOverrides(): Map<string, Partial<DocField>> {
+  const store = useContext(FormStoreContext);
+  return useStore(store ?? DUMMY_FORM_STORE, (state) => state.overrides);
+}
+
+/** Safe meta-bundle reader so child tables can reuse parent `childMetas` and `userSettings.GridView`. */
+export function useOptionalFormMetaBundle(): {
+  childMetas: Record<string, DocTypeMeta>;
+  userSettings: Record<string, unknown>;
+} {
+  const store = useContext(FormStoreContext);
+  const childMetas = useStore(store ?? DUMMY_FORM_STORE, (state) => state.childMetas);
+  const userSettings = useStore(store ?? DUMMY_FORM_STORE, (state) => state.userSettings);
+  return { childMetas, userSettings };
 }

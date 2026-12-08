@@ -25,8 +25,16 @@ import {
   resolveCalendarConfig,
   type CalendarConfig,
   type CalendarDateFieldOption,
+  type DeskCalendarSettings,
   type SavedCalendarView,
 } from '../../lib/views/viewConfig';
+import {
+  ensureDeskRuntimeInstalled,
+  evaluateDeskScript,
+  getOrCreateFrappeRuntime,
+  isDeskRuntimeEnabled,
+  registerDocTypeMeta,
+} from '../../lib/deskRuntime';
 
 export interface CalendarViewProps {
   doctype: string;
@@ -142,6 +150,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 }) => {
   const [fetchedMeta, setFetchedMeta] = useState<DocTypeMeta | null>(null);
   const [savedViews, setSavedViews] = useState<SavedCalendarView[]>([]);
+  const [deskCalendar, setDeskCalendar] = useState<DeskCalendarSettings | null>(null);
   const [activeViewName, setActiveViewName] = useState<string | null>(null);
   const [selectedDateField, setSelectedDateField] = useState<string | undefined>(fieldToDate);
   const [configReady, setConfigReady] = useState(false);
@@ -198,6 +207,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const [loadedMeta, views] = await Promise.all([metaPromise, viewsPromise]);
       if (cancelled) return;
 
+      if (loadedMeta && isDeskRuntimeEnabled()) {
+        ensureDeskRuntimeInstalled();
+        registerDocTypeMeta(loadedMeta);
+        if (loadedMeta.__calendar_js) {
+          evaluateDeskScript(loadedMeta.__calendar_js, `${doctype}.__calendar_js`, 'doctype_js', doctype);
+        }
+        const registeredCal = getOrCreateFrappeRuntime().views.calendar[doctype] as
+          | DeskCalendarSettings
+          | undefined;
+        setDeskCalendar(registeredCal ?? null);
+      } else {
+        setDeskCalendar(null);
+      }
+
       if (propMeta === undefined) {
         setFetchedMeta(loadedMeta);
       }
@@ -225,6 +248,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       savedViews,
       activeView: activeSavedView,
       preferredStartField: selectedDateField,
+      deskCalendar,
     });
 
     if (!activeSavedView && selectedDateField && resolved.startField !== selectedDateField) {
@@ -246,7 +270,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
 
     return resolved;
-  }, [effectiveMeta, savedViews, activeSavedView, selectedDateField]);
+  }, [effectiveMeta, savedViews, activeSavedView, selectedDateField, deskCalendar]);
 
   const hasStatusField = useMemo(
     () => Boolean(effectiveMeta?.fields?.some((f) => f.fieldname === 'status')),
@@ -275,8 +299,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const client = getFrappeClient();
 
     try {
+      const eventsMethod = config.getEventsMethod || 'frappe.desk.calendar.get_events';
       const rawEvents = await client.call<Record<string, unknown>[]>(
-        'frappe.desk.calendar.get_events',
+        eventsMethod,
         {
           doctype,
           start: monthStart,
@@ -341,6 +366,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     config.startField,
     config.endField,
     config.subjectField,
+    config.getEventsMethod,
     frappeFilters,
     hasStatusField,
   ]);
@@ -417,7 +443,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   });
 
   return (
-    <div className={cn(embedded ? 'space-y-4' : 'p-8 max-w-7xl mx-auto space-y-6')}>
+    <div className={cn(embedded ? 'flex w-full flex-col gap-4' : 'flex w-full flex-col gap-6 p-4 md:p-6')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!embedded ? (
           <div className="flex items-center gap-3">

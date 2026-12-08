@@ -230,12 +230,14 @@ export function CommandPalette() {
                 const parts = result.route.split('/');
                 if (parts.length >= 3 && parts[1] === 'app') {
                     // parts: ['', 'app', 'doctype', 'name']
-                    const doctype = parts[2];
+                    const segment = parts[2];
                     const name = parts[3];
-                    if (name) {
-                        navigate(`/doctype/${doctype}/${name}`);
+                    if (segment === 'dashboard-view') {
+                        navigate(name ? `/dashboard/${name}` : '/dashboard');
+                    } else if (name) {
+                        navigate(`/doctype/${segment}/${name}`);
                     } else {
-                        navigate(`/doctype/${doctype}`);
+                        navigate(`/doctype/${segment}`);
                     }
                 } else {
                     // Fallback

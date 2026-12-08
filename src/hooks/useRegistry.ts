@@ -4,7 +4,12 @@ import type { DocTypeComponents } from '../core/types';
 import { RouteRegistry, type ExtensionRoute } from '../core/registry/RouteRegistry';
 import { DocTypeRegistry, type DefaultViewMode } from '../core/registry/DocTypeRegistry';
 import { FormRegistry, type FormButton, type FormSlotName } from '../core/registry/FormRegistry';
-import { ListRegistry, type ListBulkAction, type ListRowAction } from '../core/registry/ListRegistry';
+import {
+  ListRegistry,
+  type ListBulkAction,
+  type ListRowAction,
+  type ListToolbarButton,
+} from '../core/registry/ListRegistry';
 import { CommandRegistry, type Command } from '../core/registry/CommandRegistry';
 import { WidgetRegistry } from '../core/registry/WidgetRegistry';
 
@@ -74,6 +79,12 @@ export function useListBulkActions(doctype: string): readonly ListBulkAction[] {
 /** Reactive extension-contributed row actions for a DocType list. */
 export function useListRowActions(doctype: string): readonly ListRowAction[] {
   const getSnapshot = useCallback(() => ListRegistry.getRowActions(doctype), [doctype]);
+  return useSyncExternalStore(ListRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive Client-Script / extension toolbar buttons for a DocType list. */
+export function useListToolbarButtons(doctype: string): readonly ListToolbarButton[] {
+  const getSnapshot = useCallback(() => ListRegistry.getToolbarButtons(doctype), [doctype]);
   return useSyncExternalStore(ListRegistry.subscribe, getSnapshot, getSnapshot);
 }
 

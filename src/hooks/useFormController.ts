@@ -6,8 +6,18 @@ import { loadAndRunClientScripts } from '../lib/scripts';
 import { getFrappeClient } from '../lib/api/client';
 import { useDocRealtime } from '../lib/realtime/useDocRealtime';
 import { toast } from './use-toast';
-import { createFormStore, type FormState } from '../store/formStore';
+import { createFormStore, type FormIntro, type FormState } from '../store/formStore';
 import { FormControllerImpl, createFormController, createNewDocument, type DocstatusAction } from '../controllers/FormController';
+import {
+    awaitDeskRuntimeIfBooting,
+    consumePendingMappedDoc,
+    createDeskFrmAdapter,
+    ensureDeskRuntimeInstalled,
+    getOrCreateFrappeRuntime,
+    isDeskRuntimeEnabled,
+    registerDocTypeMeta,
+    type DeskFrmAdapter,
+} from '../lib/deskRuntime';
 
 interface UseFormControllerOptions {
     doctype: string;
@@ -29,6 +39,8 @@ interface UseFormControllerReturn {
     isDirty: boolean;
     errors: Record<string, string>;
     fieldOverrides: Map<string, any>;
+    intro: FormIntro | null;
+    saveDisabled: boolean;
     save: (action?: DocstatusAction) => Promise<void>;
     reload: () => Promise<void>;
     getValue: <T = any>(fieldname: string) => T;
@@ -43,7 +55,7 @@ interface UseFormControllerReturn {
  */
 export function useFormController(options: UseFormControllerOptions): UseFormControllerReturn {
     const { doctype, name, prefill, onSave, onError } = options;
-    const isNew = !name || name === 'new';
+    const isNew = !name || name === 'new' || name.startsWith('new-');
 
     const [frm, setFrm] = useState<FormControllerImpl | null>(null);
     const [meta, setMeta] = useState<DocTypeMeta | null>(null);
@@ -55,26 +67,46 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         () => createFormStore({ name: name ?? '', doctype, docstatus: 0 }),
         [doctype, name]
     );
-    const { draft, isDirty, errors, overrides } = useStore(store, (s) => s);
+    const { draft, isDirty, errors, overrides, intro, saveDisabled } = useStore(store, (s) => s);
 
     useEffect(() => {
         let mounted = true;
+        let deskAdapter: DeskFrmAdapter | null = null;
 
         const init = async () => {
             setIsLoading(true);
             const client = getFrappeClient();
 
             try {
-                const { meta: docMeta } = await client.getMeta(doctype);
+                if (isDeskRuntimeEnabled()) {
+                    ensureDeskRuntimeInstalled();
+                    await awaitDeskRuntimeIfBooting().catch(() => undefined);
+                }
+
+                const { meta: docMeta, childMetas, userSettings } = await client.getMeta(doctype);
                 if (!mounted) return;
                 setMeta(docMeta);
+                store.getState().setMetaBundle(childMetas ?? {}, userSettings ?? {});
+                if (isDeskRuntimeEnabled()) {
+                    registerDocTypeMeta(docMeta, childMetas ?? {});
+                }
                 const isSingle = !!docMeta.issingle;
+                const mappedDoc = name ? consumePendingMappedDoc(doctype, name) : undefined;
                 const effectiveName = isSingle ? doctype : name;
-                const effectiveIsNew = isSingle ? false : isNew;
+                const effectiveIsNew = isSingle ? false : isNew || Boolean(mappedDoc);
 
                 let initialDoc: Document;
-                if (effectiveIsNew) {
+                if (mappedDoc) {
+                    initialDoc = mappedDoc;
+                } else if (effectiveIsNew) {
                     initialDoc = createNewDocument(doctype, docMeta);
+                    if (isDeskRuntimeEnabled()) {
+                        const frappe = getOrCreateFrappeRuntime();
+                        if (frappe.route_options && typeof frappe.route_options === 'object') {
+                            initialDoc = { ...initialDoc, ...frappe.route_options };
+                            frappe.route_options = null;
+                        }
+                    }
                     if (prefill) {
                         initialDoc = { ...initialDoc, ...prefill };
                     }
@@ -86,14 +118,28 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
 
                 store.getState().resetTo(initialDoc);
                 const controller = createFormController(store, docMeta, effectiveIsNew, client);
+                if (isDeskRuntimeEnabled()) {
+                    deskAdapter = createDeskFrmAdapter(controller, store);
+                    controller.attachDeskAdapter(deskAdapter);
+                    deskAdapter.script_manager.setup();
+                }
                 setFrm(controller);
 
-                // Server-defined Client Scripts (A7) must be registered before onload/refresh
-                // fire, or their hooks simply won't exist yet to run.
-                await loadAndRunClientScripts(doctype);
+                // When `meta.__custom_js` is present, Desk setup() already registered the doctype's
+                // Client Scripts; only load via getList fallback when `__custom_js` wasn't bundled.
+                if (!docMeta.__custom_js) {
+                    await loadAndRunClientScripts(doctype);
+                }
 
                 await ScriptRegistry.executeHook(doctype, 'onload', controller);
+                if (deskAdapter) {
+                    await deskAdapter.runLifecycleEvent('onload', { markDirty: effectiveIsNew ? undefined : false });
+                    await deskAdapter.runLifecycleEvent('onload_post_render', { markDirty: effectiveIsNew ? undefined : false });
+                }
                 await ScriptRegistry.executeHook(doctype, 'refresh', controller);
+                if (deskAdapter) {
+                    await deskAdapter.runLifecycleEvent('refresh', { markDirty: effectiveIsNew ? undefined : false });
+                }
             } catch (error: any) {
                 console.error('[useFormController] Init error:', error);
                 onError?.(error);
@@ -106,6 +152,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
 
         return () => {
             mounted = false;
+            deskAdapter?.dispose();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doctype, name, isNew]);
@@ -183,6 +230,8 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         isDirty,
         errors,
         fieldOverrides: overrides,
+        intro,
+        saveDisabled,
         save,
         reload,
         getValue,

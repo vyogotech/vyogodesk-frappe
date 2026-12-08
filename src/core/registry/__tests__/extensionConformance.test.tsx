@@ -81,6 +81,7 @@ vi.mock('../../../lib/frappe', () => ({
 
 vi.mock('../../../lib/scripts', () => ({
   loadAndRunClientScripts: vi.fn().mockResolvedValue(undefined),
+  loadAndRunListClientScripts: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../../hooks/useCurrentWorkspace', () => ({

@@ -5,6 +5,12 @@ import type { FrappeClient } from '../lib/api/client';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { EventBus } from '../core/eventbus/EventBus';
 import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
+import { isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
+import {
+    generateLocalDocName,
+    prepareDocForSave,
+    validateDocumentName,
+} from '../lib/frappe/naming';
 
 export type DocstatusAction = 'Save' | 'Submit' | 'Cancel' | 'Update';
 
@@ -29,12 +35,21 @@ export class FormControllerImpl implements IFormController {
     private _isNew: boolean;
     private store: StoreApi<FormState>;
     private client: FrappeClient;
+    private _deskAdapter: DeskFrmAdapter | null = null;
 
     constructor(store: StoreApi<FormState>, meta: DocTypeMeta, isNew: boolean, client: FrappeClient) {
         this.store = store;
         this._meta = meta;
         this._isNew = isNew;
         this.client = client;
+    }
+
+    attachDeskAdapter(adapter: DeskFrmAdapter | null): void {
+        this._deskAdapter = adapter;
+    }
+
+    get deskAdapter(): DeskFrmAdapter | null {
+        return this._deskAdapter;
     }
 
     // ============================================================================
@@ -87,6 +102,7 @@ export class FormControllerImpl implements IFormController {
 
         // setValue, never resetTo — marks dirty without touching errors/overrides (the C1 fix).
         this.store.getState().setValue(fieldname as string, value);
+        this._deskAdapter?.syncWorkingDocFromStore(this.store.getState().draft);
 
         EventBus.emit('field:changed', {
             doctype: this.doctype,
@@ -97,6 +113,9 @@ export class FormControllerImpl implements IFormController {
         });
 
         await ScriptRegistry.executeFieldChange(this.doctype, fieldname as string, this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            await this._deskAdapter.script_manager.trigger(fieldname as string, this.doctype, this.docname);
+        }
     }
 
     // ============================================================================
@@ -137,7 +156,9 @@ export class FormControllerImpl implements IFormController {
      * Break is hidden — the form drops those breaks wholesale, so the field is just as unreachable.
      */
     validate(): Record<string, string> {
-        const errors: Record<string, string> = {};
+        const errors: Record<string, string> = {
+            ...validateDocumentName(this._meta, this.doc, this._isNew),
+        };
         const doc = this.doc;
         const overrides = this.store.getState().overrides;
         const layoutHidden = collectLayoutHiddenFields(this._meta.fields, doc);
@@ -162,8 +183,17 @@ export class FormControllerImpl implements IFormController {
         if (!validateResult) {
             throw new Error('Validation failed');
         }
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            const deskValid = await this._deskAdapter.runLifecycleEvent('validate');
+            if (!deskValid) {
+                throw new Error('Validation failed');
+            }
+        }
 
         await ScriptRegistry.executeHook(this.doctype, 'before_save', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            await this._deskAdapter.runLifecycleEvent('before_save');
+        }
 
         const errors = this.validate();
         if (Object.keys(errors).length > 0) {
@@ -173,15 +203,19 @@ export class FormControllerImpl implements IFormController {
             // Name the fields — a required field can sit on a collapsed section or an
             // inactive tab, where its inline error is invisible, so "Required fields missing"
             // alone left nothing to act on.
-            const labels = this._meta.fields
-                .filter((f) => errors[f.fieldname])
-                .map((f) => f.label || f.fieldname);
+            const labels: string[] = [];
+            if (errors.__newname) {
+                labels.push(`${this._meta.name} Name`);
+            }
+            for (const f of this._meta.fields) {
+                if (errors[f.fieldname]) {
+                    labels.push(f.label || f.fieldname);
+                }
+            }
             throw new Error(`Required: ${labels.join(', ')}`);
         }
 
-        const docToSave: Document & { __islocal?: 0 | 1 } = (this._isNew && !this.is_single)
-            ? { ...this.doc, __islocal: 1 }
-            : (this.is_single ? { ...this.doc, name: this.doctype, doctype: this.doctype } : this.doc);
+        const docToSave = prepareDocForSave(this._meta, this.doc, this._isNew);
 
         const { doc: savedDoc } = await this.client.saveDoc(docToSave, action);
 
@@ -189,22 +223,38 @@ export class FormControllerImpl implements IFormController {
         // resetTo is the ONLY thing that clears dirty/errors/overrides — a completed save
         // qualifies (a fresh, authoritative copy of the document just arrived from the server).
         this.store.getState().resetTo(savedDoc);
+        this._deskAdapter?.syncWorkingDocFromStore(savedDoc);
 
         await ScriptRegistry.executeHook(this.doctype, action === 'Submit' ? 'after_submit' : 'after_save', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            await this._deskAdapter.runLifecycleEvent(action === 'Submit' ? 'after_submit' : 'after_save', { markDirty: false });
+        }
 
         EventBus.emit('doc:saved', { doctype: this.doctype, name: savedDoc.name, doc: savedDoc });
     }
 
     async submit(): Promise<void> {
         await ScriptRegistry.executeHook(this.doctype, 'before_submit', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            const ok = await this._deskAdapter.runLifecycleEvent('before_submit');
+            if (!ok) throw new Error('Submit validation failed');
+        }
         await this.save('Submit');
     }
 
     async cancel(): Promise<void> {
         await ScriptRegistry.executeHook(this.doctype, 'before_cancel', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            const ok = await this._deskAdapter.runLifecycleEvent('before_cancel');
+            if (!ok) throw new Error('Cancel validation failed');
+        }
         const { doc: cancelledDoc } = await this.client.saveDoc(this.doc, 'Cancel');
         this.store.getState().resetTo(cancelledDoc);
+        this._deskAdapter?.syncWorkingDocFromStore(cancelledDoc);
         await ScriptRegistry.executeHook(this.doctype, 'after_cancel', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            await this._deskAdapter.runLifecycleEvent('after_cancel', { markDirty: false });
+        }
         EventBus.emit('doc:saved', { doctype: this.doctype, name: cancelledDoc.name, doc: cancelledDoc });
     }
 
@@ -213,13 +263,25 @@ export class FormControllerImpl implements IFormController {
 
         const { doc } = await this.client.getDoc(this.doctype, this.docname);
         this.store.getState().resetTo(doc);
+        this._deskAdapter?.syncWorkingDocFromStore(doc);
 
         await ScriptRegistry.executeHook(this.doctype, 'refresh', this);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            await this._deskAdapter.runLifecycleEvent('refresh', { markDirty: false });
+        }
     }
 
     refresh_fields(): void {
         // No-op: zustand subscribers (useFormStore selectors) re-render on their own when the
         // store changes — there is no separate "trigger a re-render" step needed anymore.
+    }
+
+    set_intro(message: string | null, color?: string): void {
+        this.store.getState().setIntro(message, color);
+    }
+
+    set_save_disabled(disabled: boolean): void {
+        this.store.getState().setSaveDisabled(disabled);
     }
 
     // ============================================================================
@@ -228,20 +290,40 @@ export class FormControllerImpl implements IFormController {
 
     trigger(event: string, ...args: unknown[]): void {
         ScriptRegistry.executeHook(this.doctype, event, this, ...args);
+        if (this._deskAdapter && isDeskRuntimeEnabled()) {
+            const cdt = typeof args[0] === 'string' ? args[0] : this.doctype;
+            const cdn = typeof args[1] === 'string' ? args[1] : this.docname;
+            void this._deskAdapter.script_manager.trigger(event, cdt, cdn);
+        }
     }
 }
 
-/** Builds a new, empty document with meta-declared defaults applied (was DocumentModel.createNew). */
+/** Builds a new, empty document with meta-declared defaults applied (mirrors Desk's create_new.js). */
 export function createNewDocument(doctype: string, meta: DocTypeMeta): Document {
-    // `__islocal` marks an unsaved doc, exactly as Desk does. It is not decoration: depends_on
-    // expressions read it (DocType's own "Form" tab is `eval:!doc.__islocal`, and plenty of
-    // ERPNext fields hide until first save), and without it every such expression evaluated
-    // backwards on new documents. `save()` re-stamps it on the payload, and the post-save
-    // `resetTo(savedDoc)` swaps in the server's copy, which carries no `__islocal`.
-    const doc: Document = { name: '', doctype, docstatus: 0, __islocal: 1 };
+    // `__islocal` marks an unsaved doc and `name` uses Desk's `new-<slug>-<random>` localname
+    // convention so `savedocs` can relink attachments and re-key `localname` cleanly.
+    const doc: Document = {
+        name: meta.issingle ? doctype : generateLocalDocName(doctype),
+        doctype,
+        docstatus: 0,
+        __islocal: 1,
+        __unsaved: 1,
+    };
     for (const field of meta.fields) {
-        if (field.default !== undefined) {
+        if (field.default !== undefined && field.default !== null && field.default !== '') {
             doc[field.fieldname] = parseFieldDefault(field);
+        } else if (
+            field.fieldtype === 'Select' &&
+            typeof field.options === 'string' &&
+            !['[Select]', 'Loading...'].includes(field.options.trim())
+        ) {
+            // Mirrors Desk create_new.js:107-114: auto-selects the first option when non-empty
+            // (crucial for `naming_series` whose options start with the default series; optional
+            // selects with a leading blank line remain unset because firstOption === '').
+            const firstOption = field.options.split('\n')[0]?.trim() ?? '';
+            if (firstOption) {
+                doc[field.fieldname] = firstOption;
+            }
         }
     }
     return doc;

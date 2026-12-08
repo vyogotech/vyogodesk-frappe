@@ -32,7 +32,7 @@ export const FileManager: React.FC = () => {
   }, [loadFiles]);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
+    <div className="flex w-full flex-col gap-6 p-4 md:p-6">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">File Manager</h1>

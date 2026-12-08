@@ -23,6 +23,7 @@ export interface UseListControllerReturn extends ListState {
     refresh: () => Promise<void>;
     goToPage: (page: number) => Promise<void>;
     setPageSize: (size: number) => Promise<void>;
+    setSort: (orderBy: string | undefined, orderDir?: 'asc' | 'desc') => Promise<void>;
     setFilters: (filters: ListFilter[]) => Promise<void>;
     clearFilters: () => Promise<void>;
     deleteItem: (name: string) => Promise<void>;
@@ -108,6 +109,10 @@ export function useListController(options: UseListControllerOptions): UseListCon
         await controllerRef.current?.setPageSize(size);
     }, []);
 
+    const setSortFn = useCallback(async (orderBy: string | undefined, orderDir?: 'asc' | 'desc') => {
+        await controllerRef.current?.setSort(orderBy, orderDir);
+    }, []);
+
     const setFilters = useCallback(async (filters: ListFilter[]) => {
         await controllerRef.current?.setFilters(filters);
     }, []);
@@ -131,6 +136,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
         refresh,
         goToPage,
         setPageSize: setPageSizeFn,
+        setSort: setSortFn,
         setFilters,
         clearFilters,
         deleteItem,

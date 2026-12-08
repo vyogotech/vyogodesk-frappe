@@ -532,4 +532,36 @@ describe('SmartList Views & Server-Side Filters', () => {
     expect(within(activeFiltersBar).getByText('Is Return')).toBeInTheDocument();
     expect(within(activeFiltersBar).getByText('Yes')).toBeInTheDocument();
   });
+
+  it('hides New <DocType> buttons when meta.in_create is set (e.g. read-only Virtual DocTypes)', async () => {
+    getMetaMock.mockResolvedValue({
+      meta: {
+        name: 'Bulk Transaction Log',
+        module: 'Bulk Transaction',
+        is_virtual: 1,
+        in_create: 1,
+        fields: [{ fieldname: 'date', label: 'Date', fieldtype: 'Date', in_list_view: true }],
+      },
+      childMetas: {},
+      docperms: [],
+    });
+    getListMock.mockResolvedValue({
+      rows: [],
+      keys: [],
+      totalCount: null,
+      hasMore: false,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/doctype/Bulk Transaction Log']}>
+        <Routes>
+          <Route path="/doctype/:doctype" element={<SmartList />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No bulk transaction log records found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New Bulk Transaction Log/i })).not.toBeInTheDocument();
+    expect(screen.getByText('No records are available yet.')).toBeInTheDocument();
+  });
 });

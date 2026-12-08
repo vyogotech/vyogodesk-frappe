@@ -1,4 +1,5 @@
 import React from 'react';
+import { Rocket } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 
@@ -19,27 +20,34 @@ const colClassMap: Record<number, string> = {
 
 export function OnboardingWidget({ onboardingName, col = 12 }: OnboardingProps) {
   const colClass = colClassMap[col] || 'col-span-full';
+  const trimmed = onboardingName.trim();
+  const title = trimmed.toLowerCase().endsWith('onboarding')
+    ? trimmed
+    : `${trimmed} Onboarding`;
 
   return (
     <div className={colClass}>
       <Card className="border-border bg-muted/20">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <span className="text-xl">🚀</span>
-            <div className="flex-1">
-              <h3 className="font-semibold text-foreground mb-1">
-                {onboardingName} Onboarding
-              </h3>
-              <p className="text-sm text-muted-foreground mb-3">
-                Module setup guide
-              </p>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-xs">
-                  <Badge variant="outline" className="w-6 h-6 rounded-full p-0 flex items-center justify-center text-xs">
-                    1
-                  </Badge>
-                  <span className="text-muted-foreground">Configure module settings and initial master data</span>
-                </div>
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <Rocket className="size-4" />
+            </div>
+            <div className="flex flex-1 flex-col gap-2">
+              <div>
+                <h3 className="font-semibold text-foreground">{title}</h3>
+                <p className="text-sm text-muted-foreground">Module setup guide</p>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <Badge
+                  variant="outline"
+                  className="flex size-6 items-center justify-center rounded-full p-0 text-xs"
+                >
+                  1
+                </Badge>
+                <span className="text-muted-foreground">
+                  Configure module settings and initial master data
+                </span>
               </div>
             </div>
           </div>

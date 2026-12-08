@@ -6,16 +6,28 @@ import {
     useDocTypeList,
     useListBulkActions,
     useListRowActions,
+    useListToolbarButtons,
 } from '../../hooks/useRegistry';
+import { ListRegistry } from '../../core/registry/ListRegistry';
+import { loadAndRunListClientScripts, type ListViewClientSettings } from '../../lib/scripts';
+import {
+    ensureDeskRuntimeInstalled,
+    evaluateDeskScript,
+    getOrCreateFrappeRuntime,
+    isDeskRuntimeEnabled,
+    setActiveDeskList,
+} from '../../lib/deskRuntime';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { StatusBadge } from '../../components/StatusBadge';
-import { docstatusTone } from '../../lib/indicator';
+import { docstatusTone, normalizeIndicatorColor, type StatusTone } from '../../lib/indicator';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -42,17 +54,25 @@ import {
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { DatePicker, DateTimePicker, DateRangePicker } from '../../components/ui/date-picker';
 import { CalendarView } from '../../components/views/CalendarView';
 import { KanbanView } from '../../components/views/KanbanView';
 import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     ChevronLeft,
     ChevronRight,
+    ChevronsLeft,
+    ChevronsRight,
+    ExternalLink,
+    FileText,
     SlidersHorizontal,
     PlusCircle,
-    GripVertical,
     MoreHorizontal,
     Download,
     Upload,
@@ -60,10 +80,14 @@ import {
     Kanban,
     Calendar,
     Filter,
+    RefreshCw,
+    Search,
+    Trash2,
     X,
 } from 'lucide-react';
 import { useToast } from '../../hooks/use-toast';
 import { formatDate } from '../../lib/format/formatDate';
+import { formatNumber } from '../../lib/format/formatNumber';
 import { exportList } from '../../lib/export';
 import { resolveListColumns, type ListViewSettings } from '../../lib/listColumns';
 import { getFrappeClient } from '../../lib/api/client';
@@ -145,11 +169,48 @@ const SmartList: React.FC<SmartListProps> = ({ doctype: doctypeProp, initialView
 // Constants & Filter Helpers
 // ============================================================================
 
-/** Desk-style docstatus label + glyph; colour comes from the shared docstatusTone mapping. */
-const DOCSTATUS_DISPLAY: Record<0 | 1 | 2, { glyph: string; label: string }> = {
-    0: { glyph: '☼', label: 'Draft' },
-    1: { glyph: '✓', label: 'Submitted' },
-    2: { glyph: '×', label: 'Cancelled' },
+/** Desk-style docstatus label; colour comes from the shared docstatusTone mapping. */
+const DOCSTATUS_LABELS: Record<0 | 1 | 2, string> = {
+    0: 'Draft',
+    1: 'Submitted',
+    2: 'Cancelled',
+};
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+
+const RIGHT_ALIGNED_FIELDTYPES = new Set<FrappeFieldType>([
+    'Int',
+    'Long Int',
+    'Float',
+    'Currency',
+    'Percent',
+]);
+
+const DEFAULT_STATUS_TONES: Readonly<Record<string, StatusTone>> = {
+    paid: 'success',
+    completed: 'success',
+    active: 'success',
+    enabled: 'success',
+    approved: 'success',
+    closed: 'neutral',
+    submitted: 'info',
+    working: 'info',
+    'in progress': 'info',
+    open: 'warning',
+    unpaid: 'warning',
+    pending: 'warning',
+    'partly paid': 'warning',
+    'to bill': 'warning',
+    'to deliver and bill': 'warning',
+    'to receive and bill': 'warning',
+    draft: 'neutral',
+    overdue: 'danger',
+    cancelled: 'danger',
+    rejected: 'danger',
+    failed: 'danger',
+    error: 'danger',
+    expired: 'danger',
+    disabled: 'neutral',
 };
 
 type DocstatusTab = 'all' | 'drafts' | 'submitted' | 'cancelled';
@@ -231,11 +292,49 @@ function parseViewParam(param: string | null): ListViewMode | null {
 }
 
 const DocstatusBadge: React.FC<{ docstatus?: 0 | 1 | 2 }> = ({ docstatus }) => {
-    const { glyph, label } = DOCSTATUS_DISPLAY[docstatus ?? 0];
+    const label = DOCSTATUS_LABELS[docstatus ?? 0];
     return (
-        <StatusBadge tone={docstatusTone(docstatus)}>
-            <span className="mr-1.5 text-[10px]">{glyph}</span> {label}
+        <StatusBadge tone={docstatusTone(docstatus)} className="gap-1.5">
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+            <span>{label}</span>
         </StatusBadge>
+    );
+};
+
+interface SortableColumnHeaderProps {
+    label: string;
+    fieldname: string;
+    activeOrderBy?: string;
+    activeOrderDir?: 'asc' | 'desc';
+    alignRight?: boolean;
+    onSort: (fieldname: string) => void;
+}
+
+const SortableColumnHeader: React.FC<SortableColumnHeaderProps> = ({
+    label,
+    fieldname,
+    activeOrderBy,
+    activeOrderDir,
+    alignRight = false,
+    onSort,
+}) => {
+    const isSorted = activeOrderBy === fieldname;
+    const SortIcon = !isSorted ? ArrowUpDown : activeOrderDir === 'asc' ? ArrowUp : ArrowDown;
+
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onSort(fieldname)}
+            className={cn(
+                '-ml-2 h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground',
+                alignRight && 'ml-auto -mr-2 flex-row-reverse'
+            )}
+        >
+            <span>{label}</span>
+            <SortIcon className={cn('size-3.5 shrink-0', isSorted ? 'text-foreground' : 'opacity-45')} />
+        </Button>
     );
 };
 
@@ -516,6 +615,8 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
     const selectedNames = useMemo(() => Array.from(selectedItems), [selectedItems]);
     const bulkActions = useListBulkActions(doctype);
     const rowActions = useListRowActions(doctype);
+    const toolbarButtons = useListToolbarButtons(doctype);
+    const [listClientSettings, setListClientSettings] = useState<ListViewClientSettings | null>(null);
 
     // Sheet State (JIRA-style split view, shared across List, Kanban, and Calendar)
     const [selectedDocName, setSelectedDocName] = useState<string | null>(null);
@@ -573,16 +674,33 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         page,
         pageSize,
         filters,
+        orderBy,
+        orderDir,
         isLoading,
         error,
         meta,
         refresh,
         goToPage,
+        setPageSize,
+        setSort,
         setFilters,
         clearFilters,
         deleteItem,
         deleteItems,
     } = useListController({ doctype });
+
+    const handleSortColumn = useCallback(
+        (fieldname: string) => {
+            if (orderBy !== fieldname) {
+                void setSort(fieldname, 'asc');
+            } else if (orderDir === 'asc') {
+                void setSort(fieldname, 'desc');
+            } else {
+                void setSort(undefined);
+            }
+        },
+        [orderBy, orderDir, setSort]
+    );
 
     // Ordering half of List View Settings (the selection half already rides along on meta's
     // in_list_view flags — see lib/listColumns.ts). Absent settings return {}, which is fine.
@@ -597,6 +715,78 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
             cancelled = true;
         };
     }, [doctype]);
+
+    // Load enabled Frappe `Client Script` records with view = "List" (`frappe.listview_settings`)
+    const dataRef = useRef(data);
+    dataRef.current = data;
+    const selectedItemsRef = useRef(selectedItems);
+    selectedItemsRef.current = selectedItems;
+    const refreshRef = useRef(refresh);
+    refreshRef.current = refresh;
+
+    useEffect(() => {
+        let cancelled = false;
+        const disposers: (() => void)[] = [];
+        setListClientSettings(null);
+
+        const listviewProxy = {
+            doctype,
+            page: {
+                add_inner_button: (label: string, handler: () => void, group?: string) => {
+                    disposers.push(ListRegistry.addToolbarButton(doctype, { label, group, onClick: handler }));
+                },
+                add_action_item: (label: string, handler: () => void) => {
+                    disposers.push(ListRegistry.addBulkAction(doctype, { label, onClick: () => handler() }));
+                },
+            },
+            get_checked_items: () =>
+                dataRef.current.filter((row) => selectedItemsRef.current.has(row.name)),
+            refresh: () => {
+                void refreshRef.current();
+            },
+        };
+
+        const runListScripts = async () => {
+            if (isDeskRuntimeEnabled()) {
+                ensureDeskRuntimeInstalled();
+                setActiveDeskList(listviewProxy);
+                if (meta?.__list_js) {
+                    evaluateDeskScript(meta.__list_js, `${doctype}.__list_js`, 'doctype_js', doctype);
+                }
+                if (meta?.__custom_list_js) {
+                    evaluateDeskScript(meta.__custom_list_js, `${doctype}.__custom_list_js`, 'doctype_js', doctype);
+                }
+            }
+
+            const compatSettings = !meta?.__custom_list_js
+                ? await loadAndRunListClientScripts(doctype)
+                : undefined;
+            const deskSettings = isDeskRuntimeEnabled()
+                ? getOrCreateFrappeRuntime().listview_settings?.[doctype]
+                : undefined;
+            const settings = compatSettings ?? deskSettings ?? null;
+
+            if (cancelled || !settings) return;
+            setListClientSettings(settings);
+
+            try {
+                await settings.onload?.(listviewProxy);
+                await settings.refresh?.(listviewProxy);
+            } catch (err) {
+                console.error(`[SmartList] List Client Script hook error for "${doctype}":`, err);
+            }
+        };
+
+        void runListScripts();
+
+        return () => {
+            cancelled = true;
+            setActiveDeskList(null);
+            for (const dispose of disposers) {
+                dispose();
+            }
+        };
+    }, [doctype, meta?.__list_js, meta?.__custom_list_js]);
 
     const columns = useMemo(() => resolveListColumns(meta, listSettings), [meta, listSettings]);
 
@@ -720,6 +910,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
     // headed "Status". Show the real field when it exists, fall back to the badge when it doesn't.
     const hasStatusColumn = visibleColumns.includes('status');
     const isSubmittable = Boolean(meta?.is_submittable);
+    const canCreate = !readOnly && !meta?.in_create;
 
     if (meta && meta.issingle) {
         return <SingleDocType doctype={doctype} />;
@@ -743,9 +934,16 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         );
     }
 
-    const filteredData = data.filter((item) =>
-        item.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const normalizedSearch = searchTerm.trim().toLowerCase();
+    const filteredData = normalizedSearch
+        ? data.filter((item) => {
+              if (item.name.toLowerCase().includes(normalizedSearch)) return true;
+              return visibleColumns.some((col) => {
+                  const val = item[col];
+                  return val !== null && val !== undefined && String(val).toLowerCase().includes(normalizedSearch);
+              });
+          })
+        : data;
 
     const handleDelete = async (name: string) => {
         try {
@@ -757,13 +955,21 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         }
     };
 
-    const toggleSelectItem = (name: string, e: React.MouseEvent) => {
-        e.stopPropagation();
+    const toggleSelectItem = (name: string, checked?: boolean) => {
         const newSelected = new Set(selectedItems);
-        if (newSelected.has(name)) newSelected.delete(name);
-        else newSelected.add(name);
+        const shouldSelect = checked !== undefined ? checked : !newSelected.has(name);
+        if (shouldSelect) newSelected.add(name);
+        else newSelected.delete(name);
         setSelectedItems(newSelected);
     };
+
+    const allRowsSelected = filteredData.length > 0 && selectedItems.size === filteredData.length;
+    const someRowsSelected = selectedItems.size > 0 && selectedItems.size < filteredData.length;
+    const selectAllState: boolean | 'indeterminate' = allRowsSelected
+        ? true
+        : someRowsSelected
+          ? 'indeterminate'
+          : false;
 
     const handleBulkDelete = async () => {
         try {
@@ -796,19 +1002,27 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
             ? bulkActions.filter((action) => (action.condition ? action.condition(selectedNames) : true))
             : [];
 
+    const displayColumns = visibleColumns.filter((c) => c !== 'docstatus');
+    const totalColumnCount = displayColumns.length + (hasStatusColumn ? 4 : 5);
+
     return (
-        <div className="flex-1 space-y-4 p-8 pt-6 bg-background">
+        <div className="flex flex-1 flex-col gap-4 bg-background p-4 md:p-6">
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-3xl font-bold tracking-tight">{doctype}</h2>
-                    <p className="text-muted-foreground">Manage your {doctype.toLowerCase()} records here.</p>
+                <div className="flex items-baseline gap-2.5">
+                    <h2 className="text-2xl font-semibold tracking-tight">{doctype}</h2>
+                    {total !== null && (
+                        <Badge variant="secondary" className="font-normal tabular-nums text-muted-foreground">
+                            {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
+                        </Badge>
+                    )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {!readOnly && selectedItems.size > 0 && (
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
-                                <Button variant="destructive">
+                                <Button variant="destructive" size="sm" className="h-9 gap-1.5">
+                                    <Trash2 className="size-4" />
                                     Delete ({selectedItems.size})
                                 </Button>
                             </AlertDialogTrigger>
@@ -830,16 +1044,28 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                         <Button
                             key={`bulk-${action.label}-${index}`}
                             variant="outline"
+                            size="sm"
                             className="h-9"
                             onClick={() => action.onClick(selectedNames)}
                         >
                             {action.label}
                         </Button>
                     ))}
+                    {toolbarButtons.map((btn, index) => (
+                        <Button
+                            key={`toolbar-${btn.label}-${index}`}
+                            variant="outline"
+                            size="sm"
+                            className="h-9"
+                            onClick={btn.onClick}
+                        >
+                            {btn.label}
+                        </Button>
+                    ))}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="h-9" disabled={!meta}>
-                                <Download className="mr-2 h-4 w-4" />
+                            <Button variant="outline" size="sm" className="h-9" disabled={!meta}>
+                                <Download className="mr-2 size-4" />
                                 Export{selectedItems.size > 0 ? ` (${selectedItems.size})` : ''}
                             </Button>
                         </DropdownMenuTrigger>
@@ -851,16 +1077,17 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                     {!readOnly && meta?.allow_import ? (
                         <Button
                             variant="outline"
+                            size="sm"
                             className="h-9"
                             onClick={() => navigate('/doctype/Data Import/new', { state: { referenceDoctype: doctype } })}
                         >
-                            <Upload className="mr-2 h-4 w-4" />
+                            <Upload className="mr-2 size-4" />
                             Import
                         </Button>
                     ) : null}
-                    {!readOnly && (
-                        <Button onClick={handleNewDoc} className="h-9">
-                            <PlusCircle className="mr-2 h-4 w-4" />
+                    {canCreate && (
+                        <Button size="sm" onClick={handleNewDoc} className="h-9">
+                            <PlusCircle className="mr-2 size-4" />
                             New {doctype}
                         </Button>
                     )}
@@ -1005,214 +1232,458 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                     </Card>
                 )
             ) : (
-                <Card>
-                    <CardHeader className="px-7">
-                        <CardTitle>{doctype} List</CardTitle>
-                        <CardDescription>View and manage your {doctype.toLowerCase()} records.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {/* List Table Toolbar */}
-                        <div className="flex items-center justify-between mb-4">
+                <div className="flex flex-col gap-3">
+                    {/* DataTable Toolbar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="relative w-full max-w-xs">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 placeholder={`Filter ${doctype.toLowerCase()}...`}
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="h-8 w-[150px] lg:w-[250px]"
+                                className="h-8 pl-8 pr-7"
                             />
-                            <div className="flex items-center space-x-2">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="outline" size="sm" className="ml-auto hidden h-8 lg:flex">
-                                            <SlidersHorizontal className="mr-2 h-4 w-4" />
-                                            View
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end" className="w-[150px]">
-                                        {columns.map((col) => (
-                                            <DropdownMenuCheckboxItem
-                                                key={col}
-                                                className="capitalize"
-                                                checked={!hiddenColumns.has(col)}
-                                                onCheckedChange={(checked) => {
-                                                    setHiddenColumns((prev) => {
-                                                        const next = new Set(prev);
-                                                        if (checked) next.delete(col);
-                                                        else next.add(col);
-                                                        return next;
-                                                    });
-                                                }}
-                                            >
-                                                {columnLabel(meta, col)}
-                                            </DropdownMenuCheckboxItem>
-                                        ))}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <Button variant="outline" size="sm" className="h-8" onClick={refresh} disabled={isLoading}>
-                                    ↻ Refresh
-                                </Button>
-                            </div>
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    aria-label="Clear search"
+                                    onClick={() => setSearchTerm('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            )}
                         </div>
+                        <div className="flex items-center gap-2">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5">
+                                        <SlidersHorizontal className="size-3.5" />
+                                        <span>View</span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44">
+                                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                        Toggle columns
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    {columns.map((col) => (
+                                        <DropdownMenuCheckboxItem
+                                            key={col}
+                                            checked={!hiddenColumns.has(col)}
+                                            onCheckedChange={(checked) => {
+                                                setHiddenColumns((prev) => {
+                                                    const next = new Set(prev);
+                                                    if (checked) next.delete(col);
+                                                    else next.add(col);
+                                                    return next;
+                                                });
+                                            }}
+                                        >
+                                            {columnLabel(meta, col)}
+                                        </DropdownMenuCheckboxItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1.5"
+                                onClick={refresh}
+                                disabled={isLoading}
+                            >
+                                <RefreshCw className={cn('size-3.5', isLoading && 'animate-spin')} />
+                                <span className="hidden sm:inline">Refresh</span>
+                            </Button>
+                        </div>
+                    </div>
 
-                        {/* Table */}
-                        <div className="rounded-md border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow className="bg-muted/50 hover:bg-muted/50 border-b">
-                                        <TableHead className="w-[30px]"></TableHead>
-                                        <TableHead className="w-[40px] px-0">
-                                            <input
-                                                type="checkbox"
-                                                className="rounded border-input text-primary focus:ring-primary"
-                                                checked={selectedItems.size === filteredData.length && filteredData.length > 0}
-                                                onChange={(e) => {
-                                                    if (e.target.checked) setSelectedItems(new Set(filteredData.map(d => d.name)));
-                                                    else setSelectedItems(new Set());
-                                                }}
-                                            />
-                                        </TableHead>
-                                        <TableHead className="text-sm font-medium text-muted-foreground">Name</TableHead>
-                                        {visibleColumns.filter(c => c !== 'docstatus').map((col) => (
-                                            <TableHead key={col} className="text-sm font-medium text-muted-foreground whitespace-nowrap">
-                                                {columnLabel(meta, col)}
+                    {/* Standard shadcn Data Table */}
+                    <div className="overflow-hidden rounded-lg border bg-card">
+                        <Table>
+                            <TableHeader className="bg-muted/50">
+                                <TableRow className="hover:bg-muted/50">
+                                    <TableHead className="w-10 px-2 text-center text-xs font-medium text-muted-foreground">
+                                        #
+                                    </TableHead>
+                                    <TableHead className="w-10 px-2">
+                                        <Checkbox
+                                            aria-label="Select all rows"
+                                            checked={selectAllState}
+                                            onCheckedChange={(checked) => {
+                                                if (checked === true) {
+                                                    setSelectedItems(new Set(filteredData.map((d) => d.name)));
+                                                } else {
+                                                    setSelectedItems(new Set());
+                                                }
+                                            }}
+                                        />
+                                    </TableHead>
+                                    <TableHead className="whitespace-nowrap">
+                                        <SortableColumnHeader
+                                            label="Name"
+                                            fieldname="name"
+                                            activeOrderBy={orderBy}
+                                            activeOrderDir={orderDir}
+                                            onSort={handleSortColumn}
+                                        />
+                                    </TableHead>
+                                    {displayColumns.map((col) => {
+                                        const df = fieldByName.get(col);
+                                        const isNumeric = Boolean(df && RIGHT_ALIGNED_FIELDTYPES.has(df.fieldtype));
+                                        return (
+                                            <TableHead
+                                                key={col}
+                                                className={cn('whitespace-nowrap', isNumeric && 'text-right')}
+                                            >
+                                                <SortableColumnHeader
+                                                    label={columnLabel(meta, col)}
+                                                    fieldname={col}
+                                                    activeOrderBy={orderBy}
+                                                    activeOrderDir={orderDir}
+                                                    alignRight={isNumeric}
+                                                    onSort={handleSortColumn}
+                                                />
                                             </TableHead>
-                                        ))}
-                                        {!hasStatusColumn && (
-                                            <TableHead className="text-sm font-medium text-muted-foreground">Status</TableHead>
-                                        )}
-                                        <TableHead className="w-[50px]"></TableHead>
+                                        );
+                                    })}
+                                    {!hasStatusColumn && (
+                                        <TableHead className="whitespace-nowrap text-xs font-medium text-muted-foreground">
+                                            Status
+                                        </TableHead>
+                                    )}
+                                    <TableHead className="w-12" />
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {isLoading ? (
+                                    Array.from({ length: 6 }).map((_, rowIdx) => (
+                                        <TableRow key={`skeleton-${rowIdx}`} className="hover:bg-transparent">
+                                            <TableCell className="px-2 text-center">
+                                                <Skeleton className="mx-auto h-3.5 w-4" />
+                                            </TableCell>
+                                            <TableCell className="px-2">
+                                                <Skeleton className="size-4 rounded-sm" />
+                                            </TableCell>
+                                            <TableCell>
+                                                <Skeleton className="h-4 w-36" />
+                                            </TableCell>
+                                            {displayColumns.map((col) => (
+                                                <TableCell key={col}>
+                                                    <Skeleton className="h-4 w-24" />
+                                                </TableCell>
+                                            ))}
+                                            {!hasStatusColumn && (
+                                                <TableCell>
+                                                    <Skeleton className="h-5 w-16 rounded-full" />
+                                                </TableCell>
+                                            )}
+                                            <TableCell />
+                                        </TableRow>
+                                    ))
+                                ) : filteredData.length === 0 ? (
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableCell colSpan={totalColumnCount} className="h-40 text-center">
+                                            <div className="flex flex-col items-center justify-center gap-2 py-4">
+                                                <FileText className="size-8 text-muted-foreground/40" />
+                                                <p className="text-sm font-medium text-foreground">
+                                                    No {doctype.toLowerCase()} records found
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {combinedFilters.length > 0 || searchTerm
+                                                        ? 'Try adjusting your search or clearing active filters.'
+                                                        : canCreate
+                                                          ? `Get started by creating your first ${doctype.toLowerCase()}.`
+                                                          : 'No records are available yet.'}
+                                                </p>
+                                                <div className="mt-1 flex items-center gap-2">
+                                                    {(combinedFilters.length > 0 || searchTerm) && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="h-8 text-xs"
+                                                            onClick={() => {
+                                                                setSearchTerm('');
+                                                                if (combinedFilters.length > 0) {
+                                                                    void clearFilters();
+                                                                }
+                                                            }}
+                                                        >
+                                                            Reset filters
+                                                        </Button>
+                                                    )}
+                                                    {canCreate && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            className="h-8 gap-1.5 text-xs"
+                                                            onClick={handleNewDoc}
+                                                        >
+                                                            <PlusCircle className="size-3.5" />
+                                                            New {doctype}
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </TableCell>
                                     </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {isLoading ? (
-                                        <TableRow>
-                                            <TableCell colSpan={visibleColumns.length + 4} className="h-24 text-center">
-                                                Loading...
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : filteredData.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={visibleColumns.length + 4} className="h-24 text-center">
-                                                No results.
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredData.map((item) => (
+                                ) : (
+                                    filteredData.map((item, rowIndex) => {
+                                        const isSelected = selectedItems.has(item.name);
+                                        return (
                                             <TableRow
                                                 key={item.name}
-                                                className="cursor-pointer transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted group"
+                                                data-state={isSelected ? 'selected' : undefined}
+                                                className="cursor-pointer transition-colors"
                                                 onClick={() => handleRowClick(item.name)}
                                             >
-                                                <TableCell className="w-[30px] pl-3 pr-1 py-cell text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors">
-                                                    <GripVertical className="h-4 w-4" />
+                                                <TableCell className="w-10 px-2 py-cell text-center text-xs tabular-nums text-muted-foreground">
+                                                    {(page - 1) * pageSize + rowIndex + 1}
                                                 </TableCell>
-                                                <TableCell className="px-0 py-cell" onClick={(e) => e.stopPropagation()}>
-                                                    <input
-                                                        type="checkbox"
-                                                        className="rounded border-input text-primary focus:ring-primary"
-                                                        checked={selectedItems.has(item.name)}
-                                                        onChange={() => {}}
-                                                        onClick={(e) => toggleSelectItem(item.name, e)}
+                                                <TableCell
+                                                    className="w-10 px-2 py-cell"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    <Checkbox
+                                                        aria-label={`Select ${item.name}`}
+                                                        checked={isSelected}
+                                                        onCheckedChange={(checked) =>
+                                                            toggleSelectItem(item.name, checked === true)
+                                                        }
                                                     />
                                                 </TableCell>
-                                                <TableCell className="font-medium text-foreground py-cell">{item.name}</TableCell>
-                                                {visibleColumns.filter(c => c !== 'docstatus').map((col) => (
-                                                    <TableCell key={col} className="py-cell">
-                                                        {formatCellValue(item[col], col, fieldByName.get(col))}
-                                                    </TableCell>
-                                                ))}
+                                                <TableCell className="py-cell font-medium text-foreground">
+                                                    {item.name}
+                                                </TableCell>
+                                                {displayColumns.map((col) => {
+                                                    const df = fieldByName.get(col);
+                                                    const isNumeric = Boolean(
+                                                        df && RIGHT_ALIGNED_FIELDTYPES.has(df.fieldtype)
+                                                    );
+                                                    const isDateCol =
+                                                        col === 'creation' ||
+                                                        col === 'modified' ||
+                                                        df?.fieldtype === 'Date' ||
+                                                        df?.fieldtype === 'Datetime';
+                                                    const customStatusIndicator =
+                                                        col === 'status' ? listClientSettings?.get_indicator?.(item) : null;
+                                                    return (
+                                                        <TableCell
+                                                            key={col}
+                                                            className={cn(
+                                                                'py-cell',
+                                                                isNumeric && 'text-right tabular-nums',
+                                                                isDateCol && 'whitespace-nowrap text-muted-foreground'
+                                                            )}
+                                                        >
+                                                            {Array.isArray(customStatusIndicator) && customStatusIndicator[0] ? (
+                                                                <StatusBadge
+                                                                    color={normalizeIndicatorColor(customStatusIndicator[1])}
+                                                                    className="gap-1.5"
+                                                                >
+                                                                    <span
+                                                                        className="size-1.5 rounded-full bg-current"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span>{customStatusIndicator[0]}</span>
+                                                                </StatusBadge>
+                                                            ) : (
+                                                                renderCellContent(item[col], col, df, meta)
+                                                            )}
+                                                        </TableCell>
+                                                    );
+                                                })}
                                                 {!hasStatusColumn && (
                                                     <TableCell className="py-cell">
-                                                        <DocstatusBadge docstatus={item.docstatus} />
+                                                        {(() => {
+                                                            const customIndicator = listClientSettings?.get_indicator?.(item);
+                                                            if (Array.isArray(customIndicator) && customIndicator[0]) {
+                                                                return (
+                                                                    <StatusBadge
+                                                                        color={normalizeIndicatorColor(customIndicator[1])}
+                                                                        className="gap-1.5"
+                                                                    >
+                                                                        <span
+                                                                            className="size-1.5 rounded-full bg-current"
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                        <span>{customIndicator[0]}</span>
+                                                                    </StatusBadge>
+                                                                );
+                                                            }
+                                                            return <DocstatusBadge docstatus={item.docstatus} />;
+                                                        })()}
                                                     </TableCell>
                                                 )}
-                                                <TableCell className="py-cell" onClick={(e) => e.stopPropagation()}>
-                                                    {(!readOnly || rowActions.length > 0) && (
-                                                        <DropdownMenu>
-                                                            <DropdownMenuTrigger asChild>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="sm"
-                                                                    aria-label={`Actions for ${item.name}`}
-                                                                    className="h-8 w-8 p-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                                                <TableCell
+                                                    className="w-12 py-cell text-right"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                aria-label={`Actions for ${item.name}`}
+                                                                className="size-8 text-muted-foreground hover:text-foreground"
+                                                            >
+                                                                <MoreHorizontal className="size-4" />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end" className="w-44">
+                                                            <DropdownMenuItem onClick={() => handleRowClick(item.name)}>
+                                                                Open
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem asChild>
+                                                                <a
+                                                                    href={`/doctype/${encodeURIComponent(doctype)}/${encodeURIComponent(item.name)}`}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="flex items-center justify-between"
                                                                 >
-                                                                    <MoreHorizontal className="h-4 w-4" />
-                                                                </Button>
-                                                            </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end">
-                                                                {rowActions.map((action, index) => (
-                                                                    <DropdownMenuItem
-                                                                        key={`row-${action.label}-${index}`}
-                                                                        onClick={() => action.onClick(item.name)}
-                                                                    >
-                                                                        {action.label}
-                                                                    </DropdownMenuItem>
-                                                                ))}
-                                                                {!readOnly && (
+                                                                    <span>Open in new tab</span>
+                                                                    <ExternalLink className="size-3.5 text-muted-foreground" />
+                                                                </a>
+                                                            </DropdownMenuItem>
+                                                            {rowActions.length > 0 && <DropdownMenuSeparator />}
+                                                            {rowActions.map((action, index) => (
+                                                                <DropdownMenuItem
+                                                                    key={`row-${action.label}-${index}`}
+                                                                    onClick={() => action.onClick(item.name)}
+                                                                >
+                                                                    {action.label}
+                                                                </DropdownMenuItem>
+                                                            ))}
+                                                            {!readOnly && (
+                                                                <>
+                                                                    <DropdownMenuSeparator />
                                                                     <AlertDialog>
                                                                         <AlertDialogTrigger asChild>
-                                                                            <DropdownMenuCheckboxItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={(e) => e.preventDefault()}>
+                                                                            <DropdownMenuItem
+                                                                                className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                                                                onSelect={(e) => e.preventDefault()}
+                                                                            >
+                                                                                <Trash2 className="mr-2 size-3.5" />
                                                                                 Delete
-                                                                            </DropdownMenuCheckboxItem>
+                                                                            </DropdownMenuItem>
                                                                         </AlertDialogTrigger>
                                                                         <AlertDialogContent>
                                                                             <AlertDialogHeader>
                                                                                 <AlertDialogTitle>Delete {item.name}?</AlertDialogTitle>
+                                                                                <AlertDialogDescription>
+                                                                                    This action cannot be undone.
+                                                                                </AlertDialogDescription>
                                                                             </AlertDialogHeader>
                                                                             <AlertDialogFooter>
                                                                                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                                <AlertDialogAction onClick={() => handleDelete(item.name)}>Delete</AlertDialogAction>
+                                                                                <AlertDialogAction onClick={() => handleDelete(item.name)}>
+                                                                                    Delete
+                                                                                </AlertDialogAction>
                                                                             </AlertDialogFooter>
                                                                         </AlertDialogContent>
                                                                     </AlertDialog>
-                                                                )}
-                                                            </DropdownMenuContent>
-                                                        </DropdownMenu>
-                                                    )}
+                                                                </>
+                                                            )}
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
                                                 </TableCell>
                                             </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
+                                        );
+                                    })
+                                )}
+                            </TableBody>
+                        </Table>
+                    </div>
 
-                        {/* Pagination Footer */}
-                        <div className="flex items-center justify-between pt-4">
-                            <div className="flex-1 text-sm text-muted-foreground">
-                                {selectedItems.size} of {filteredData.length} row(s) selected.
+                    {/* Standard shadcn DataTable Pagination Footer */}
+                    <div className="flex flex-wrap items-center justify-between gap-4 px-1 pt-1">
+                        <div className="text-sm text-muted-foreground">
+                            {selectedItems.size} of {filteredData.length} row(s) selected.
+                            {total !== null && (
+                                <span className="ml-2 hidden sm:inline">
+                                    ({total.toLocaleString()} total)
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-4 lg:gap-8">
+                            <div className="flex items-center gap-2">
+                                <p className="text-sm font-medium">Rows per page</p>
+                                <Select
+                                    value={String(pageSize)}
+                                    onValueChange={(nextSize) => void setPageSize(Number(nextSize))}
+                                >
+                                    <SelectTrigger
+                                        aria-label="Rows per page"
+                                        className="h-8 w-[70px] text-xs"
+                                    >
+                                        <SelectValue placeholder={String(pageSize)} />
+                                    </SelectTrigger>
+                                    <SelectContent side="top">
+                                        {PAGE_SIZE_OPTIONS.map((size) => (
+                                            <SelectItem key={size} value={String(size)}>
+                                                {size}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </div>
-                            <div className="flex items-center space-x-6 lg:space-x-8">
-                                <div className="flex items-center space-x-2">
-                                    <p className="text-sm font-medium">Rows per page</p>
-                                    <span className="text-sm font-medium border rounded-md px-2 py-1 bg-muted/50">{pageSize}</span>
-                                </div>
-                                <div className="flex w-[100px] items-center justify-center text-sm font-medium">
-                                    Page {page} of {totalPages || 1}
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <Button
-                                        variant="outline"
-                                        className="h-8 w-8 p-0"
-                                        onClick={() => goToPage(page - 1)}
-                                        disabled={page <= 1}
-                                    >
-                                        <span className="sr-only">Go to previous page</span>
-                                        <ChevronLeft className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        className="h-8 w-8 p-0"
-                                        onClick={() => goToPage(page + 1)}
-                                        disabled={totalPages !== null ? page >= totalPages : data.length < pageSize}
-                                    >
-                                        <span className="sr-only">Go to next page</span>
-                                        <ChevronRight className="h-4 w-4" />
-                                    </Button>
-                                </div>
+                            <div className="flex min-w-[100px] items-center justify-center text-sm font-medium tabular-nums">
+                                Page {page} of {totalPages || 1}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="hidden size-8 lg:inline-flex"
+                                    onClick={() => void goToPage(1)}
+                                    disabled={page <= 1}
+                                >
+                                    <span className="sr-only">Go to first page</span>
+                                    <ChevronsLeft className="size-4" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="size-8"
+                                    onClick={() => void goToPage(page - 1)}
+                                    disabled={page <= 1}
+                                >
+                                    <span className="sr-only">Go to previous page</span>
+                                    <ChevronLeft className="size-4" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="size-8"
+                                    onClick={() => void goToPage(page + 1)}
+                                    disabled={totalPages !== null ? page >= totalPages : data.length < pageSize}
+                                >
+                                    <span className="sr-only">Go to next page</span>
+                                    <ChevronRight className="size-4" />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="hidden size-8 lg:inline-flex"
+                                    onClick={() => {
+                                        if (totalPages) void goToPage(totalPages);
+                                    }}
+                                    disabled={!totalPages || page >= totalPages}
+                                >
+                                    <span className="sr-only">Go to last page</span>
+                                    <ChevronsRight className="size-4" />
+                                </Button>
                             </div>
                         </div>
-                    </CardContent>
-                </Card>
+                    </div>
+                </div>
             )}
 
             {/* Split View Sheet for Forms */}
@@ -1286,15 +1757,64 @@ function formatFilterValue(filter: ListFilter, df?: DocField): string {
     return String(filter.value ?? '');
 }
 
-function formatCellValue(value: Document[string], column: string, df?: DocField): string {
-    if (value === null || value === undefined || value === '') return '-';
+function renderCellContent(
+    value: Document[string],
+    column: string,
+    df?: DocField,
+    meta?: DocTypeMeta | null
+): React.ReactNode {
+    if (value === null || value === undefined || value === '') {
+        return <span className="text-muted-foreground">-</span>;
+    }
+
+    if (column === 'status') {
+        const text = String(value);
+        const stateMatch = meta?.states?.find(
+            (s) => s.title.toLowerCase() === text.toLowerCase() && s.color
+        );
+        if (stateMatch?.color) {
+            return (
+                <StatusBadge color={normalizeIndicatorColor(stateMatch.color)} className="gap-1.5">
+                    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                    <span>{text}</span>
+                </StatusBadge>
+            );
+        }
+        const tone = DEFAULT_STATUS_TONES[text.toLowerCase()] ?? 'neutral';
+        return (
+            <StatusBadge tone={tone} className="gap-1.5">
+                <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                <span>{text}</span>
+            </StatusBadge>
+        );
+    }
+
     if (column === 'creation' || column === 'modified' || df?.fieldtype === 'Date' || df?.fieldtype === 'Datetime') {
         return formatDate(value);
     }
-    // Frappe sends Check fields as 0/1 integers, never JS booleans — without the fieldtype these
-    // rendered as a bare "0"/"1", which reads as a quantity rather than a yes/no.
-    if (df?.fieldtype === 'Check') return value ? 'Yes' : 'No';
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+
+    if (df?.fieldtype === 'Int' || df?.fieldtype === 'Long Int') {
+        return formatNumber(value, { decimals: 0 });
+    }
+
+    if (df?.fieldtype === 'Currency' || df?.fieldtype === 'Float') {
+        return formatNumber(value);
+    }
+
+    if (df?.fieldtype === 'Percent') {
+        return `${formatNumber(value)}%`;
+    }
+
+    // Frappe sends Check fields as 0/1 integers, never JS booleans.
+    if (df?.fieldtype === 'Check' || typeof value === 'boolean') {
+        const isYes = Boolean(value);
+        return (
+            <Badge variant="outline" className={cn('font-normal', !isYes && 'text-muted-foreground')}>
+                {isYes ? 'Yes' : 'No'}
+            </Badge>
+        );
+    }
+
     return String(value);
 }
 
