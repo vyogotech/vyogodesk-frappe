@@ -15,6 +15,15 @@ export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
 export { KanbanView, type KanbanViewProps } from './components/views/KanbanView';
 export { PrintPreview } from './components/print/PrintPreview';
+export {
+  DocumentAttachments,
+  type DocumentAttachmentsProps,
+} from './components/docinfo/DocumentAttachments';
+export {
+  DocInfoSidebar,
+  type DocInfoSidebarProps,
+  type DocInfoSidebarTab,
+} from './components/docinfo/DocInfoSidebar';
 export { ReportRunner } from './components/reports/ReportRunner';
 export { WorkspaceDashboard } from './components/WorkspaceDashboard';
 export { DashboardView, type DashboardViewProps } from './components/views/DashboardView';

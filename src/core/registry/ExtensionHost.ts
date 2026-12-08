@@ -9,7 +9,13 @@ import { DocTypeRegistry, type DefaultViewMode } from './DocTypeRegistry';
 import { FieldRegistry } from './FieldRegistry';
 import { NavRegistry, type NavItem, type NavSlot, type NavPaneComponent } from './NavRegistry';
 import { RouteRegistry, type ExtensionRoute } from './RouteRegistry';
-import { FormRegistry, type FormButton, type FormSlotName } from './FormRegistry';
+import {
+  FormRegistry,
+  type FormAttachmentsComponent,
+  type FormButton,
+  type FormSidebarComponent,
+  type FormSlotName,
+} from './FormRegistry';
 import { ListRegistry, type ListBulkAction, type ListRowAction } from './ListRegistry';
 import { CommandRegistry, type Command } from './CommandRegistry';
 import { WidgetRegistry } from './WidgetRegistry';
@@ -46,6 +52,10 @@ export interface ExtensionHost {
   forms: {
     addButton: (doctype: string, button: FormButton) => () => void;
     addSlot: (doctype: string, slot: FormSlotName, content: ReactNode) => () => void;
+    registerAttachments: (component: FormAttachmentsComponent) => () => void;
+    registerAttachmentsFor: (doctype: string, component: FormAttachmentsComponent) => () => void;
+    registerSidebar: (component: FormSidebarComponent) => () => void;
+    registerSidebarFor: (doctype: string, component: FormSidebarComponent) => () => void;
   };
   lists: {
     addBulkAction: (doctype: string, action: ListBulkAction) => () => void;
@@ -102,6 +112,12 @@ export function createExtensionHost(
     forms: {
       addButton: (doctype, button) => FormRegistry.addButton(doctype, button),
       addSlot: (doctype, slot, content) => FormRegistry.addSlot(doctype, slot, content),
+      registerAttachments: (component) => FormRegistry.registerAttachments(component, extensionName),
+      registerAttachmentsFor: (doctype, component) =>
+        FormRegistry.registerAttachmentsFor(doctype, component, extensionName),
+      registerSidebar: (component) => FormRegistry.registerSidebar(component, extensionName),
+      registerSidebarFor: (doctype, component) =>
+        FormRegistry.registerSidebarFor(doctype, component, extensionName),
     },
     lists: {
       addBulkAction: (doctype, action) => ListRegistry.addBulkAction(doctype, action),

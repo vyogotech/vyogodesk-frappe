@@ -10,7 +10,7 @@
 
 import { createContext, useContext } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
-import type { Document, DocField, DocTypeMeta } from '../core/types';
+import type { Document, DocField, DocInfo, DocTypeMeta } from '../core/types';
 
 export interface FormIntro {
   message: string;
@@ -31,12 +31,15 @@ export interface FormState {
   intro: FormIntro | null;
   /** Controlled by `frm.disable_save()` / `frm.enable_save()`. */
   saveDisabled: boolean;
+  /** Document sidebar metadata (`attachments`, `comments`, `tags`, `assignments`, `permissions`). */
+  docinfo: DocInfo | null;
   setValue<K extends string>(fieldname: K, value: unknown): void;
   setError(fieldname: string, msg: string | null): void;
   setOverride(fieldname: string, prop: keyof DocField, value: unknown): void;
   setMetaBundle(childMetas: Record<string, DocTypeMeta>, userSettings?: Record<string, unknown>): void;
   setIntro(message: string | null, color?: string): void;
   setSaveDisabled(disabled: boolean): void;
+  setDocInfo(docinfo: DocInfo | null): void;
   /** Flush in-place mutations from Desk client scripts into React state without clearing errors/overrides. */
   syncFromScript(nextDoc: Document, markDirty?: boolean): void;
   /** The ONLY thing that clears dirty/errors/overrides — a fresh load or a completed save. */
@@ -53,6 +56,7 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
     userSettings: {},
     intro: null,
     saveDisabled: false,
+    docinfo: null,
 
     setValue(fieldname, value) {
       set({
@@ -88,6 +92,10 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
 
     setSaveDisabled(disabled) {
       set({ saveDisabled: disabled });
+    },
+
+    setDocInfo(docinfo) {
+      set({ docinfo });
     },
 
     syncFromScript(nextDoc, markDirty) {

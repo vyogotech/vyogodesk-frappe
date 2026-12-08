@@ -97,6 +97,8 @@ Inject links/slots or replace navigation panes (overrides resolve most-specific-
 ### `host.forms`
 - `addButton(doctype, { label, onClick, group?, condition? })` — Add an action button to `SmartForm`'s toolbar.
 - `addSlot(doctype, slot, content)` — Inject custom UI into `'before-fields' | 'after-fields' | 'sidebar' | 'tab:<name>'`.
+- `registerAttachments(Component)` / `registerAttachmentsFor(doctype, Component)` — Replace the built-in `DocumentAttachments` panel globally or for a single DocType (layered precedence: `for(doctype) -> global -> built-in`).
+- `registerSidebar(Component)` / `registerSidebarFor(doctype, Component)` — Replace the built-in `DocInfoSidebar` (Activity & Attachments) globally or for a single DocType.
 
 ### `host.lists`
 - `addBulkAction(doctype, { label, onClick, condition? })` — Add a bulk action for selected row names in `SmartList`.

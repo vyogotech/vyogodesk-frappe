@@ -78,6 +78,7 @@ export function createFrappeViteConfig(options = {}) {
         '/desk': backendTarget,
         '/assets': backendTarget,
         '/files': backendTarget,
+        '/private': backendTarget,
         '/socket.io': { target: socketTarget, ws: true },
       },
     },

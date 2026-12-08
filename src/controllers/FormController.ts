@@ -217,12 +217,15 @@ export class FormControllerImpl implements IFormController {
 
         const docToSave = prepareDocForSave(this._meta, this.doc, this._isNew);
 
-        const { doc: savedDoc } = await this.client.saveDoc(docToSave, action);
+        const { doc: savedDoc, docinfo: savedDocInfo } = await this.client.saveDoc(docToSave, action);
 
         this._isNew = false;
         // resetTo is the ONLY thing that clears dirty/errors/overrides — a completed save
         // qualifies (a fresh, authoritative copy of the document just arrived from the server).
         this.store.getState().resetTo(savedDoc);
+        if (savedDocInfo && Object.keys(savedDocInfo).length > 0) {
+            this.store.getState().setDocInfo(savedDocInfo);
+        }
         this._deskAdapter?.syncWorkingDocFromStore(savedDoc);
 
         await ScriptRegistry.executeHook(this.doctype, action === 'Submit' ? 'after_submit' : 'after_save', this);
@@ -248,8 +251,11 @@ export class FormControllerImpl implements IFormController {
             const ok = await this._deskAdapter.runLifecycleEvent('before_cancel');
             if (!ok) throw new Error('Cancel validation failed');
         }
-        const { doc: cancelledDoc } = await this.client.saveDoc(this.doc, 'Cancel');
+        const { doc: cancelledDoc, docinfo: cancelledDocInfo } = await this.client.saveDoc(this.doc, 'Cancel');
         this.store.getState().resetTo(cancelledDoc);
+        if (cancelledDocInfo && Object.keys(cancelledDocInfo).length > 0) {
+            this.store.getState().setDocInfo(cancelledDocInfo);
+        }
         this._deskAdapter?.syncWorkingDocFromStore(cancelledDoc);
         await ScriptRegistry.executeHook(this.doctype, 'after_cancel', this);
         if (this._deskAdapter && isDeskRuntimeEnabled()) {
@@ -261,8 +267,11 @@ export class FormControllerImpl implements IFormController {
     async reload(): Promise<void> {
         if (this._isNew) return;
 
-        const { doc } = await this.client.getDoc(this.doctype, this.docname);
+        const { doc, docinfo } = await this.client.getDoc(this.doctype, this.docname);
         this.store.getState().resetTo(doc);
+        if (docinfo) {
+            this.store.getState().setDocInfo(docinfo);
+        }
         this._deskAdapter?.syncWorkingDocFromStore(doc);
 
         await ScriptRegistry.executeHook(this.doctype, 'refresh', this);

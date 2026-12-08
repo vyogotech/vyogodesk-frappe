@@ -3,7 +3,14 @@ import type { ComponentType, ReactNode } from 'react';
 import type { DocTypeComponents } from '../core/types';
 import { RouteRegistry, type ExtensionRoute } from '../core/registry/RouteRegistry';
 import { DocTypeRegistry, type DefaultViewMode } from '../core/registry/DocTypeRegistry';
-import { FormRegistry, type FormButton, type FormSlotName } from '../core/registry/FormRegistry';
+import {
+  FormRegistry,
+  type FormAttachmentsProps,
+  type FormButton,
+  type FormSidebarProps,
+  type FormSlotName,
+  type RegisteredFormComponent,
+} from '../core/registry/FormRegistry';
 import {
   ListRegistry,
   type ListBulkAction,
@@ -67,6 +74,25 @@ export function useFormButtons(doctype: string): readonly FormButton[] {
 /** Reactive extension-contributed slot nodes for a DocType form slot. */
 export function useFormSlot(doctype: string, slot: FormSlotName): readonly ReactNode[] {
   const getSnapshot = useCallback(() => FormRegistry.getSlotContent(doctype, slot), [doctype, slot]);
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive Attachments panel component (layered: per-DocType -> global -> null). */
+export function useFormAttachmentsComponent(
+  doctype: string
+): RegisteredFormComponent<FormAttachmentsProps> | null {
+  const getSnapshot = useCallback(
+    () => FormRegistry.getAttachmentsComponent(doctype),
+    [doctype]
+  );
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive Activity & Attachments sidebar component (layered: per-DocType -> global -> null). */
+export function useFormSidebarComponent(
+  doctype: string
+): RegisteredFormComponent<FormSidebarProps> | null {
+  const getSnapshot = useCallback(() => FormRegistry.getSidebarComponent(doctype), [doctype]);
   return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
 }
 

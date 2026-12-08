@@ -33,6 +33,8 @@ export interface UploadedFile {
     file_name: string;
     file_url: string;
     is_private: 0 | 1;
+    file_size?: number;
+    file_type?: string;
 }
 
 export interface LinkOption {

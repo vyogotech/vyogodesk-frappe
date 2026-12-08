@@ -1,7 +1,10 @@
 import React, { Suspense, lazy, type ReactNode } from 'react';
 import { DocTypeRegistry } from '../core/registry/DocTypeRegistry';
+import { FormRegistry } from '../core/registry/FormRegistry';
 import { RouteRegistry } from '../core/registry/RouteRegistry';
 import DataImportForm from '../views/forms/DataImportForm';
+import { DocumentAttachments } from '../components/docinfo/DocumentAttachments';
+import { DocInfoSidebar } from '../components/docinfo/DocInfoSidebar';
 
 const LazyBankingView = lazy(() => import('../components/views/BankingView'));
 const LazySystemHealthReportView = lazy(
@@ -76,4 +79,18 @@ export function registerBuiltInRoutes(): void {
     path: '/banking/*',
     element: withOverrideSuspense(<LazyBankingView />),
   });
+}
+
+/**
+ * Registers built-in document form components (`DocumentAttachments` and `DocInfoSidebar`)
+ * through `FormRegistry` using the same layered override mechanism exposed to extensions
+ * (`host.forms.registerAttachments`, `host.forms.registerAttachmentsFor`,
+ * `host.forms.registerSidebar`, `host.forms.registerSidebarFor`).
+ *
+ * Resolution follows most-specific-first precedence:
+ *   per-DocType override -> global extension override -> built-in default.
+ */
+export function registerBuiltInFormComponents(): void {
+  FormRegistry.registerAttachments(DocumentAttachments, 'builtin');
+  FormRegistry.registerSidebar(DocInfoSidebar, 'builtin');
 }

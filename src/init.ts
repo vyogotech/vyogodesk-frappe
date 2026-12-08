@@ -11,11 +11,13 @@ import { registerDefaultFieldRenderers } from './views/fields/FieldRenderers';
 import { ExtensionRegistry } from './core/registry/ExtensionRegistry';
 import { DocTypeRegistry } from './core/registry/DocTypeRegistry';
 import { FieldRegistry } from './core/registry/FieldRegistry';
+import { FormRegistry } from './core/registry/FormRegistry';
 import { RouteRegistry } from './core/registry/RouteRegistry';
 import { ScriptRegistry, registerClientScript } from './core/registry/ScriptRegistry';
 import { EventBus } from './core/eventbus/EventBus';
 import {
     registerBuiltInDocTypeOverrides,
+    registerBuiltInFormComponents,
     registerBuiltInRoutes,
 } from './builtins/registerBuiltInOverrides';
 
@@ -41,10 +43,12 @@ interface Registration {
  */
 const registrations: Registration[] = [
     { name: 'field-renderers', register: registerDefaultFieldRenderers },
-    // Built-in component & route overrides use the exact same DocTypeRegistry / RouteRegistry
-    // mechanism exposed to extensions (`host.doctypes.registerForm`, `host.routes.add`), so any
-    // downstream extension can replace them cleanly at boot without editing core files.
+    // Built-in component & route overrides use the exact same DocTypeRegistry / FormRegistry /
+    // RouteRegistry mechanism exposed to extensions (`host.doctypes.registerForm`,
+    // `host.forms.registerAttachments*`, `host.forms.registerSidebar*`, `host.routes.add`),
+    // so any downstream extension can replace them cleanly at boot without editing core files.
     { name: 'builtin-doctype-overrides', register: registerBuiltInDocTypeOverrides },
+    { name: 'builtin-form-components', register: registerBuiltInFormComponents },
     { name: 'builtin-routes', register: registerBuiltInRoutes },
 ];
 
@@ -87,6 +91,7 @@ export function initializeFramework(): void {
             ExtensionRegistry,
             DocTypeRegistry,
             FieldRegistry,
+            FormRegistry,
             RouteRegistry,
             ScriptRegistry,
             EventBus,
