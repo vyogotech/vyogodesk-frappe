@@ -116,15 +116,17 @@ jobs:
           "
           # Polling localhost:8000 earlier seeded Werkzeug's 60s in-memory site_config cache
           # before the edits above; wait for the stat reloader to bounce web.1 and echo ACAO.
+          cors_ready=0
           for i in $(seq 1 30); do
-            headers=$(curl -sD - -o /dev/null -H 'Origin: http://app.localtest.me:5173' http://127.0.0.1:8000/api/method/frappe.auth.get_logged_user || true)
-            if echo "$headers" | grep -qiE '^access-control-allow-origin:\s*http://app\.localtest\.me:5173\r?$'; then
+            headers=$(curl -sD - -o /dev/null -H 'Origin: http://app.localtest.me:5173' http://127.0.0.1:8000/api/method/frappe.auth.get_logged_user | tr -d '\r' || true)
+            if echo "$headers" | grep -qiE '^access-control-allow-origin:[[:space:]]*http://app\.localtest\.me:5173$'; then
               echo "CORS ready on attempt $i"
+              cors_ready=1
               break
             fi
             sleep 1.5
           done
-          if ! echo "$headers" | grep -qiE '^access-control-allow-origin:\s*http://app\.localtest\.me:5173\r?$'; then
+          if [ "$cors_ready" -ne 1 ]; then
             echo "CORS header did not appear in time. Last headers:" >&2
             echo "$headers" >&2
             docker logs frappe-sne --tail 50 >&2 || true
