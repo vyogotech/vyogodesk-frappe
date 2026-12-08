@@ -247,6 +247,18 @@ export function createNewDocument(doctype: string, meta: DocTypeMeta): Document 
     return doc;
 }
 
+function pad2(n: number): string {
+    return String(n).padStart(2, '0');
+}
+
+function formatLocalDate(now: Date): string {
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+function formatLocalTime(now: Date): string {
+    return `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+}
+
 function parseFieldDefault(field: DocField): unknown {
     const { fieldtype, default: defaultValue } = field;
     if (defaultValue === undefined || defaultValue === null) return undefined;
@@ -260,6 +272,31 @@ function parseFieldDefault(field: DocField): unknown {
             return parseFloat(String(defaultValue)) || 0;
         case 'Check':
             return defaultValue === '1' || defaultValue === 1 || defaultValue === true;
+        case 'Date': {
+            const lower = String(defaultValue).trim().toLowerCase();
+            if (lower === 'today' || lower === 'now') {
+                return formatLocalDate(new Date());
+            }
+            return defaultValue;
+        }
+        case 'Datetime': {
+            const lower = String(defaultValue).trim().toLowerCase();
+            if (lower === 'now') {
+                const now = new Date();
+                return `${formatLocalDate(now)} ${formatLocalTime(now)}`;
+            }
+            if (lower === 'today') {
+                return `${formatLocalDate(new Date())} 00:00:00`;
+            }
+            return defaultValue;
+        }
+        case 'Time': {
+            const lower = String(defaultValue).trim().toLowerCase();
+            if (lower === 'now') {
+                return formatLocalTime(new Date());
+            }
+            return defaultValue;
+        }
         case 'Table':
             return [];
         default:
