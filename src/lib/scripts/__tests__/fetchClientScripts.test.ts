@@ -3,7 +3,7 @@ import { fetchClientScripts } from '../fetchClientScripts';
 
 const callMock = vi.fn();
 
-vi.mock('@/lib/api/client', () => ({
+vi.mock('../../api/client', () => ({
   getFrappeClient: () => ({ call: callMock }),
 }));
 

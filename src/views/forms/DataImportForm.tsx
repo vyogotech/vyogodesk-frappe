@@ -11,10 +11,10 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useFormController } from '@/hooks/useFormController';
-import { FormStoreProvider } from '@/store/formStore';
-import { FieldDispatcher } from '@/views/fields/FieldDispatcher';
-import { getFrappeClient } from '@/lib/api/client';
+import { useFormController } from '../../hooks/useFormController';
+import { FormStoreProvider } from '../../store/formStore';
+import { FieldDispatcher } from '../fields/FieldDispatcher';
+import { getFrappeClient } from '../../lib/api/client';
 import {
   getImportPreview,
   startImport,
@@ -25,14 +25,14 @@ import {
   type ImportStatus,
   type ImportLogRow,
   type ImportWarning,
-} from '@/lib/api/dataImport';
-import { decodeHtmlText } from '@/lib/html';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/hooks/use-toast';
+} from '../../lib/api/dataImport';
+import { decodeHtmlText } from '../../lib/html';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Alert, AlertTitle, AlertDescription } from '../../components/ui/alert';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { StatusBadge } from '../../components/StatusBadge';
+import { useToast } from '../../hooks/use-toast';
 import { ArrowLeft, UploadCloud, Download, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 
 interface DataImportFormProps {
@@ -336,9 +336,9 @@ const DataImportForm: React.FC<DataImportFormProps> = ({ name, onClose }) => {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 {status.status === 'Success' ? (
-                  <CheckCircle2 className="h-5 w-5 text-green-600" />
+                  <CheckCircle2 className="h-5 w-5 text-success" />
                 ) : status.status === 'Partial Success' ? (
-                  <CheckCircle2 className="h-5 w-5 text-amber-500" />
+                  <CheckCircle2 className="h-5 w-5 text-warning" />
                 ) : (
                   <XCircle className="h-5 w-5 text-destructive" />
                 )}
@@ -369,13 +369,9 @@ const DataImportForm: React.FC<DataImportFormProps> = ({ name, onClose }) => {
                         <TableCell>{log.row_indexes.join(', ')}</TableCell>
                         <TableCell>
                           {log.success ? (
-                            <Badge variant="outline" className="text-green-600 bg-green-50/50 border-green-200">
-                              Success
-                            </Badge>
+                            <StatusBadge tone="success">Success</StatusBadge>
                           ) : (
-                            <Badge variant="outline" className="text-red-600 bg-red-50/50 border-red-200">
-                              Failed
-                            </Badge>
+                            <StatusBadge tone="danger">Failed</StatusBadge>
                           )}
                           {log.import_action ? <span className="ml-1.5 text-xs text-muted-foreground">{log.import_action}</span> : null}
                         </TableCell>

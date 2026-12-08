@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useListController } from '@/hooks/useListController';
+import { useListController } from '../../hooks/useListController';
 import {
     useDocTypeDefaultView,
     useDocTypeList,
     useListBulkActions,
     useListRowActions,
-} from '@/hooks/useRegistry';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
+} from '../../hooks/useRegistry';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { StatusBadge } from '../../components/StatusBadge';
+import { docstatusTone } from '../../lib/indicator';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -23,19 +24,19 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+} from '../../components/ui/alert-dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../../components/ui/sheet';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, PlusCircle, GripVertical, MoreHorizontal, Download, Upload } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
-import { formatDate } from '@/lib/format/formatDate';
-import { exportList } from '@/lib/export';
-import { resolveListColumns, type ListViewSettings } from '@/lib/listColumns';
-import { getFrappeClient } from '@/lib/api/client';
-import type { Document, DocTypeMeta, DocField } from '@/core/types';
-import SmartForm from '@/views/forms/SmartForm';
-import { SingleDocType } from '@/views/single';
+import { useToast } from '../../hooks/use-toast';
+import { formatDate } from '../../lib/format/formatDate';
+import { exportList } from '../../lib/export';
+import { resolveListColumns, type ListViewSettings } from '../../lib/listColumns';
+import { getFrappeClient } from '../../lib/api/client';
+import type { Document, DocTypeMeta, DocField } from '../../core/types';
+import SmartForm from '../forms/SmartForm';
+import { SingleDocType } from '../single';
 
 /**
  * SmartList - SMVC-based dynamic list component
@@ -79,15 +80,20 @@ const SmartList: React.FC = () => {
     return <DefaultList doctype={doctype!} readOnly={defaultView === 'readonly'} />;
 };
 
+/** Desk-style docstatus label + glyph; colour comes from the shared docstatusTone mapping. */
+const DOCSTATUS_DISPLAY: Record<0 | 1 | 2, { glyph: string; label: string }> = {
+    0: { glyph: '☼', label: 'Draft' },
+    1: { glyph: '✓', label: 'Submitted' },
+    2: { glyph: '×', label: 'Cancelled' },
+};
+
 const DocstatusBadge: React.FC<{ docstatus?: 0 | 1 | 2 }> = ({ docstatus }) => {
-    switch (docstatus) {
-        case 1:
-            return <Badge variant="outline" className="font-normal rounded-full px-2.5 py-0.5 text-blue-600 bg-blue-50/50 border-blue-200"><span className="mr-1.5 text-[10px]">✓</span> Submitted</Badge>;
-        case 2:
-            return <Badge variant="outline" className="font-normal rounded-full px-2.5 py-0.5 text-red-600 bg-red-50/50 border-red-200"><span className="mr-1.5 text-[10px]">×</span> Cancelled</Badge>;
-        default:
-            return <Badge variant="outline" className="font-normal rounded-full px-2.5 py-0.5 text-muted-foreground bg-white"><span className="mr-1.5 text-[10px]">☼</span> Draft</Badge>;
-    }
+    const { glyph, label } = DOCSTATUS_DISPLAY[docstatus ?? 0];
+    return (
+        <StatusBadge tone={docstatusTone(docstatus)}>
+            <span className="mr-1.5 text-[10px]">{glyph}</span> {label}
+        </StatusBadge>
+    );
 };
 
 interface DefaultListProps {
@@ -427,10 +433,10 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false }) 
                                                     className="cursor-pointer transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted group"
                                                     onClick={() => handleRowClick(item.name)}
                                                 >
-                                                    <TableCell className="w-[30px] pl-3 pr-1 py-3 text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors">
+                                                    <TableCell className="w-[30px] pl-3 pr-1 py-cell text-muted-foreground/30 group-hover:text-muted-foreground/60 transition-colors">
                                                         <GripVertical className="h-4 w-4" />
                                                     </TableCell>
-                                                    <TableCell className="px-0 py-3" onClick={(e) => e.stopPropagation()}>
+                                                    <TableCell className="px-0 py-cell" onClick={(e) => e.stopPropagation()}>
                                                         <input
                                                             type="checkbox"
                                                             className="rounded border-input text-primary focus:ring-primary"
@@ -439,18 +445,18 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false }) 
                                                             onClick={(e) => toggleSelectItem(item.name, e)}
                                                         />
                                                     </TableCell>
-                                                    <TableCell className="font-medium text-foreground py-3">{item.name}</TableCell>
+                                                    <TableCell className="font-medium text-foreground py-cell">{item.name}</TableCell>
                                                     {visibleColumns.filter(c => c !== 'docstatus').map((col) => (
-                                                        <TableCell key={col} className="py-3">
+                                                        <TableCell key={col} className="py-cell">
                                                             {formatCellValue(item[col], col, fieldByName.get(col))}
                                                         </TableCell>
                                                     ))}
                                                     {!hasStatusColumn && (
-                                                        <TableCell className="py-3">
+                                                        <TableCell className="py-cell">
                                                             <DocstatusBadge docstatus={item.docstatus} />
                                                         </TableCell>
                                                     )}
-                                                    <TableCell className="py-3" onClick={(e) => e.stopPropagation()}>
+                                                    <TableCell className="py-cell" onClick={(e) => e.stopPropagation()}>
                                                         {(!readOnly || rowActions.length > 0) && (
                                                             <DropdownMenu>
                                                                 <DropdownMenuTrigger asChild>

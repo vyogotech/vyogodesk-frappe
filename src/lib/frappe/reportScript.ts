@@ -15,8 +15,8 @@
 // are app-authored (same trust boundary as Client Scripts and depends_on, both already evaluated
 // in this codebase), and only their declarative `filters` array is read back.
 
-import { getFrappeClient } from '@/lib/api/client';
-import { getFrappeEvalContext } from '@/lib/frappe/dynamicFilters';
+import { getFrappeClient } from '../api/client';
+import { getFrappeEvalContext } from './dynamicFilters';
 
 export interface ReportFilter {
   fieldname: string;

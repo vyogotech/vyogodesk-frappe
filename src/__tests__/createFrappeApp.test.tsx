@@ -2,12 +2,12 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { server } from '@/test/msw/server';
-import { createFrappeApp } from '@/index';
-import { defineExtension, useShellConfig } from '@/sdk';
-import { ShellRegistry } from '@/core/registry/ShellRegistry';
-import { __resetRuntimeConfigCache, getRuntimeConfig } from '@/lib/api/config';
-import { __resetFrappeForTests, getFrappeApp } from '@/lib/frappe';
+import { server } from '../test/msw/server';
+import { createFrappeApp } from '../index';
+import { defineExtension, useShellConfig } from '../sdk';
+import { ShellRegistry } from '../core/registry/ShellRegistry';
+import { __resetRuntimeConfigCache, getRuntimeConfig } from '../lib/api/config';
+import { __resetFrappeForTests, getFrappeApp } from '../lib/frappe';
 
 describe('createFrappeApp', () => {
   const createdRoots: HTMLElement[] = [];
@@ -27,6 +27,7 @@ describe('createFrappeApp', () => {
     __resetRuntimeConfigCache();
     __resetFrappeForTests();
     document.getElementById('frappe-shell-theme')?.remove();
+    delete document.documentElement.dataset.density;
     vi.restoreAllMocks();
   });
 
@@ -57,6 +58,8 @@ describe('createFrappeApp', () => {
           LoginComponent: CustomLogin,
           theme: {
             cssVars: { '--primary': '221 83% 53%' },
+            density: 'compact',
+            fontFamily: '"IBM Plex Sans", sans-serif',
           },
         });
       },
@@ -91,6 +94,12 @@ describe('createFrappeApp', () => {
       expect(screen.getByTestId('custom-login')).toHaveTextContent('Acme Ops');
       expect(screen.getByTestId('custom-login')).toHaveTextContent('Field Suite');
     });
+
+    // The shell theme effect applies density + token overrides to the document.
+    expect(document.documentElement.dataset.density).toBe('compact');
+    const themeCss = document.getElementById('frappe-shell-theme')?.textContent ?? '';
+    expect(themeCss).toContain('--primary: 221 83% 53%;');
+    expect(themeCss).toContain('--font-sans: "IBM Plex Sans", sans-serif;');
   });
 
   it('mounts safely with default options ({}) and is idempotent on the same rootElement', async () => {

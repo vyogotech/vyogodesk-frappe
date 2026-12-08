@@ -40,6 +40,36 @@
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* Status tones (danger = --destructive, neutral = --muted). Tint with opacity modifiers,
+       e.g. bg-success/10 border-success/30 — no separate "subtle" tokens. */
+    --success: 142 71% 35%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 0 0% 100%;
+    --info: 217 91% 50%;
+    --info-foreground: 0 0% 100%;
+
+    /* Frappe Desk indicator palette (DocType `states` / list indicators reference these by
+       name). Defaults follow the status tones so a theme that only re-tones status stays
+       consistent. */
+    --indicator-red: var(--destructive);
+    --indicator-orange: var(--warning);
+    --indicator-yellow: var(--warning);
+    --indicator-green: var(--success);
+    --indicator-blue: var(--info);
+    --indicator-cyan: 189 85% 38%;
+    --indicator-purple: 271 70% 55%;
+    --indicator-pink: 330 75% 52%;
+    --indicator-gray: var(--muted-foreground);
+
+    /* Density — comfortable default; see [data-density="compact"] below. */
+    --control-height: 2.5rem;
+    --table-cell-py: 0.75rem;
+    --section-gap: 1.5rem;
+
+    /* Typography */
+    --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
   }
 
   .dark {
@@ -77,6 +107,30 @@
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
+
+    --success: 142 60% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 90% 55%;
+    --warning-foreground: 0 0% 10%;
+    --info: 217 91% 60%;
+    --info-foreground: 0 0% 100%;
+
+    --indicator-red: var(--destructive);
+    --indicator-orange: var(--warning);
+    --indicator-yellow: var(--warning);
+    --indicator-green: var(--success);
+    --indicator-blue: var(--info);
+    --indicator-cyan: 189 80% 50%;
+    --indicator-purple: 271 75% 68%;
+    --indicator-pink: 330 80% 65%;
+    --indicator-gray: var(--muted-foreground);
+  }
+
+  /* Opt-in compact density: <html data-density="compact"> (or shell.theme.density). */
+  [data-density="compact"] {
+    --control-height: 2rem;
+    --table-cell-py: 0.375rem;
+    --section-gap: 1rem;
   }
 }
 

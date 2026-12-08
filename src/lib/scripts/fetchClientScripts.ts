@@ -8,7 +8,7 @@
 // Frappe version — that was a plausible-but-wrong guess the task's own instructions flagged as a
 // risk, and JSON inspection ruled it out.
 
-import { getFrappeClient } from '@/lib/api/client';
+import { getFrappeClient } from '../api/client';
 
 export interface ClientScriptRecord {
   name: string;

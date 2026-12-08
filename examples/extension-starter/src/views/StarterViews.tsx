@@ -47,7 +47,7 @@ export const CustomTaskList: FC<{ doctype: string }> = ({ doctype }) => {
   const { data, isLoading } = useList<TaskRow>({
     doctype,
     fields: ['name', 'subject', 'status'],
-    limit_page_length: 20,
+    pageLength: 20,
   });
 
   if (isLoading) {
@@ -78,7 +78,7 @@ export const CustomTaskList: FC<{ doctype: string }> = ({ doctype }) => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
+              {rows.map((row: TaskRow) => (
                 <TableRow key={row.name}>
                   <TableCell className="font-mono text-xs">{row.name}</TableCell>
                   <TableCell>{row.subject ?? '—'}</TableCell>

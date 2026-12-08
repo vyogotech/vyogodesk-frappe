@@ -1,25 +1,25 @@
 import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { useFormController } from '@/hooks/useFormController';
+import { useFormController } from '../../hooks/useFormController';
 import {
     useDocTypeDefaultView,
     useDocTypeForm,
     useFormButtons,
     useFormSlot,
-} from '@/hooks/useRegistry';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
-import type { FormButton, FormSlotName } from '@/core/registry/FormRegistry';
-import { FieldDispatcher } from '@/views/fields/FieldDispatcher';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+} from '../../hooks/useRegistry';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
+import type { FormButton, FormSlotName } from '../../core/registry/FormRegistry';
+import { FieldDispatcher } from '../fields/FieldDispatcher';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+} from '../../components/ui/dropdown-menu';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../components/ui/accordion';
 import { ChevronDown, Sparkles } from 'lucide-react';
 import {
     AlertDialog,
@@ -31,16 +31,16 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import { useToast } from '@/hooks/use-toast';
-import { evaluateFieldVisibility } from '@/lib/expr/dependsOn';
-import type { DocField, DocTypeMeta, Document } from '@/core/types';
-import { ChartWidget } from '@/components/widgets/ChartWidget';
-import { NumberCardWidget } from '@/components/widgets/NumberCardWidget';
-import { FormStoreProvider } from '@/store/formStore';
-import { getFrappeClient } from '@/lib/api/client';
-import type { FormControllerImpl } from '@/controllers/FormController';
-import { SingleDocType } from '@/views/single';
+} from '../../components/ui/alert-dialog';
+import { useToast } from '../../hooks/use-toast';
+import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
+import type { DocField, DocTypeMeta, Document } from '../../core/types';
+import { ChartWidget } from '../../components/widgets/ChartWidget';
+import { NumberCardWidget } from '../../components/widgets/NumberCardWidget';
+import { FormStoreProvider } from '../../store/formStore';
+import { getFrappeClient } from '../../lib/api/client';
+import type { FormControllerImpl } from '../../controllers/FormController';
+import { SingleDocType } from '../single';
 
 /**
  * SmartForm - SMVC-based dynamic form component
@@ -317,7 +317,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                             </h1>
                             <p className="text-sm text-muted-foreground">
                                 {isNew ? `Create a new ${doctype.toLowerCase()} record` : `Modify ${doctype.toLowerCase()} details`}
-                                {isDirty && <span className="text-yellow-600 ml-2">(unsaved changes)</span>}
+                                {isDirty && <span className="text-warning ml-2">(unsaved changes)</span>}
                                 {isSubmittable && !isNew && (
                                     <span className="ml-2 font-medium">
                                         {docstatus === 0 ? '· Draft' : docstatus === 1 ? '· Submitted' : '· Cancelled'}
@@ -428,7 +428,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose, readO
                                     </Button>
                                 )}
                                 {canSubmit && (
-                                    <Button onClick={handleSubmitDoc} variant="default" className="bg-blue-600 hover:bg-blue-700 text-white shadow-md">
+                                    <Button onClick={handleSubmitDoc} variant="default" className="shadow-md">
                                         Submit
                                     </Button>
                                 )}

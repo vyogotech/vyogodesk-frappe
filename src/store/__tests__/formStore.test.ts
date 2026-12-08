@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createFormStore } from '../formStore';
-import type { Document } from '@/core/types';
+import type { Document } from '../../core/types';
 
 const baseDoc: Document = { name: 'SO-0001', doctype: 'Sales Order', customer: 'CUST-0001' };
 

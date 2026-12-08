@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, HelpCircle } from 'lucide-react';
-import { FieldRendererProps, DocField, DocTypeMeta } from '@/core/types';
-import { getFrappeApp } from '@/lib/frappe';
-import { Button } from '@/components/ui/button';
+import { FieldRendererProps, DocField, DocTypeMeta } from '../../core/types';
+import { getFrappeApp } from '../../lib/frappe';
+import { Button } from '../../components/ui/button';
 import {
     Table,
     TableBody,
@@ -10,15 +10,15 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-} from '@/components/ui/table';
+} from '../../components/ui/table';
 import { FieldDispatcher } from './FieldDispatcher';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '../../components/ui/skeleton';
 import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-} from '@/components/ui/tooltip';
+} from '../../components/ui/tooltip';
 
 export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>> = ({
     field,

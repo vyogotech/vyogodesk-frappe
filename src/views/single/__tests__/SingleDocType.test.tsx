@@ -4,16 +4,16 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { SingleDocType } from '../SingleDocType';
-import { SmartForm } from '@/views/forms';
-import { SmartList } from '@/views/lists';
-import { registerDefaultFieldRenderers } from '@/views/fields/FieldRenderers';
+import { SmartForm } from '../../forms';
+import { SmartList } from '../../lists';
+import { registerDefaultFieldRenderers } from '../../fields/FieldRenderers';
 
 // Import JSON fixtures matching real Frappe responses
-import singleMetaFixture from '@/test/fixtures/frappe/singledoctype-meta.json';
-import singleDocFixture from '@/test/fixtures/frappe/singledoctype-doc.json';
-import singleSavedocsFixture from '@/test/fixtures/frappe/singledoctype-savedocs-response.json';
+import singleMetaFixture from '../../../test/fixtures/frappe/singledoctype-meta.json';
+import singleDocFixture from '../../../test/fixtures/frappe/singledoctype-doc.json';
+import singleSavedocsFixture from '../../../test/fixtures/frappe/singledoctype-savedocs-response.json';
 
-import type { Document } from '@/core/types';
+import type { Document } from '../../../core/types';
 
 const mockGetMeta = vi.fn();
 const mockGetDoc = vi.fn();
@@ -21,7 +21,7 @@ const mockSaveDoc = vi.fn();
 const mockCall = vi.fn();
 const mockGetDocList = vi.fn();
 
-vi.mock('@/lib/api/client', () => ({
+vi.mock('../../../lib/api/client', () => ({
   getFrappeClient: () => ({
     getMeta: mockGetMeta,
     getDoc: mockGetDoc,
@@ -31,18 +31,18 @@ vi.mock('@/lib/api/client', () => ({
   }),
 }));
 
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../../lib/frappe', () => ({
   getFrappeApp: () => ({
     getDocList: mockGetDocList,
     call: mockCall,
   }),
 }));
 
-vi.mock('@/lib/scripts', () => ({
+vi.mock('../../../lib/scripts', () => ({
   loadAndRunClientScripts: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { full_name: 'Administrator', email: 'admin@example.com' },
     logout: vi.fn(),

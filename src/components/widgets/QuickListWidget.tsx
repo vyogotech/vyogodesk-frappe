@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { getFrappeClient } from '@/lib/api/client';
-import { prettyDate } from '@/lib/format/prettyDate';
-import { parseFilterExpression } from '@/lib/expr/filterExpression';
-import type { DocTypeMeta, FrappeFilter } from '@/core/types';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { getFrappeClient } from '../../lib/api/client';
+import { prettyDate } from '../../lib/format/prettyDate';
+import { parseFilterExpression } from '../../lib/expr/filterExpression';
+import type { DocTypeMeta, FrappeFilter } from '../../core/types';
+import { StatusBadge } from '../StatusBadge';
 import { Plus, RefreshCw, ChevronRight } from 'lucide-react';
 
 interface QuickListProps {
@@ -36,22 +37,6 @@ const colClassMap: Record<number, string> = {
   12: 'col-span-12',
 };
 
-/** Frappe indicator colour names -> badge classes, matching Desk's palette. */
-const INDICATOR_CLASSES: Record<string, string> = {
-  red: 'text-red-700 bg-red-50 border-red-200',
-  orange: 'text-orange-700 bg-orange-50 border-orange-200',
-  amber: 'text-amber-700 bg-amber-50 border-amber-200',
-  yellow: 'text-yellow-700 bg-yellow-50 border-yellow-200',
-  green: 'text-green-700 bg-green-50 border-green-200',
-  blue: 'text-blue-700 bg-blue-50 border-blue-200',
-  'light-blue': 'text-sky-700 bg-sky-50 border-sky-200',
-  purple: 'text-purple-700 bg-purple-50 border-purple-200',
-  pink: 'text-pink-700 bg-pink-50 border-pink-200',
-  gray: 'text-gray-600 bg-gray-50 border-gray-200',
-  grey: 'text-gray-600 bg-gray-50 border-gray-200',
-  black: 'text-gray-900 bg-gray-100 border-gray-300',
-};
-
 /** Heuristic fallback for doctypes that define no DocType State rows — see getIndicator. */
 function guessColour(status: string): string {
   const s = status.toLowerCase();
@@ -75,20 +60,20 @@ function guessColour(status: string): string {
 function getIndicator(
   row: QuickListRow,
   meta: DocTypeMeta | null
-): { label: string; className: string } | null {
+): { label: string; color: string } | null {
   const isSubmittable = !!meta?.is_submittable;
 
-  if (isSubmittable && row.docstatus === 0) return { label: 'Draft', className: INDICATOR_CLASSES.red };
-  if (isSubmittable && row.docstatus === 2) return { label: 'Cancelled', className: INDICATOR_CLASSES.red };
+  if (isSubmittable && row.docstatus === 0) return { label: 'Draft', color: 'red' };
+  if (isSubmittable && row.docstatus === 2) return { label: 'Cancelled', color: 'red' };
 
   if (row.status) {
     const status = String(row.status);
     const state = meta?.states?.find((s) => s.title === status);
-    const colour = state?.color ? state.color.toLowerCase().replace(/\s+/g, '-') : guessColour(status);
-    return { label: status, className: INDICATOR_CLASSES[colour] ?? INDICATOR_CLASSES.gray };
+    // StatusBadge normalises Desk spellings ("Light Blue", "grey") and falls back to gray.
+    return { label: status, color: state?.color || guessColour(status) };
   }
 
-  if (isSubmittable && row.docstatus === 1) return { label: 'Submitted', className: INDICATOR_CLASSES.blue };
+  if (isSubmittable && row.docstatus === 1) return { label: 'Submitted', color: 'blue' };
   return null;
 }
 
@@ -225,11 +210,9 @@ export function QuickListWidget({ listName, documentType, quickListFilter, col =
                       <div className="text-xs text-muted-foreground">{prettyDate(row.modified)}</div>
                     </div>
                     {indicator && (
-                      <span
-                        className={`ml-3 shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-normal ${indicator.className}`}
-                      >
+                      <StatusBadge indicator={indicator.color} className="ml-3 shrink-0 px-2 text-[11px]">
                         {indicator.label}
-                      </span>
+                      </StatusBadge>
                     )}
                     <ChevronRight className="ml-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   </div>

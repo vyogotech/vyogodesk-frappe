@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       # npm ci only — see docs/agent-rules for why package.json/package-lock.json are W0-owned.
       - run: npm ci
@@ -24,7 +24,47 @@ jobs:
       - run: npm run lint
         continue-on-error: true
       - run: npm run lint:any-ratchet
+      - run: npm run lint:colors
       - run: npm test
+      - run: npm run build
+
+  library-and-container:
+    name: library consumer + container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Smoke-test extension-starter consuming frappe-react-ui
+        run: |
+          # Install from a packed tarball (like a github:/npm install) rather than a file: symlink,
+          # which would pull frappe-react-ui's own node_modules/@types/react in as a second copy.
+          PACK_DIR=$(mktemp -d)
+          TGZ=$(npm pack --silent --pack-destination "$PACK_DIR")
+          TMP_DIR=$(mktemp -d)
+          cp -r examples/extension-starter/. "$TMP_DIR/"
+          node -e "
+            const fs = require('fs');
+            const p = require('path').join(process.argv[1], 'package.json');
+            const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            pkg.dependencies['frappe-react-ui'] = 'file:' + process.argv[2];
+            fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+          " "$TMP_DIR" "$PACK_DIR/$TGZ"
+          cd "$TMP_DIR"
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+
+      - name: Build base Containerfile with podman
+        run: |
+          if ! command -v podman >/dev/null 2>&1; then
+            echo "podman not preinstalled — installing..."
+            sudo apt-get update && sudo apt-get install -y podman
+          fi
+          podman build -f Containerfile -t frappe-react-ui:ci .
 
   e2e:
     name: e2e (login -> read -> write, same-site cross-origin)
@@ -33,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -63,17 +103,33 @@ jobs:
           docker exec frappe-sne bash -c "
             cd \$(find / -maxdepth 3 -iname 'frappe-bench' 2>/dev/null | head -1) &&
             python3 -c \"
-          import json
-          path = 'sites/dev.localhost/site_config.json'
-          with open(path) as f:
-              cfg = json.load(f)
-          cfg['allow_cors'] = ['http://app.localtest.me:5173']
-          cfg['allowed_referrers'] = ['http://app.localtest.me:5173']
-          with open(path, 'w') as f:
-              json.dump(cfg, f, indent=1)
+          import json, os
+          for path in ['sites/dev.localhost/site_config.json', 'sites/common_site_config.json']:
+              cfg = json.load(open(path)) if os.path.exists(path) else {}
+              cfg['allow_cors'] = ['http://app.localtest.me:5173']
+              cfg['allowed_referrers'] = ['http://app.localtest.me:5173']
+              with open(path, 'w') as f:
+                  json.dump(cfg, f, indent=1)
           \" &&
-            bench --site dev.localhost clear-cache
+            bench --site dev.localhost clear-cache &&
+            find apps/frappe -maxdepth 3 -name app.py -exec touch {} +
           "
+          # Polling localhost:8000 earlier seeded Werkzeug's 60s in-memory site_config cache
+          # before the edits above; wait for the stat reloader to bounce web.1 and echo ACAO.
+          for i in $(seq 1 30); do
+            headers=$(curl -sD - -o /dev/null -H 'Origin: http://app.localtest.me:5173' http://127.0.0.1:8000/api/method/frappe.auth.get_logged_user || true)
+            if echo "$headers" | grep -qiE '^access-control-allow-origin:\s*http://app\.localtest\.me:5173\r?$'; then
+              echo "CORS ready on attempt $i"
+              break
+            fi
+            sleep 1.5
+          done
+          if ! echo "$headers" | grep -qiE '^access-control-allow-origin:\s*http://app\.localtest\.me:5173\r?$'; then
+            echo "CORS header did not appear in time. Last headers:" >&2
+            echo "$headers" >&2
+            docker logs frappe-sne --tail 50 >&2 || true
+            exit 1
+          fi
 
       - run: npx playwright test
         env:

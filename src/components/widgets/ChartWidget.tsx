@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from '@/components/ui/chart';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Skeleton } from '../ui/skeleton';
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from '../ui/chart';
 import { Bar, BarChart, Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-import { getFrappeClient } from '@/lib/api/client';
-import { buildReportChartFilters, getAllFilters } from '@/lib/frappe/reportUtils';
-import { resolveChartSourceSettings, fetchChartSourceData } from '@/lib/frappe/chartSource';
-import { resolveDynamicFilters } from '@/lib/frappe/dynamicFilters';
-import { resolveSeriesColors, type ChartColorSources } from '@/lib/frappe/chartColors';
+import { getFrappeClient } from '../../lib/api/client';
+import { buildReportChartFilters, getAllFilters } from '../../lib/frappe/reportUtils';
+import { resolveChartSourceSettings, fetchChartSourceData } from '../../lib/frappe/chartSource';
+import { resolveDynamicFilters } from '../../lib/frappe/dynamicFilters';
+import { resolveSeriesColors, type ChartColorSources } from '../../lib/frappe/chartColors';
 import { BarChart3Icon } from 'lucide-react';
 
 interface ChartProps {

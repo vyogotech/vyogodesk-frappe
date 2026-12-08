@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { SidebarMenu, SidebarGroup } from '@/components/ui/sidebar';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
-import { useCurrentWorkspace } from '@/hooks/useCurrentWorkspace';
-import { useNavItems, useNavSlot, usePanelOverride } from '@/hooks/useNavRegistry';
-import type { SidebarNode, SidebarSectionNode } from '@/lib/frappe/sidebarItems';
+import { SidebarMenu, SidebarGroup } from '../ui/sidebar';
+import { Skeleton } from '../ui/skeleton';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
+import { useCurrentWorkspace } from '../../hooks/useCurrentWorkspace';
+import { useNavItems, useNavSlot, usePanelOverride } from '../../hooks/useNavRegistry';
+import type { SidebarNode, SidebarSectionNode } from '../../lib/frappe/sidebarItems';
 import { NavLinkRow } from './NavLinkRow';
 import { NavSection } from './NavSection';
 

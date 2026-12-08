@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { defineExtension } from '@/sdk';
+import { defineExtension } from '../../../sdk';
 import { discoverAndInstallExtensions } from '../discoverExtensions';
 
 function jsonResponse(body: unknown): Response {

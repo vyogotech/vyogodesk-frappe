@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { Paperclip, Sparkles, History, ArrowUp } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from './ui/button';
 import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-} from '@/components/ui/tooltip';
+} from './ui/tooltip';
 import { useNavigate } from 'react-router-dom';
-import { AIChatService } from '@/lib/ai/AIChatService';
+import { AIChatService } from '../lib/ai/AIChatService';
 
 export const AIChatBar: React.FC = () => {
   const [query, setQuery] = useState('');

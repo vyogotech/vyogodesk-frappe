@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ArrowUpRight } from 'lucide-react';
-import type { Workspace, WorkspaceWidget, WorkspaceLink } from '@/hooks/useWorkspaces';
+import type { Workspace, WorkspaceWidget, WorkspaceLink } from '../../hooks/useWorkspaces';
 
 interface WorkspaceCardProps {
   workspace: Workspace;

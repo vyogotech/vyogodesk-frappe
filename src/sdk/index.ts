@@ -6,28 +6,30 @@
  * and TanStack Query hooks without coupling to internal app modules.
  */
 
-import type { ExtensionHost } from '@/core/registry/ExtensionHost';
+import type { ExtensionHost } from '../core/registry/ExtensionHost';
 
-export type { ExtensionHost } from '@/core/registry/ExtensionHost';
+export type { ExtensionHost } from '../core/registry/ExtensionHost';
 export type {
   ShellBrand,
   ShellConfig,
+  ShellDensity,
   ShellTheme,
   ShellUserMenuItem,
-} from '@/core/registry/ShellRegistry';
+} from '../core/registry/ShellRegistry';
 
 // Registry & core types
-export type { DefaultViewMode } from '@/core/registry/DocTypeRegistry';
+export type { IndicatorColor, StatusTone } from '../lib/indicator';
+export type { DefaultViewMode } from '../core/registry/DocTypeRegistry';
 export type {
   NavItem,
   NavSlot,
   NavPaneComponent,
   NavPaneProps,
-} from '@/core/registry/NavRegistry';
-export type { ExtensionRoute } from '@/core/registry/RouteRegistry';
-export type { FormButton, FormSlotName } from '@/core/registry/FormRegistry';
-export type { ListBulkAction, ListRowAction } from '@/core/registry/ListRegistry';
-export type { Command } from '@/core/registry/CommandRegistry';
+} from '../core/registry/NavRegistry';
+export type { ExtensionRoute } from '../core/registry/RouteRegistry';
+export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
+export type { ListBulkAction, ListRowAction } from '../core/registry/ListRegistry';
+export type { Command } from '../core/registry/CommandRegistry';
 export type {
   ClientScriptHooks,
   DocField,
@@ -38,21 +40,21 @@ export type {
   FormController,
   FrappeFieldType,
   GetListArgs,
-} from '@/core/types';
+} from '../core/types';
 
 // Runtime, auth, and API clients
-export { useAuth } from '@/contexts/AuthContext';
-export { useShellConfig } from '@/hooks/useShellConfig';
+export { useAuth } from '../contexts/AuthContext';
+export { useShellConfig } from '../hooks/useShellConfig';
 export {
   getFrappeClient,
   createFrappeClient,
   type FrappeClient,
-} from '@/lib/api/client';
+} from '../lib/api/client';
 export {
   getRuntimeConfig,
   loadRuntimeConfig,
   type RuntimeConfig,
-} from '@/lib/api/config';
+} from '../lib/api/config';
 
 // TanStack Query hooks & keys
 export {
@@ -62,9 +64,9 @@ export {
   useDoc,
   useList,
   useLinkSearch,
-} from '@/lib/query/queries';
-export { useSaveDoc, useDeleteDoc } from '@/lib/query/mutations';
-export { qk } from '@/lib/query/keys';
+} from '../lib/query/queries';
+export { useSaveDoc, useDeleteDoc } from '../lib/query/mutations';
+export { qk } from '../lib/query/keys';
 
 export interface DefinedExtension {
   name: string;

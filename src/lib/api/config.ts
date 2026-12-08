@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // Runtime backend configuration. Prefers a same-origin `/config.json` fetched at boot
 // (one SPA build, many deployments) over build-time VITE_ variables — the backend/SPA origin
 // pairing is a deployment property, not a user preference.
@@ -20,12 +21,10 @@ let cached: RuntimeConfig | null = null;
 let programmaticOverride: Partial<RuntimeConfig> | null = null;
 
 function getEnvDefaults(): { backendUrl: string; lockBackendUrl: boolean } {
-  const envUrl =
-    typeof import.meta !== 'undefined' && import.meta.env?.VITE_BACKEND_URL
-      ? String(import.meta.env.VITE_BACKEND_URL)
-      : '';
-  const envLock =
-    typeof import.meta !== 'undefined' && import.meta.env?.VITE_LOCK_BACKEND_URL === 'true';
+  // Must stay the literal `import.meta.env.X` — Vite replaces these statically at build time,
+  // so aliasing `import.meta` (e.g. via a cast) silently drops the injected values.
+  const envUrl = import.meta.env?.VITE_BACKEND_URL ? String(import.meta.env.VITE_BACKEND_URL) : '';
+  const envLock = import.meta.env?.VITE_LOCK_BACKEND_URL === 'true';
 
   return {
     backendUrl: envUrl,

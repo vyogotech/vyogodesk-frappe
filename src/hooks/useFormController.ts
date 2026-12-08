@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
-import type { Document, DocTypeMeta } from '@/core/types';
-import { ScriptRegistry } from '@/core/registry/ScriptRegistry';
-import { loadAndRunClientScripts } from '@/lib/scripts';
-import { getFrappeClient } from '@/lib/api/client';
-import { useDocRealtime } from '@/lib/realtime/useDocRealtime';
-import { toast } from '@/hooks/use-toast';
-import { createFormStore, type FormState } from '@/store/formStore';
-import { FormControllerImpl, createFormController, createNewDocument, type DocstatusAction } from '@/controllers/FormController';
+import type { Document, DocTypeMeta } from '../core/types';
+import { ScriptRegistry } from '../core/registry/ScriptRegistry';
+import { loadAndRunClientScripts } from '../lib/scripts';
+import { getFrappeClient } from '../lib/api/client';
+import { useDocRealtime } from '../lib/realtime/useDocRealtime';
+import { toast } from './use-toast';
+import { createFormStore, type FormState } from '../store/formStore';
+import { FormControllerImpl, createFormController, createNewDocument, type DocstatusAction } from '../controllers/FormController';
 
 interface UseFormControllerOptions {
     doctype: string;

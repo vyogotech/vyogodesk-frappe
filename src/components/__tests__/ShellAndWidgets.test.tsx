@@ -8,9 +8,9 @@ import { NumberCardWidget } from '../widgets/NumberCardWidget';
 import { ChartWidget } from '../widgets/ChartWidget';
 import { OnboardingWidget } from '../widgets/OnboardingWidget';
 import { QuickListWidget } from '../widgets/QuickListWidget';
-import type { Workspace } from '@/hooks/useWorkspaces';
+import type { Workspace } from '../../hooks/useWorkspaces';
 
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../lib/frappe', () => ({
   getFrappeApp: () => ({
     getDocList: vi.fn().mockResolvedValue([
       { name: 'DOC-001', modified: '2026-08-01' }
@@ -19,7 +19,7 @@ vi.mock('@/lib/frappe', () => ({
   })
 }));
 
-vi.mock('@/lib/api/client', () => ({
+vi.mock('../../lib/api/client', () => ({
   getFrappeClient: () => ({
     getDoc: vi.fn().mockResolvedValue({ data: [] }),
     getList: vi.fn().mockResolvedValue({ keys: [], values: [] }),
@@ -27,7 +27,7 @@ vi.mock('@/lib/api/client', () => ({
   })
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { full_name: 'Administrator', email: 'admin@example.com' },
     logout: vi.fn()

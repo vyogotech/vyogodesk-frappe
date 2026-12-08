@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ListController, createListController, type ListState } from '@/controllers/ListController';
-import type { DocTypeMeta } from '@/core/types';
+import { ListController, createListController, type ListState } from '../controllers/ListController';
+import type { DocTypeMeta } from '../core/types';
 
 interface UseListControllerOptions {
     doctype: string;

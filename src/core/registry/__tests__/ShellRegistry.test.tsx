@@ -2,12 +2,12 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, act, cleanup } from '@testing-library/react';
-import { defineExtension } from '@/sdk';
+import { defineExtension } from '../../../sdk';
 import { ShellRegistry } from '../ShellRegistry';
 import { installExtension, installBundledExtensions } from '../installExtension';
 import { discoverAndInstallExtensions } from '../discoverExtensions';
-import { useShellConfig } from '@/hooks/useShellConfig';
-import { __resetRuntimeConfigCache } from '@/lib/api/config';
+import { useShellConfig } from '../../../hooks/useShellConfig';
+import { __resetRuntimeConfigCache } from '../../../lib/api/config';
 
 describe('ShellRegistry & allowShell security boundary', () => {
   afterEach(() => {
@@ -80,6 +80,23 @@ describe('ShellRegistry & allowShell security boundary', () => {
       '--primary': '220 90% 60%',
     });
     expect(cfg.theme?.fontFamily).toBe('Inter, sans-serif');
+  });
+
+  it('merges theme density and radius as scalars, later configure calls winning', () => {
+    ShellRegistry.configure({
+      theme: { cssVars: { '--primary': '220 90% 50%' }, density: 'compact', radius: '0.25rem' },
+    });
+    ShellRegistry.configure({ theme: { radius: '0.75rem' } });
+
+    let theme = ShellRegistry.getConfig().theme;
+    expect(theme?.density).toBe('compact');
+    expect(theme?.radius).toBe('0.75rem');
+    expect(theme?.cssVars).toEqual({ '--primary': '220 90% 50%' });
+
+    ShellRegistry.configure({ theme: { density: 'comfortable' } });
+    theme = ShellRegistry.getConfig().theme;
+    expect(theme?.density).toBe('comfortable');
+    expect(theme?.radius).toBe('0.75rem');
   });
 
   it('allows bundled extensions (allowShell: true) to configure all shell fields', async () => {

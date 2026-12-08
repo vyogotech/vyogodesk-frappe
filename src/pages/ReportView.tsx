@@ -1,6 +1,6 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import { ReportRunner } from '@/components/reports/ReportRunner';
+import { ReportRunner } from '../components/reports/ReportRunner';
 
 export const ReportView: React.FC = () => {
   const { reportName } = useParams<{ reportName: string }>();

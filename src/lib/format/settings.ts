@@ -9,7 +9,7 @@
 // Formatting must never crash the app: `getCachedSystemSettings()` always returns a usable value
 // (hardcoded defaults until the first successful fetch, or forever if the fetch fails).
 
-import { getFrappeClient } from '@/lib/api/client';
+import { getFrappeClient } from '../api/client';
 
 export interface SystemSettings {
   date_format: string;

@@ -4,13 +4,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { ShellRegistry } from '@/core/registry/ShellRegistry';
+import { ShellRegistry } from '../../core/registry/ShellRegistry';
 import { HomeRedirect } from '../HomeRedirect';
 import LoginForm from '../LoginForm';
 import { AppSidebar } from '../AppSidebar';
 import { Header } from '../Header';
-import { SidebarProvider } from '@/components/ui/sidebar';
-import { CommandProvider } from '@/contexts/CommandContext';
+import { SidebarProvider } from '../ui/sidebar';
+import { CommandProvider } from '../../contexts/CommandContext';
 
 const {
   mockUseAuth,
@@ -24,41 +24,41 @@ const {
   mockLogout: vi.fn(),
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-vi.mock('@/hooks/useWorkspaces', () => ({
+vi.mock('../../hooks/useWorkspaces', () => ({
   useWorkspaces: () => mockUseWorkspaces(),
 }));
 
-vi.mock('@/hooks/use-toast', () => ({
+vi.mock('../../hooks/use-toast', () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
 
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../lib/frappe', () => ({
   getFrappeApp: () => ({
     call: vi.fn().mockResolvedValue({ message: [] }),
   }),
 }));
 
-vi.mock('@/components/nav/NavPanel', () => ({
+vi.mock('../nav/NavPanel', () => ({
   NavPanel: () => <div data-testid="nav-panel">NavPanel</div>,
 }));
 
-vi.mock('@/components/nav-documents', () => ({
+vi.mock('../nav-documents', () => ({
   NavDocuments: () => <div data-testid="nav-documents">NavDocuments</div>,
 }));
 
-vi.mock('@/components/nav-secondary', () => ({
+vi.mock('../nav-secondary', () => ({
   NavSecondary: () => <div data-testid="nav-secondary">NavSecondary</div>,
 }));
 
-vi.mock('@/components/nav-user', () => ({
+vi.mock('../nav-user', () => ({
   NavUser: ({ user }: { user: { name: string } }) => <div data-testid="nav-user">{user.name}</div>,
 }));
 
-vi.mock('@/store/uiStore', () => ({
+vi.mock('../../store/uiStore', () => ({
   useUIStore: () => ({ theme: 'light', setTheme: vi.fn() }),
 }));
 

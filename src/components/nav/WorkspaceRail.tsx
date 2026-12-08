@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { resolveLucideIcon } from '@/lib/icons';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { resolveLucideIcon } from '../../lib/icons';
 import { FileText } from 'lucide-react';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
-import { useCurrentWorkspace } from '@/hooks/useCurrentWorkspace';
-import { useNavSlot, useRailOverride } from '@/hooks/useNavRegistry';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
+import { useCurrentWorkspace } from '../../hooks/useCurrentWorkspace';
+import { useNavSlot, useRailOverride } from '../../hooks/useNavRegistry';
 
 /** Desk's dock is a 50px column (workspace_dock.scss). Exported so the shell can offset the
  *  fixed sidebar pane by exactly this much instead of duplicating the number. */

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { evaluatePermlevelAccess, isFieldEditable, isFieldVisible } from '../evaluate';
-import type { DocPerm } from '@/core/types';
+import type { DocPerm } from '../../../core/types';
 
 function perm(overrides: Partial<DocPerm>): DocPerm {
   return {

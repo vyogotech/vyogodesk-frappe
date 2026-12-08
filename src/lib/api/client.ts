@@ -11,7 +11,7 @@ import type {
   LinkOption,
   UploadedFile,
   UploadFileArgs,
-} from '@/core/types';
+} from '../../core/types';
 import { FrappeApiError, buildApiError, parseServerMessages, type ServerMessage } from './errors';
 import { withCsrfHeader, setCsrfToken as setCsrfTokenState } from './csrf';
 

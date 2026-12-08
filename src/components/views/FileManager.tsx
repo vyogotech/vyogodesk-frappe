@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { getFrappeApp } from '@/lib/frappe';
-import { formatDate } from '@/lib/format/formatDate';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { getFrappeApp } from '../../lib/frappe';
+import { formatDate } from '../../lib/format/formatDate';
 import { File, Download } from 'lucide-react';
 
 export const FileManager: React.FC = () => {

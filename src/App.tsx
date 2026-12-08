@@ -1,28 +1,29 @@
 import { useEffect, useMemo } from "react";
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "./components/ui/toaster";
+import { Toaster as Sonner } from "./components/ui/sonner";
+import { TooltipProvider } from "./components/ui/tooltip";
+import { SidebarProvider } from "./components/ui/sidebar";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, useRoutes, type RouteObject } from "react-router-dom";
-import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { AppSidebar } from "@/components/AppSidebar";
-import { WorkspaceRail, RAIL_WIDTH } from "@/components/nav/WorkspaceRail";
-import LoginForm from "@/components/LoginForm";
-import { initializeFrappe } from "@/lib/frappe";
-import { loadRuntimeConfig, setRuntimeConfig, type RuntimeConfig } from "@/lib/api/config";
-import { initializeFramework, isFrameworkInitialized } from "@/init";
-import { installBundledExtensions } from "@/core/registry/installExtension";
-import type { DefinedExtension } from "@/sdk";
-import { CommandPalette } from "@/components/CommandPalette";
-import { CommandProvider } from "@/contexts/CommandContext";
-import { Header } from "@/components/Header";
-import { routes } from "@/routes";
-import { useExtensionRoutes } from "@/hooks/useRegistry";
-import { useShellConfig } from "@/hooks/useShellConfig";
-import { ExtensionErrorBoundary } from "@/core/registry/ExtensionErrorBoundary";
-import { ThemeProvider } from "@/components/ThemeProvider";
-import { AIChatBar } from "@/components/AIChatBar";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { AppSidebar } from "./components/AppSidebar";
+import { WorkspaceRail, RAIL_WIDTH } from "./components/nav/WorkspaceRail";
+import LoginForm from "./components/LoginForm";
+import { initializeFrappe } from "./lib/frappe";
+import { loadRuntimeConfig, setRuntimeConfig, type RuntimeConfig } from "./lib/api/config";
+import { initializeFramework, isFrameworkInitialized } from "./init";
+import { installBundledExtensions } from "./core/registry/installExtension";
+import type { DefinedExtension } from "./sdk";
+import { CommandPalette } from "./components/CommandPalette";
+import { CommandProvider } from "./contexts/CommandContext";
+import { Header } from "./components/Header";
+import { routes } from "./routes";
+import { useExtensionRoutes } from "./hooks/useRegistry";
+import { useShellConfig } from "./hooks/useShellConfig";
+import { ExtensionErrorBoundary } from "./core/registry/ExtensionErrorBoundary";
+import { ThemeProvider } from "./components/ThemeProvider";
+import { AIChatBar } from "./components/AIChatBar";
+import { applyShellTheme } from "./lib/shellTheme";
 
 const queryClient = new QueryClient();
 
@@ -56,56 +57,8 @@ const AuthenticatedApp = () => {
   const shell = useShellConfig();
   const extensionRoutes = useExtensionRoutes();
 
-  useEffect(() => {
-    const styleId = "frappe-shell-theme";
-    const existing = document.getElementById(styleId);
-    if (!shell.theme) {
-      existing?.remove();
-      return;
-    }
-
-    const lines: string[] = [];
-    const rootVars: string[] = [];
-    if (shell.theme.cssVars) {
-      for (const [key, val] of Object.entries(shell.theme.cssVars)) {
-        const varName = key.startsWith("--") ? key : `--${key}`;
-        rootVars.push(`  ${varName}: ${val};`);
-      }
-    }
-    if (shell.theme.fontFamily) {
-      rootVars.push(`  font-family: ${shell.theme.fontFamily};`);
-    }
-    if (rootVars.length > 0) {
-      lines.push(`:root {\n${rootVars.join("\n")}\n}`);
-    }
-    if (shell.theme.fontFamily) {
-      lines.push(`body {\n  font-family: ${shell.theme.fontFamily};\n}`);
-    }
-    if (shell.theme.darkCssVars && Object.keys(shell.theme.darkCssVars).length > 0) {
-      const darkVars = Object.entries(shell.theme.darkCssVars).map(([key, val]) => {
-        const varName = key.startsWith("--") ? key : `--${key}`;
-        return `  ${varName}: ${val};`;
-      });
-      lines.push(`.dark {\n${darkVars.join("\n")}\n}`);
-    }
-
-    if (lines.length === 0) {
-      existing?.remove();
-      return;
-    }
-
-    const styleEl =
-      existing instanceof HTMLStyleElement ? existing : document.createElement("style");
-    styleEl.id = styleId;
-    styleEl.textContent = lines.join("\n");
-    if (!styleEl.parentNode) {
-      document.head.appendChild(styleEl);
-    }
-
-    return () => {
-      styleEl.remove();
-    };
-  }, [shell.theme]);
+  // Token overrides + density from host.shell.configure({ theme }); see lib/shellTheme.
+  useEffect(() => applyShellTheme(shell.theme), [shell.theme]);
 
   const mergedRoutes = useMemo<RouteObject[]>(() => {
     if (extensionRoutes.length === 0) return routes;

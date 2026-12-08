@@ -1,7 +1,7 @@
 // Query key factory (1A, Wave 1 frozen contract) — consumed by 2A/2B/2D. No `boot` key: there is
 // no boot RPC (get_bootinfo isn't whitelisted for this client) — see docs/agent-rules/frappe-api.md.
 
-import type { GetListArgs } from '@/core/types';
+import type { GetListArgs } from '../../core/types';
 
 export const qk = {
   session: () => ['session'] as const, // getLoggedUser probe

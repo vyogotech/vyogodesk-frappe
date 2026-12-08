@@ -3,7 +3,7 @@
 // skew — this is why module federation's shared-scope machinery isn't needed here, see A9/3C).
 
 import type { ComponentType, ReactNode } from 'react';
-import type { ClientScriptHooks, DocTypeComponents, FieldRenderer, FrappeFieldType } from '@/core/types';
+import type { ClientScriptHooks, DocTypeComponents, FieldRenderer, FrappeFieldType } from '../types';
 import { DocTypeRegistry, type DefaultViewMode } from './DocTypeRegistry';
 import { FieldRegistry } from './FieldRegistry';
 import { NavRegistry, type NavItem, type NavSlot, type NavPaneComponent } from './NavRegistry';

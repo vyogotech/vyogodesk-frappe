@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
-import { resolveLucideIcon } from '@/lib/icons';
+import { SidebarMenuItem, SidebarMenuButton } from '../ui/sidebar';
+import { resolveLucideIcon } from '../../lib/icons';
 import { FileText } from 'lucide-react';
-import type { SidebarLinkNode } from '@/lib/frappe/sidebarItems';
+import type { SidebarLinkNode } from '../../lib/frappe/sidebarItems';
 
 interface NavLinkRowProps {
   item: SidebarLinkNode;

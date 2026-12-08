@@ -1,14 +1,14 @@
 import { Suspense, lazy, type ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
-import { HomeRedirect } from '@/components/HomeRedirect';
-import NotFound from '@/pages/NotFound';
+import { HomeRedirect } from './components/HomeRedirect';
+import NotFound from './pages/NotFound';
 
-const WorkspaceView = lazy(() => import('@/components/WorkspaceView'));
-const SmartList = lazy(() => import('@/views/lists/SmartList'));
-const SmartForm = lazy(() => import('@/views/forms/SmartForm'));
-const PrintView = lazy(() => import('@/pages/PrintView'));
-const ReportView = lazy(() => import('@/pages/ReportView'));
-const FileManager = lazy(() => import('@/components/views/FileManager'));
+const WorkspaceView = lazy(() => import('./components/WorkspaceView'));
+const SmartList = lazy(() => import('./views/lists/SmartList'));
+const SmartForm = lazy(() => import('./views/forms/SmartForm'));
+const PrintView = lazy(() => import('./pages/PrintView'));
+const ReportView = lazy(() => import('./pages/ReportView'));
+const FileManager = lazy(() => import('./components/views/FileManager'));
 
 function withSuspense(element: ReactNode): ReactNode {
   return (

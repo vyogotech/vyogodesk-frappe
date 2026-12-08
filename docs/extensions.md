@@ -6,16 +6,17 @@
 
 ## Architecture & Package Entrypoints
 
-`package.json` exposes six entrypoints:
+`package.json` exposes seven entrypoints:
 
 | Import path | Purpose |
 | --- | --- |
 | `frappe-react-ui` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
 | `frappe-react-ui/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
-| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`) and shared shadcn/ui primitives |
-| `frappe-react-ui/styles.css` | Base Tailwind directives and CSS variables (`--primary`, `--sidebar-*`, `--chart-*`, `.dark` tokens) |
+| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, and shared shadcn/ui primitives |
+| `frappe-react-ui/styles.css` | Base Tailwind directives and design tokens (`--primary`, `--success`/`--warning`/`--info`, `--indicator-*`, density, `--font-sans`, `.dark` tokens) — see [theming.md](./theming.md) |
+| `frappe-react-ui/themes/*.css` | Optional theme presets (`blue.css`, `compact.css`), imported after `styles.css` |
 | `frappe-react-ui/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
-| `frappe-react-ui/vite` | `createFrappeViteConfig` and `frappeUiInternalAlias` for consumer `vite.config.ts` |
+| `frappe-react-ui/vite` | `createFrappeViteConfig` for consumer `vite.config.ts` (plain ESM JS so Node can load it from `node_modules`) |
 
 See [`examples/extension-starter/`](../examples/extension-starter/) for a complete minimal downstream project.
 
@@ -127,9 +128,13 @@ host.shell.configure({
     cssVars: { '--primary': '221 83% 53%', '--primary-foreground': '0 0% 100%' },
     darkCssVars: { '--primary': '217 91% 60%' },
     fontFamily: 'Inter, sans-serif',
+    density: 'compact', // 'comfortable' (default) | 'compact'
+    radius: '0.375rem',
   },
 });
 ```
+
+See [theming.md](./theming.md) for the full token reference, presets, and dark mode.
 
 ---
 

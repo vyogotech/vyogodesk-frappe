@@ -1,0 +1,10 @@
+/*
+ * frappe-react-ui theme preset: compact density (always on).
+ * Usage: import 'frappe-react-ui/styles.css'; import 'frappe-react-ui/themes/compact.css';
+ * For a switchable density use shell.theme.density or <html data-density="compact"> instead.
+ */
+:root {
+  --control-height: 2rem;
+  --table-cell-py: 0.375rem;
+  --section-gap: 1rem;
+}

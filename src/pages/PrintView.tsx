@@ -1,6 +1,6 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import { PrintPreview } from '@/components/print/PrintPreview';
+import { PrintPreview } from '../components/print/PrintPreview';
 
 export const PrintView: React.FC = () => {
   const { doctype, name } = useParams<{ doctype: string; name: string }>();

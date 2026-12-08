@@ -11,7 +11,7 @@
 // re-render forever.
 
 import { useSyncExternalStore } from 'react';
-import { NavRegistry, type NavItem, type NavSlot, type RegisteredPane, type RegisteredSlot } from '@/core/registry/NavRegistry';
+import { NavRegistry, type NavItem, type NavSlot, type RegisteredPane, type RegisteredSlot } from '../core/registry/NavRegistry';
 
 /** Re-renders whenever anything in the registry changes. */
 function useNavVersion(): NavItem[] {

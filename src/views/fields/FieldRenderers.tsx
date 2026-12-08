@@ -1,10 +1,10 @@
 import React from 'react';
-import type { FieldRendererProps, FrappeFieldType } from '@/core/types';
-import { FieldRegistry } from '@/core/registry/FieldRegistry';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
+import type { FieldRendererProps, FrappeFieldType } from '../../core/types';
+import { FieldRegistry } from '../../core/registry/FieldRegistry';
+import { Input } from '../../components/ui/input';
+import { Textarea } from '../../components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { Checkbox } from '../../components/ui/checkbox';
 import { LinkField } from './LinkField';
 import { TableField } from './TableField';
 
@@ -348,7 +348,7 @@ export const RatingField: React.FC<FieldRendererProps<number>> = ({
                 <button
                     key={i}
                     type="button"
-                    className={`text-2xl ${i < rating ? 'text-yellow-500' : 'text-gray-300'}`}
+                    className={`text-2xl ${i < rating ? 'text-warning' : 'text-muted-foreground/40'}`}
                     onClick={() => !disabled && onChange(i + 1)}
                     disabled={disabled || field.read_only}
                 >

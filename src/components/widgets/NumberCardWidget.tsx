@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { getFrappeClient } from '@/lib/api/client';
-import { formatNumber } from '@/lib/format/formatNumber';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Skeleton } from '../ui/skeleton';
+import { getFrappeClient } from '../../lib/api/client';
+import { formatNumber } from '../../lib/format/formatNumber';
 
 interface NumberCardProps {
   cardName: string;

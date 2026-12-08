@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { collectLayoutHiddenFields, evaluateDependsOn, evaluateFieldVisibility } from '../dependsOn';
-import type { DocField } from '@/core/types';
+import type { DocField } from '../../../core/types';
 
 describe('evaluateDependsOn', () => {
   it('returns true when there is no expression', () => {

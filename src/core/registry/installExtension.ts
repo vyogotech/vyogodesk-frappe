@@ -2,7 +2,7 @@
 // degrades to "core UI plus a warning" and never takes down the whole app. Non-negotiable for a
 // plugin ecosystem; this is the mechanism, not just a design intention.
 
-import type { DefinedExtension } from '@/sdk';
+import type { DefinedExtension } from '../../sdk';
 import { createExtensionHost } from './ExtensionHost';
 
 const SUPPORTED_MAJOR = 1;

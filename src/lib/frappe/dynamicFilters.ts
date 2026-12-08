@@ -15,7 +15,7 @@
 // scope. Anything referencing something we can't supply fails closed for that ONE filter (it is
 // dropped, with a warning) rather than taking down the whole chart.
 
-import { getFrappeClient } from '@/lib/api/client';
+import { getFrappeClient } from '../api/client';
 
 interface DynamicFilterContext {
   defaultCompany: string | null;

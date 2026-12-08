@@ -9,10 +9,10 @@ import {
   initializeFrappe,
   STORAGE_KEY_SESSION,
   STORAGE_KEY_URL,
-} from '@/lib/frappe';
-import { __resetRuntimeConfigCache, setRuntimeConfig } from '@/lib/api/config';
+} from '../../lib/frappe';
+import { __resetRuntimeConfigCache, setRuntimeConfig } from '../../lib/api/config';
 
-vi.mock('@/core/registry/discoverExtensions', () => ({
+vi.mock('../../core/registry/discoverExtensions', () => ({
   discoverAndInstallExtensions: vi.fn().mockResolvedValue({ installed: [], skipped: [] }),
 }));
 

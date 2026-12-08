@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { getFrappeClient } from '@/lib/api/client';
-import { buildSidebarTree, type SidebarNode } from '@/lib/frappe/sidebarItems';
+import { getFrappeClient } from '../lib/api/client';
+import { buildSidebarTree, type SidebarNode } from '../lib/frappe/sidebarItems';
 
 export interface WorkspaceShortcut {
   name: string;

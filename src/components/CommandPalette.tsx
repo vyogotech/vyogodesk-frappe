@@ -9,14 +9,14 @@ import {
     CommandGroup,
     CommandItem,
     CommandShortcut,
-} from '@/components/ui/command';
-import { useWorkspaces } from '@/hooks/useWorkspaces';
-import { getFrappeApp } from '@/lib/frappe';
-import { useCommand } from '@/contexts/CommandContext';
-import { useDebounce } from '@/hooks/useDebounce';
-import { useExtensionCommands } from '@/hooks/useRegistry';
-import type { Command } from '@/core/registry/CommandRegistry';
-import { resolveLucideIcon } from '@/lib/icons';
+} from './ui/command';
+import { useWorkspaces } from '../hooks/useWorkspaces';
+import { getFrappeApp } from '../lib/frappe';
+import { useCommand } from '../contexts/CommandContext';
+import { useDebounce } from '../hooks/useDebounce';
+import { useExtensionCommands } from '../hooks/useRegistry';
+import type { Command } from '../core/registry/CommandRegistry';
+import { resolveLucideIcon } from '../lib/icons';
 import {
     FileText,
     LayoutDashboard,

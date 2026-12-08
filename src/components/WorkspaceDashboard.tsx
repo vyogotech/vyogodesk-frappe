@@ -1,16 +1,16 @@
 import React from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Workspace, WorkspaceWidget } from '@/hooks/useWorkspaces';
-import { WorkspaceQuickList } from '@/components/widgets/WorkspaceQuickList';
-import { WorkspaceCard } from '@/components/widgets/WorkspaceCard';
-import { NumberCardWidget } from '@/components/widgets/NumberCardWidget';
-import { ChartWidget } from '@/components/widgets/ChartWidget';
-import { OnboardingWidget } from '@/components/widgets/OnboardingWidget';
-import { resolveLucideIcon } from '@/lib/icons';
-import { decodeHtmlText } from '@/lib/html';
-import { useCustomWidget } from '@/hooks/useRegistry';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
+import { Card, CardContent } from './ui/card';
+import { Button } from './ui/button';
+import { Workspace, WorkspaceWidget } from '../hooks/useWorkspaces';
+import { WorkspaceQuickList } from './widgets/WorkspaceQuickList';
+import { WorkspaceCard } from './widgets/WorkspaceCard';
+import { NumberCardWidget } from './widgets/NumberCardWidget';
+import { ChartWidget } from './widgets/ChartWidget';
+import { OnboardingWidget } from './widgets/OnboardingWidget';
+import { resolveLucideIcon } from '../lib/icons';
+import { decodeHtmlText } from '../lib/html';
+import { useCustomWidget } from '../hooks/useRegistry';
+import { ExtensionErrorBoundary } from '../core/registry/ExtensionErrorBoundary';
 import {
   FileText,
   Users,

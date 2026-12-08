@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { DocInfo } from '@/core/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import { DocInfo } from '../../core/types';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Textarea } from '../ui/textarea';
+import { Badge } from '../ui/badge';
 import { MessageSquare, Paperclip, UserPlus, Tag, Send, File } from 'lucide-react';
-import { getFrappeApp } from '@/lib/frappe';
-import { formatDate } from '@/lib/format/formatDate';
-import { useAuth } from '@/contexts/AuthContext';
+import { getFrappeApp } from '../../lib/frappe';
+import { formatDate } from '../../lib/format/formatDate';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface DocInfoSidebarProps {
   doctype: string;

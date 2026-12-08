@@ -1,23 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { cn } from '../../lib/utils';
+import { Button } from '../../components/ui/button';
 import {
     Command,
     CommandEmpty,
     CommandInput,
     CommandItem,
     CommandList,
-} from '@/components/ui/command';
+} from '../../components/ui/command';
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
-} from '@/components/ui/popover';
-import { useDocumentStore } from '@/store';
-import { FieldRendererProps } from '@/core/types';
-import { getFrappeApp } from '@/lib/frappe';
-import { useDebounce } from '@/hooks/useDebounce';
+} from '../../components/ui/popover';
+import { useDocumentStore } from '../../store';
+import { FieldRendererProps } from '../../core/types';
+import { getFrappeApp } from '../../lib/frappe';
+import { useDebounce } from '../../hooks/useDebounce';
 
 interface LinkOption {
     value: string;
