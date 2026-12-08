@@ -1,18 +1,64 @@
-# frappe-react-ui
+# Vyogo Desk for Frappe (`frappe-react-ui`)
 
-A modern, metadata-driven **React replacement for Frappe Desk** — usable both standalone and as an extensible library platform for vertical Frappe applications.
+A modern, metadata-driven **React + shadcn/ui replacement for Frappe Desk** — usable both standalone and as an extensible library platform for vertical Frappe / ERPNext applications.
 
-Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata to render forms, lists, Single DocTypes, reports, print previews, and workspace dashboards — while letting downstream apps override individual DocTypes, navigation, branding, login flows, and design tokens without forking core code.
+Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata, Frappe v16 Sidebars & Desktop Icons, Dashboards, Script Reports, and Client Scripts — while letting downstream apps override individual DocTypes, navigation, branding, login flows, and design tokens without forking core code.
+
+<p align="center">
+  <img src="docs/screenshots/vyogo-desk-demo.gif" alt="Vyogo Desk for Frappe live walkthrough" width="100%" />
+</p>
+
+> Prefer HD video? See [`docs/screenshots/vyogo-desk-demo.mp4`](docs/screenshots/vyogo-desk-demo.mp4).
+
+---
+
+## Screenshots
+
+### Dashboards & Live Charts (Light & Dark Mode)
+
+| Accounts Dashboard (Light) | Accounts Dashboard (Dark) |
+| :---: | :---: |
+| ![Accounts Dashboard Light](docs/screenshots/01-dashboard-accounts-light.png) | ![Accounts Dashboard Dark](docs/screenshots/03-dashboard-accounts-dark.png) |
+
+| Monthly Trends & Ageing Donuts | Project Summary Stacked Bars |
+| :---: | :---: |
+| ![Accounts Charts & Ageing Donuts](docs/screenshots/02-dashboard-accounts-charts.png) | ![Project Dashboard](docs/screenshots/04-dashboard-project.png) |
+
+### Workspaces, Desktop Apps & Views
+
+| Accounting Workspace & Sidebar | Desktop App Launcher (`/desktop`) |
+| :---: | :---: |
+| ![Accounting Workspace](docs/screenshots/05-workspace-accounting.png) | ![Desktop App Launcher](docs/screenshots/06-desktop-apps.png) |
+
+| List View (shadcn DataTable) | Form View & Desk-Parity Child Grid |
+| :---: | :---: |
+| ![Sales Invoice List](docs/screenshots/07-list-sales-invoice.png) | ![Sales Invoice Form & Items Grid](docs/screenshots/08-form-sales-invoice.png) |
+
+| Task Kanban Board | Script Reports (Compact Filter Bar) |
+| :---: | :---: |
+| ![Task Kanban Board](docs/screenshots/09-kanban-tasks.png) | ![General Ledger Report](docs/screenshots/10-report-general-ledger.png) |
+
+### Diagnostics, Keyboard Navigation & AI
+
+| System Health Report | Command Palette (`⌘K`) |
+| :---: | :---: |
+| ![System Health Report](docs/screenshots/11-system-health-report.png) | ![Command Palette](docs/screenshots/12-command-palette.png) |
+
+| Dockable AI Assistant (`⌘J`) | Login (`login-03`) |
+| :---: | :---: |
+| ![AI Assistant Panel](docs/screenshots/13-ai-assistant.png) | ![Login Screen](docs/screenshots/14-login.png) |
 
 ---
 
 ## Core Capabilities
 
-- **Metadata-Driven Desk Views:** `SmartForm`, `SmartList` (with List / `KanbanView` / `CalendarView` switcher, `/doctype/:doctype/{kanban,calendar}` routes, shared server-side field & date-range filters, and submittable status tabs), `SingleDocType`, `ReportRunner`, `PrintPreview`, and `WorkspaceDashboard` render dynamically from Frappe metadata, with real `reportview.get`, `getdoc`, `savedocs`, `search_link`, and Data Import/Export support.
-- **Reusable Date & View Primitives:** Exports `DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`, `Popover`, `CalendarView`, and `KanbanView` from `frappe-react-ui/ui`, plus view-config and filter helpers from `frappe-react-ui/sdk`.
+- **Metadata-Driven Desk Views:** `SmartForm` (with Desk-parity child-table column & `GridView` width resolution and full Frappe Document Naming support), `SmartList` (List / `KanbanView` / `CalendarView` switcher, `/doctype/:doctype/{kanban,calendar}` routes, shared server-side filters, date ranges, and submittable tabs), `SingleDocType` (including read-only/virtual singles), `ReportRunner` (compact Desk-style filter bar, searchable `Link`/`Dynamic Link`/`MultiSelectList` pickers, clickable Link cells), `PrintPreview`, `WorkspaceDashboard`, `DashboardView`, `DesktopView` (Frappe v16 Desktop App Icons), and `SystemHealthReportView`.
+- **Theme-Driven Charts & Dashboards:** Dedicated `/dashboard/:name` page mirroring Frappe Desk (`get_permitted_cards`, `get_permitted_charts`, Dashboard Switcher, Refresh All) powered by Recharts + shadcn CSS chart tokens (`--chart-1`..`--chart-8`) that automatically adapt between light and dark themes.
+- **Frappe Client Script & Desk Compatibility:** Runs Frappe `Client Script` records (Form + List views), `frappe.ui.form.on`, `frm.set_query`, `frappe.call`, `frappe.set_route`, child-table hooks, and bundled Desk runtime APIs cleanly inside React.
+- **Keyboard-First & AI-Ready:** Global `⌘K` Command Palette, retained workspace context across sidebar navigation, and a switchable/dockable AI Assistant (`hidden` / `panel` / `sidebar` / `floating`, `⌘J`).
 - **Reactive Extension Platform (`ExtensionHost`):** Override DocType Forms/Lists/Prints, set per-DocType default view policies (`default` / `readonly` / `hidden`), register custom field renderers, routes, form buttons & slots, list bulk/row actions, `⌘K` commands, workspace widgets, client script hooks, and shell branding/login/theme.
 - **Library Consumption:** Consumed directly by downstream Vite + Tailwind repos via package exports (`frappe-react-ui`, `/sdk`, `/ui`, `/styles.css`, `/themes/*.css`, `/tailwind-preset`, `/vite`). See [`examples/extension-starter/`](examples/extension-starter/).
-- **Design Tokens & Theming:** Full CSS variable token system (shadcn base palette, status tones, Frappe Desk indicator palette, comfortable/compact density, `--font-sans`) with optional presets (`themes/blue.css`, `themes/compact.css`) and a CI check (`npm run lint:colors`) blocking hardcoded palette classes outside `components/ui`.
+- **Design Tokens & Theming:** Full CSS variable token system (light default + dark mode, shadcn base palette, status tones, Frappe Desk indicator palette, comfortable/compact density, `--font-sans`) with optional presets (`themes/blue.css`, `themes/compact.css`) and a CI check (`npm run lint:colors`) blocking hardcoded palette classes outside `components/ui`.
 - **Flexible Deployment & Auth:** Supports runtime `/config.json` (`backendUrl`, `lockBackendUrl`), same-origin reverse-proxy/Kong deployments, cookie-first sessions (`AuthContext.establishSession` for social/SSO/custom auth), and rootless Podman `Containerfile` builds.
 
 ---
@@ -39,12 +85,22 @@ Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-
 
 ## Getting Started (Standalone Desk)
 
-### Prerequisites
+### Option A: Zero-Build Live ERPNext v16 Stack (Podman Compose)
 
-- **Node.js 22+** (`jsdom` v30 / `undici` v8 require Node 22.22+ or 24+)
-- A running Frappe instance (see [Running Against a Live Bench](docs/agent-rules/run-against-bench.md))
+Spin up both Frappe/ERPNext v16 (`http://localhost:8000`) and Vyogo Desk (`http://localhost:5173`) in one command:
 
-### Install & Run
+```bash
+git clone https://github.com/vyogotech/frappe-react-ui.git
+cd frappe-react-ui
+
+podman compose up
+```
+
+Then open **http://localhost:5173** and sign in with `Administrator` / `admin`.
+
+### Option B: Local Node.js Dev Server
+
+**Prerequisites:** Node.js 22+ and a running Frappe instance (see [Running Against a Live Bench](docs/agent-rules/run-against-bench.md)).
 
 ```bash
 git clone https://github.com/vyogotech/frappe-react-ui.git
@@ -145,10 +201,10 @@ src/
 │   └── types/               # Strict Frappe & framework TypeScript contracts
 ├── controllers/             # FormController & ListController (SMVC)
 ├── views/                   # SmartForm, SmartList, SingleDocType, FieldRenderers
-├── components/              # App shell, WorkspaceDashboard, PrintPreview, ReportRunner, StatusBadge, shadcn/ui
+├── components/              # App shell, WorkspaceDashboard, DashboardView, DesktopView, SystemHealthReportView, PrintPreview, ReportRunner, shadcn/ui
 ├── contexts/                # AuthContext (establishSession, cookie-first auth), CommandContext
-├── hooks/                   # useRegistry, useShellConfig, useNavRegistry, useWorkspaces, controllers
-└── lib/                     # FrappeClient, runtime config, TanStack Query hooks, indicator/theme helpers
+├── hooks/                   # useRegistry, useShellConfig, useNavRegistry, useWorkspaces, useDesktopIcons, controllers
+└── lib/                     # FrappeClient, DeskRuntime, Client Scripts, runtime config, TanStack Query hooks, indicator/theme helpers
 ```
 
 ---
