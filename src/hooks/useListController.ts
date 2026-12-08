@@ -49,7 +49,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
             const docMeta = await controller.loadMeta();
             setMeta(docMeta);
 
-            if (autoLoad) {
+            if (autoLoad && !docMeta?.issingle) {
                 await controller.load({ pageSize });
             }
         };

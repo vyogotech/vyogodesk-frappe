@@ -3,11 +3,12 @@ import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Dashboard from '../Dashboard';
+import { WorkspaceDashboard } from '../WorkspaceDashboard';
 import { NumberCardWidget } from '../widgets/NumberCardWidget';
 import { ChartWidget } from '../widgets/ChartWidget';
 import { OnboardingWidget } from '../widgets/OnboardingWidget';
 import { QuickListWidget } from '../widgets/QuickListWidget';
+import type { Workspace } from '@/hooks/useWorkspaces';
 
 vi.mock('@/lib/frappe', () => ({
   getFrappeApp: () => ({
@@ -34,18 +35,32 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 
 describe('Wave 2D: De-faking Shell & Widgets', () => {
-  it('Dashboard renders new Shadcn layout with SectionCards', async () => {
+  const mockWorkspace: Workspace = {
+    name: 'Home',
+    label: 'Home',
+    shortcuts: [{ name: 'Sales Order', label: 'Sales Order' }],
+    widgets: [
+      {
+        id: 'w1',
+        type: 'shortcut',
+        data: { shortcut_name: 'Sales Order', label: 'Sales Order', col: 4 }
+      }
+    ],
+    links: [],
+    cards: [{ label: 'Sales', links: [{ label: 'Sales Orders', link_type: 'DocType', link_to: 'Sales Order', type: 'Link' }] }],
+    quickLists: [],
+    sidebarTree: [],
+  };
+
+  it('WorkspaceDashboard renders shortcuts', async () => {
     render(
       <MemoryRouter>
-        <Dashboard />
+        <WorkspaceDashboard workspace={mockWorkspace} onShortcutClick={vi.fn()} />
       </MemoryRouter>
     );
 
-    const revenue = await screen.findByText('Total Revenue');
-    expect(revenue).toBeDefined();
-    
-    const customers = await screen.findByText('New Customers');
-    expect(customers).toBeDefined();
+    const shortcut = await screen.findByText('Sales Order');
+    expect(shortcut).toBeDefined();
   });
 
   it('NumberCardWidget renders without Math.random() trends', async () => {

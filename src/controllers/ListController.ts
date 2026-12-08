@@ -108,7 +108,16 @@ export class ListController {
         this.setState({ isLoading: true, error: null });
 
         try {
-            await this.loadMeta();
+            const meta = await this.loadMeta();
+            if (meta?.issingle) {
+                this.setState({
+                    data: [],
+                    total: 0,
+                    hasMore: false,
+                    isLoading: false,
+                });
+                return;
+            }
 
             const frappeFilters: FrappeFilter[] | undefined = filters?.map((f) => [f.fieldname, f.operator, f.value]);
 

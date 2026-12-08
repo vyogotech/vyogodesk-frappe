@@ -91,7 +91,7 @@ export function CommandPalette() {
         try {
             const response = await frappe.call('frappe.client.get_list', {
                 doctype: 'DocType',
-                filters: { istable: 0, issingle: 0 },
+                filters: { istable: 0 },
                 fields: ['name', 'module'],
                 limit_page_length: 10,
                 order_by: 'modified desc'

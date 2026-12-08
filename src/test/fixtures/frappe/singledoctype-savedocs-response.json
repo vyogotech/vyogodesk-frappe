@@ -1,0 +1,72 @@
+{
+  "docs": [
+    {
+      "name": "System Settings",
+      "doctype": "System Settings",
+      "owner": "Administrator",
+      "creation": "2026-08-01 10:00:00.000000",
+      "modified": "2026-08-16 12:05:00.000000",
+      "modified_by": "Administrator",
+      "docstatus": 0,
+      "idx": 0,
+      "system_name": "Updated System Name",
+      "time_zone": "UTC",
+      "language": "en",
+      "date_format": "yyyy-mm-dd",
+      "session_expiry": "48",
+      "allow_consecutive_login_attempts": 3,
+      "enable_two_factor_auth": 0,
+      "force_user_to_reset_password": 1,
+      "backup_limit": 15,
+      "setup_complete": 1
+    }
+  ],
+  "docinfo": {
+    "user_info": {
+      "Administrator": {
+        "fullname": "Administrator",
+        "image": null,
+        "name": "Administrator",
+        "email": "admin@example.com",
+        "time_zone": "Asia/Kolkata"
+      }
+    },
+    "comments": [],
+    "shared": [],
+    "assignment_logs": [],
+    "attachment_logs": [],
+    "info_logs": [],
+    "like_logs": [],
+    "workflow_logs": [],
+    "doctype": "System Settings",
+    "name": "System Settings",
+    "attachments": [],
+    "communications": [],
+    "automated_messages": [],
+    "versions": [],
+    "assignments": [],
+    "permissions": {
+      "select": 1,
+      "read": 1,
+      "write": 1,
+      "create": 0,
+      "delete": 0,
+      "submit": 0,
+      "cancel": 0,
+      "amend": 0,
+      "print": 1,
+      "email": 1,
+      "report": 0,
+      "import": 0,
+      "export": 0,
+      "share": 0
+    },
+    "views": [],
+    "additional_timeline_content": [],
+    "milestones": [],
+    "is_document_followed": null,
+    "tags": "",
+    "document_email": null
+  },
+  "_server_messages": "[\"{\\\"message\\\": \\\"Saved\\\", \\\"indicator\\\": \\\"green\\\"}\"]"
+}

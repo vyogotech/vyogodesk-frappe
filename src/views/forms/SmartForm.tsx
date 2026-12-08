@@ -27,6 +27,7 @@ import { NumberCardWidget } from '@/components/widgets/NumberCardWidget';
 import { FormStoreProvider } from '@/store/formStore';
 import { getFrappeClient } from '@/lib/api/client';
 import type { FormControllerImpl } from '@/controllers/FormController';
+import { SingleDocType } from '@/views/single';
 
 /**
  * SmartForm - SMVC-based dynamic form component
@@ -46,7 +47,7 @@ const SmartForm: React.FC<{ doctype?: string; name?: string; onClose?: () => voi
     // Check for custom form component
     const CustomForm = doctype ? DocTypeRegistry.getForm(doctype) : undefined;
     if (CustomForm) {
-        // @ts-ignore - custom forms may not yet support onClose prop
+        // @ts-expect-error - custom forms may not yet support onClose prop
         return <CustomForm doctype={doctype!} name={name} onClose={onClose} />;
     }
 
@@ -168,6 +169,10 @@ const DefaultForm: React.FC<DefaultFormProps> = ({ doctype, name, onClose }) => 
 
     if (isLoading) {
         return <FormSkeleton />;
+    }
+
+    if (meta && meta.issingle) {
+        return <SingleDocType doctype={doctype} onClose={onClose} />;
     }
 
     if (!meta || !doc) {
