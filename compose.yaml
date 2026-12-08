@@ -1,0 +1,56 @@
+# Local development stack: frappe-react-ui (Vite HMR, mounted volume — no image build)
+# + Frappe/ERPNext SNE backend.
+#
+# Start:
+#   podman compose up
+#
+# Open http://localhost:5173 and sign in with:
+#   Username: Administrator
+#   Password: admin
+# (Instance URL is pre-wired same-origin via Vite's proxy to the frappe service.)
+#
+# Apple Silicon note: if sne-version-16 hits the intermittent Redis startup race
+# under Podman (see docs/agent-rules/run-against-bench.md), override the image:
+#   FRAPPE_SNE_IMAGE=docker.io/vyogo/erpnext:sne-postgres-develop podman compose up
+
+services:
+  frappe:
+    image: ${FRAPPE_SNE_IMAGE:-docker.io/vyogo/erpnext:sne-version-16}
+    ports:
+      - "${FRAPPE_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://127.0.0.1:8000/api/method/ping >/dev/null || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 15s
+
+  ui:
+    image: docker.io/library/node:22-alpine
+    working_dir: /app
+    depends_on:
+      - frappe
+    ports:
+      - "${UI_PORT:-5173}:5173"
+    environment:
+      VITE_BACKEND_PROXY_TARGET: "http://frappe:8000"
+      VITE_SOCKETIO_PROXY_TARGET: "http://frappe:9000"
+      VITE_BACKEND_URL: ""
+      VITE_LOCK_BACKEND_URL: "true"
+    volumes:
+      - .:/app
+      # Keep Linux container node_modules separate from host node_modules (persisted across restarts).
+      - ui_node_modules:/app/node_modules
+    command: >
+      sh -c '
+        LOCK_HASH=$$(sha256sum package-lock.json | cut -d" " -f1);
+        if [ ! -f node_modules/.lockhash ] || [ "$$(cat node_modules/.lockhash)" != "$$LOCK_HASH" ]; then
+          npm ci --no-audit --no-fund && printf "%s" "$$LOCK_HASH" > node_modules/.lockhash;
+        fi &&
+        exec npm run dev
+      '
+
+volumes:
+  ui_node_modules:

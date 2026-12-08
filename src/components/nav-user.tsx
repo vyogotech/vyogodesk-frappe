@@ -1,11 +1,11 @@
-"use client"
-
+import * as React from "react"
+import { useNavigate } from "react-router-dom"
 import {
-  BellIcon,
-  CreditCardIcon,
-  LogOutIcon,
-  MoreVerticalIcon,
-  UserCircleIcon,
+  ChevronsUpDown,
+  LogOut,
+  Moon,
+  Sun,
+  User as UserIcon,
 } from "lucide-react"
 
 import {
@@ -14,6 +14,8 @@ import {
   AvatarImage,
 } from "./ui/avatar"
 import { useAuth } from "../contexts/AuthContext"
+import { useShellConfig } from "../hooks/useShellConfig"
+import { useUIStore } from "../store/uiStore"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,10 +32,18 @@ import {
   useSidebar,
 } from "./ui/sidebar"
 
+function getUserInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "U"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
 export function NavUser({
   user,
 }: {
   user: {
+    id?: string
     name: string
     email: string
     avatar: string
@@ -41,6 +51,10 @@ export function NavUser({
 }) {
   const { isMobile } = useSidebar()
   const { logout } = useAuth()
+  const { theme, setTheme } = useUIStore()
+  const shell = useShellConfig()
+  const navigate = useNavigate()
+  const initials = getUserInitials(user.name)
 
   return (
     <SidebarMenu>
@@ -51,17 +65,19 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg grayscale">
+              <Avatar className="size-8 rounded-lg">
                 <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg">CN</AvatarFallback>
+                <AvatarFallback className="rounded-lg text-xs font-medium">
+                  {initials}
+                </AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{user.name}</span>
+                <span className="truncate font-semibold">{user.name}</span>
                 <span className="truncate text-xs text-muted-foreground">
                   {user.email}
                 </span>
               </div>
-              <MoreVerticalIcon className="ml-auto size-4" />
+              <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -72,12 +88,14 @@ export function NavUser({
           >
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                <Avatar className="h-8 w-8 rounded-lg">
+                <Avatar className="size-8 rounded-lg">
                   <AvatarImage src={user.avatar} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">CN</AvatarFallback>
+                  <AvatarFallback className="rounded-lg text-xs font-medium">
+                    {initials}
+                  </AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{user.name}</span>
+                  <span className="truncate font-semibold">{user.name}</span>
                   <span className="truncate text-xs text-muted-foreground">
                     {user.email}
                   </span>
@@ -86,23 +104,45 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <UserCircleIcon />
-                Account
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCardIcon />
-                Billing
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <BellIcon />
-                Notifications
+              {shell.userMenuItems?.length ? (
+                shell.userMenuItems.map((item, idx) => (
+                  <DropdownMenuItem
+                    key={`${item.label}-${idx}`}
+                    onClick={item.onClick}
+                    className={
+                      item.destructive
+                        ? "text-destructive focus:text-destructive"
+                        : undefined
+                    }
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </DropdownMenuItem>
+                ))
+              ) : (
+                <DropdownMenuItem
+                  onClick={() =>
+                    navigate(`/doctype/User/${encodeURIComponent(user.id || user.name)}`)
+                  }
+                >
+                  <UserIcon />
+                  <span>My Profile</span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              >
+                {theme === "dark" ? <Sun /> : <Moon />}
+                <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={logout}>
-              <LogOutIcon />
-              Log out
+            <DropdownMenuItem
+              onClick={logout}
+              className="text-destructive focus:text-destructive"
+            >
+              <LogOut />
+              <span>Log out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

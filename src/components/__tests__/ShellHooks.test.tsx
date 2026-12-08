@@ -58,9 +58,19 @@ vi.mock('../nav-user', () => ({
   NavUser: ({ user }: { user: { name: string } }) => <div data-testid="nav-user">{user.name}</div>,
 }));
 
-vi.mock('../../store/uiStore', () => ({
-  useUIStore: () => ({ theme: 'light', setTheme: vi.fn() }),
-}));
+vi.mock('../../store/uiStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../store/uiStore')>();
+  return {
+    ...actual,
+    useUIStore: () => ({
+      theme: 'light',
+      setTheme: vi.fn(),
+      aiMode: 'hidden',
+      aiModeUserSet: false,
+      toggleAiAssistant: vi.fn(),
+    }),
+  };
+});
 
 describe('Phase 2 Shell Hooks Integration', () => {
   beforeEach(() => {
@@ -135,8 +145,8 @@ describe('Phase 2 Shell Hooks Integration', () => {
     expect(screen.getByPlaceholderText('https://your-instance.erpnext.com')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Enter your username')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign In to Dashboard' })).toBeInTheDocument();
-    expect(screen.getByText('Enterprise Access')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByText('Vyogo Desk for Frappe')).toBeInTheDocument();
     unlocked.unmount();
 
     // Locked deployment with custom branding
@@ -168,7 +178,7 @@ describe('Phase 2 Shell Hooks Integration', () => {
 
     await user.type(screen.getByPlaceholderText('Enter your username'), 'alice');
     await user.type(screen.getByPlaceholderText('••••••••'), 'secret');
-    await user.click(screen.getByRole('button', { name: 'Sign In to Dashboard' }));
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith('alice', 'secret', 'https://locked.acme.com');

@@ -10,7 +10,7 @@
  * we call the same backend APIs directly via our Frappe client.
  */
 
-import { getFrappeClient } from '../api/client';
+import { getReportFilterDefs } from './reportScript';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -28,22 +28,36 @@ export interface ReportFilterDef {
 
 // ---------------------------------------------------------------------------
 // Equivalent of frappe.report_utils.get_report_filters(report_name)
-//
-// Frappe Desk does:
-//   frappe.xcall("frappe.desk.query_report.get_script", { report_name })
-//     .then(r => { frappe.dom.eval(r.script); ... return r.filters })
-//
-// We skip the eval (we don't have frappe globals), and directly use r.filters
-// which the backend already pre-computes with server-side defaults.
+// Uses `getReportFilterDefs` so both server-parsed AND Script Report JS filter
+// definitions return their real fresh defaults.
 // ---------------------------------------------------------------------------
 export async function getReportFilters(reportName: string): Promise<ReportFilterDef[]> {
-  const client = getFrappeClient();
   try {
-    const r = await client.call<any>('frappe.desk.query_report.get_script', {
-      report_name: reportName,
-    });
-    // r.filters is the pre-parsed filter array with default values from the server
-    return r?.filters || [];
+    return (await getReportFilterDefs(reportName)) as ReportFilterDef[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Parses `filters_json` as Frappe's native filter-tuple array (`[[doctype, field, op, val], ...]`)
+ * required by `frappe.desk.doctype.dashboard_chart.dashboard_chart.get`, which calls
+ * `filters.append([chart.document_type, "docstatus", "<", 2])` and throws AttributeError on dicts.
+ */
+export function getFilterTuples(chartDoc: { filters_json?: string; document_type?: string }): unknown[][] {
+  try {
+    const raw = chartDoc.filters_json;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is unknown[] => Array.isArray(item) && item.length >= 3);
+    }
+    if (parsed && typeof parsed === 'object' && chartDoc.document_type) {
+      return Object.entries(parsed as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [chartDoc.document_type, k, '=', v]);
+    }
+    return [];
   } catch {
     return [];
   }

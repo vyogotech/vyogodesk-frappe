@@ -109,7 +109,7 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
 
     if (!meta || !doc) {
         return (
-            <div className="p-6 max-w-4xl mx-auto">
+            <div className="w-full p-6 max-w-4xl mx-auto">
                 <Card className="border-destructive/30 shadow-sm">
                     <CardHeader className="text-center pb-2">
                         <AlertCircle className="w-10 h-10 text-destructive mx-auto mb-2" />

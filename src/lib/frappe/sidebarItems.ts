@@ -86,9 +86,8 @@ export function routeForSidebarItem(row: SidebarItemRow): string | null {
     case 'Workspace':
       return target ? `/workspace/${target}` : null;
     case 'Dashboard':
-      // SmartForm special-cases the Dashboard doctype and renders the record's charts and number
-      // cards (DashboardPreview), so this is a real destination rather than a consolation prize.
-      return target ? `/doctype/Dashboard/${target}` : null;
+      // Mirror Frappe Desk's `/app/dashboard-view/<name>` page via dedicated DashboardView.
+      return target ? `/dashboard/${target}` : null;
     case 'URL':
       return row.url?.trim() || null;
     default:
@@ -151,4 +150,24 @@ export function buildSidebarTree(rows: readonly SidebarItemRow[]): SidebarNode[]
   }
 
   return tree;
+}
+
+function safeDecodePath(path: string): string {
+  try {
+    return decodeURIComponent(path).replace(/\/+$/, '');
+  } catch {
+    return path.replace(/\/+$/, '');
+  }
+}
+
+/**
+ * Matches a React Router `pathname` (percent-encoded, possibly pointing at a child record such as
+ * `/doctype/Sales%20Invoice/SINV-001`) against a sidebar item's route (`/doctype/Sales Invoice`).
+ */
+export function matchesNavRoute(pathname: string, route: string | null): boolean {
+  if (!route || /^https?:\/\//i.test(route)) return false;
+  const current = safeDecodePath(pathname);
+  const target = safeDecodePath(route);
+  if (!target) return false;
+  return current === target || current.startsWith(`${target}/`);
 }

@@ -31,13 +31,22 @@ function loadContext(): Promise<DynamicFilterContext> {
   contextPromise = (async () => {
     const client = getFrappeClient();
 
-    const [company, fiscalYear] = await Promise.all([
+    const [globalCompany, firstCompany, activeFiscalYear, latestFiscalYear] = await Promise.all([
       client
         .call<{ default_company?: string }>('frappe.client.get_value', {
           doctype: 'Global Defaults',
           fieldname: 'default_company',
         })
         .then((r) => r?.default_company ?? null)
+        .catch(() => null),
+      client
+        .call<{ name: string }[]>('frappe.client.get_list', {
+          doctype: 'Company',
+          fields: ['name'],
+          order_by: 'creation asc',
+          limit_page_length: 1,
+        })
+        .then((rows) => rows?.[0]?.name ?? null)
         .catch(() => null),
       // erpnext.utils.get_fiscal_year() resolves to the fiscal year containing today.
       client
@@ -53,9 +62,21 @@ function loadContext(): Promise<DynamicFilterContext> {
         })
         .then((rows) => rows?.[0]?.name ?? null)
         .catch(() => null),
+      client
+        .call<{ name: string }[]>('frappe.client.get_list', {
+          doctype: 'Fiscal Year',
+          fields: ['name'],
+          order_by: 'year_end_date desc',
+          limit_page_length: 1,
+        })
+        .then((rows) => rows?.[0]?.name ?? null)
+        .catch(() => null),
     ]);
 
-    return { defaultCompany: company, currentFiscalYear: fiscalYear };
+    return {
+      defaultCompany: globalCompany || firstCompany || null,
+      currentFiscalYear: activeFiscalYear || latestFiscalYear || null,
+    };
   })();
 
   return contextPromise;
@@ -95,6 +116,7 @@ export function resetDynamicFilterContext(): void {
 
 function buildScope(ctx: DynamicFilterContext) {
   const fiscalYear = ctx.currentFiscalYear;
+  const todayStr = () => new Date().toISOString().slice(0, 10);
   const frappe = {
     defaults: {
       get_user_default: (key?: string) =>
@@ -105,8 +127,21 @@ function buildScope(ctx: DynamicFilterContext) {
     sys_defaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany },
     boot: { sysdefaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany } },
     datetime: {
-      now_date: () => new Date().toISOString().slice(0, 10),
-      get_today: () => new Date().toISOString().slice(0, 10),
+      now_date: todayStr,
+      nowdate: todayStr,
+      get_today: todayStr,
+      month_start: () => `${todayStr().slice(0, 7)}-01`,
+      year_start: () => `${todayStr().slice(0, 4)}-01-01`,
+      add_months: (date: string, months: number) => {
+        const d = new Date(date || todayStr());
+        d.setMonth(d.getMonth() + (Number(months) || 0));
+        return d.toISOString().slice(0, 10);
+      },
+      add_days: (date: string, days: number) => {
+        const d = new Date(date || todayStr());
+        d.setDate(d.getDate() + (Number(days) || 0));
+        return d.toISOString().slice(0, 10);
+      },
     },
   };
 
@@ -115,6 +150,46 @@ function buildScope(ctx: DynamicFilterContext) {
   const erpnext = { utils: { get_fiscal_year: () => fiscalYear } };
 
   return { names: ['frappe', 'erpnext'], values: [frappe, erpnext] };
+}
+
+/**
+ * Evaluates tuple-shaped `dynamic_filters_json` used by standard `Count`/`Sum`/`Group By` charts:
+ * `[["Sales Invoice", "company", "=", "frappe.defaults.get_user_default(\"Company\")"]]`.
+ */
+export async function resolveDynamicFilterTuples(
+  dynamicFiltersJson: string | undefined | null
+): Promise<unknown[][]> {
+  if (!dynamicFiltersJson) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(dynamicFiltersJson);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return [];
+
+  const ctx = await loadContext();
+  const { names, values } = buildScope(ctx);
+  const resolved: unknown[][] = [];
+
+  for (const tuple of parsed) {
+    if (!Array.isArray(tuple) || tuple.length < 4) continue;
+    const expr = tuple[3];
+    if (typeof expr !== 'string' || !expr.trim()) continue;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval
+      const fn = new Function(...names, `"use strict"; return (${expr});`);
+      const val = fn(...values);
+      if (val !== undefined && val !== null && val !== '') {
+        resolved.push([tuple[0], tuple[1], tuple[2], val]);
+      }
+    } catch (error) {
+      console.warn(`[dynamicFilters] Could not resolve tuple filter (${expr}) — skipping.`, error);
+    }
+  }
+
+  return resolved;
 }
 
 /**

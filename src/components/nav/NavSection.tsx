@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, Folder } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '../ui/sidebar';
+import {
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+} from '../ui/sidebar';
+import { resolveLucideIcon } from '../../lib/icons';
 import type { SidebarSectionNode } from '../../lib/frappe/sidebarItems';
 import { NavLinkRow } from './NavLinkRow';
 
@@ -13,53 +18,60 @@ interface NavSectionProps {
 }
 
 /**
- * One collapsible group (Desk's "Section Break" with indent=1 — a clickable row with a chevron,
- * children indented beneath).
- *
- * Initial state comes from Frappe's `keep_closed`, which is set on 29 of 32 sections on this
- * bench, so most groups start collapsed exactly as they do in Desk. The one override: a section
- * holding the active route opens, otherwise navigating to a page would leave its own nav entry
- * hidden.
+ * Standard shadcn sidebar-07 collapsible navigation group using Collapsible +
+ * SidebarMenuButton + SidebarMenuSub.
  */
 export function NavSection({ section, containsActiveRoute, currentPath }: NavSectionProps) {
   const [open, setOpen] = useState(() => containsActiveRoute || !section.keepClosed);
 
-  // A non-collapsible section renders as a plain heading with its items always visible.
+  useEffect(() => {
+    if (containsActiveRoute) {
+      setOpen(true);
+    }
+  }, [containsActiveRoute]);
+
+  const SectionIcon = resolveLucideIcon(section.icon, Folder);
+
   if (!section.collapsible) {
     return (
-      <div className="mt-2">
-        <div className="px-2 py-1 text-xs font-medium text-sidebar-foreground/60">{section.label}</div>
-        <SidebarMenu>
-          {section.items.map((item, i) => (
-            <NavLinkRow key={`${item.label}-${i}`} item={item} currentPath={currentPath} />
-          ))}
-        </SidebarMenu>
-      </div>
+      <SidebarMenuItem>
+        <div className="px-2 pt-3 pb-1 text-xs font-medium text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
+          {section.label}
+        </div>
+        {section.items.length > 0 && (
+          <SidebarMenuSub>
+            {section.items.map((item, i) => (
+              <NavLinkRow key={`${item.label}-${i}`} item={item} currentPath={currentPath} subItem />
+            ))}
+          </SidebarMenuSub>
+        )}
+      </SidebarMenuItem>
     );
   }
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="group/section">
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <CollapsibleTrigger asChild>
-            <SidebarMenuButton className="font-medium">
-              <span className="flex-1 text-left truncate">{section.label}</span>
-              <ChevronRight
-                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
-              />
-            </SidebarMenuButton>
-          </CollapsibleTrigger>
-        </SidebarMenuItem>
-      </SidebarMenu>
-
-      <CollapsibleContent>
-        <SidebarMenu className="ml-3 border-l border-sidebar-border pl-1">
-          {section.items.map((item, i) => (
-            <NavLinkRow key={`${item.label}-${i}`} item={item} currentPath={currentPath} />
-          ))}
-        </SidebarMenu>
-      </CollapsibleContent>
+    <Collapsible
+      asChild
+      open={open}
+      onOpenChange={setOpen}
+      className="group/collapsible"
+    >
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton tooltip={section.label}>
+            <SectionIcon />
+            <span>{section.label}</span>
+            <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {section.items.map((item, i) => (
+              <NavLinkRow key={`${item.label}-${i}`} item={item} currentPath={currentPath} subItem />
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
     </Collapsible>
   );
 }

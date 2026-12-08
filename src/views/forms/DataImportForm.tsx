@@ -187,7 +187,7 @@ const DataImportForm: React.FC<DataImportFormProps> = ({ name, onClose }) => {
 
   return (
     <FormStoreProvider value={store}>
-      <div className="p-8 max-w-4xl mx-auto space-y-6">
+      <div className="flex w-full flex-col gap-6 p-4 md:p-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={goBack}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back

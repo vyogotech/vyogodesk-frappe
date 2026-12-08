@@ -1,10 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { getFrappeClient } from '../lib/api/client';
-import { buildSidebarTree, type SidebarNode } from '../lib/frappe/sidebarItems';
+import {
+  buildSidebarTree,
+  type SidebarItemRow,
+  type SidebarNode,
+} from '../lib/frappe/sidebarItems';
 
 export interface WorkspaceShortcut {
   name: string;
   label: string;
+  type?: string;
   link_to?: string;
   icon?: string;
 }
@@ -48,9 +53,9 @@ export interface Workspace {
   links: WorkspaceLink[];
   cards: WorkspaceCardGroup[];
   quickLists: WorkspaceQuickList[];
-  /** `sidebar_items` as the nav panel renders it: top-level entries plus collapsible sections,
-   *  built by the Desk-faithful parser in lib/frappe/sidebarItems.ts. `shortcuts` remains the
-   *  older flat DocType-only view, kept for existing consumers. */
+  /** Sidebar navigation tree for this workspace: top-level links plus collapsible sections,
+   *  resolved from Frappe v17 `Workspace.sidebar_items`, Frappe v16 `Sidebar` DocType, or
+   *  synthesized from Frappe v15 `Workspace.shortcuts` + `Workspace.links` Card Breaks. */
   sidebarTree: SidebarNode[];
 }
 
@@ -74,21 +79,20 @@ interface WorkspaceListRow {
   module?: string;
   parent_page?: string | null;
   public?: 0 | 1;
+  is_hidden?: 0 | 1;
   sequence_id?: number;
 }
 
-interface SidebarItemRow {
+interface WorkspaceShortcutRow {
   idx?: number;
-  type?: string;
   label?: string;
-  link_type?: string;
+  type?: string;
   link_to?: string;
   icon?: string;
+  url?: string;
 }
 
-/** Row of Workspace's `quick_lists` child table (doctype: "Workspace Quick List", istable=1).
- *  The content block only stores a `quick_list_name`, which is this row's `label` — the actual
- *  target doctype and filters live here. */
+/** Row of Workspace's `quick_lists` child table (doctype: "Workspace Quick List", istable=1). */
 interface WorkspaceQuickListRow {
   label?: string;
   document_type?: string;
@@ -108,45 +112,156 @@ interface WorkspaceLinkRow {
   link_count?: number;
 }
 
+interface SidebarListRow {
+  name: string;
+  title?: string;
+  module?: string;
+  header_icon?: string;
+}
+
+interface ResolvedSidebarDoc {
+  name: string;
+  title?: string;
+  module?: string;
+  items: SidebarItemRow[];
+}
+
 /**
- * Real Workspace navigation + dashboard content (per user request: "reuse Workspace and
- * Dashboards from Frappe"), replacing a call to `frappe.desk.desktop.get_workspace_sidebar_items`
- * — a method that does not exist on this (or any) Frappe version, confirmed live
- * (ValidationError: "module 'frappe.desk.desktop' has no attribute
- * 'get_workspace_sidebar_items'"). It failed silently into an empty sidebar because the catch
- * block only logged, never surfaced the error.
- *
- * There is no boot RPC (see docs/agent-rules/frappe-api.md), so this app can't read
- * `frappe.boot.sidebar_pages` the way real Desk does — it has to ask for the same data directly:
- * `Workspace` (top-level ones: `parent_page` falsy) via `frappe.client.get_list`, then each
- * workspace's full doc via `getDoc` (verified live: `frappe.client.get_list` queried directly
- * against the `Workspace Sidebar Item` child doctype silently drops fields and returns garbage
- * in this Frappe build — `getDoc`, which fetches the whole parent document, does not have that
- * problem). `sidebar_items` (a child table) drives the sidebar's shortcut links; `content` (a
- * plain field, free in the same request) is the existing widget-driven dashboard body that
- * WorkspaceDashboard.tsx already renders — both come from one round trip per workspace.
- *
- * Scope: public, top-level workspaces only — not yet nested workspace hierarchy or private
- * per-user workspaces. Section Break grouping and every link type ARE handled now, by
- * `buildSidebarTree` (see `sidebarTree`); `shortcuts` keeps the older DocType-only flat shape.
- *
- * Cached via TanStack Query because this is an N+1 (one `get_list` plus one `getDoc` per
- * workspace — 25 on this bench) and there are several independent callers (AppSidebar, the nav
- * panes, WorkspaceView, HomeRedirect, CommandPalette). Without a shared cache each mount refetched
- * the lot.
+ * Fetches Frappe v16 `Sidebar` documents (where Desk stores module navigation trees).
+ * Gracefully returns empty lookup maps on Frappe v15 / v17 or benches without `Sidebar` read access.
  */
-async function fetchWorkspaces(): Promise<Workspace[]> {
+async function fetchModuleSidebars(): Promise<{
+  byName: Map<string, ResolvedSidebarDoc>;
+  byModule: Map<string, ResolvedSidebarDoc>;
+}> {
+  const byName = new Map<string, ResolvedSidebarDoc>();
+  const byModule = new Map<string, ResolvedSidebarDoc>();
   const client = getFrappeClient();
 
-  const pages = await client.call<WorkspaceListRow[]>('frappe.client.get_list', {
-    doctype: 'Workspace',
-    fields: ['name', 'title', 'icon', 'module', 'parent_page', 'public', 'sequence_id'],
-    filters: { public: 1 },
-    order_by: 'sequence_id asc',
-    limit_page_length: 0,
-  });
+  try {
+    const rows = await client.call<SidebarListRow[]>('frappe.client.get_list', {
+      doctype: 'Sidebar',
+      fields: ['name', 'title', 'module', 'header_icon'],
+      limit_page_length: 0,
+    });
 
-  const topLevel = pages.filter((p) => !p.parent_page);
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { byName, byModule };
+    }
+
+    await Promise.all(
+      rows.map(async (row) => {
+        try {
+          const { doc } = await client.getDoc('Sidebar', row.name);
+          const raw = doc as unknown as {
+            title?: string;
+            module?: string;
+            items?: SidebarItemRow[];
+          };
+          const items = Array.isArray(raw.items) ? raw.items : [];
+          if (items.length === 0) return;
+
+          const entry: ResolvedSidebarDoc = {
+            name: row.name,
+            title: raw.title || row.title || row.name,
+            module: raw.module || row.module,
+            items,
+          };
+          byName.set(entry.name.toLowerCase(), entry);
+          if (entry.title) byName.set(entry.title.toLowerCase(), entry);
+          if (entry.module) byModule.set(entry.module.toLowerCase(), entry);
+        } catch {
+          // One unreadable Sidebar doc should not block other modules.
+        }
+      })
+    );
+  } catch {
+    // Frappe v15 / v17 or benches without the `Sidebar` DocType fall through cleanly.
+  }
+
+  return { byName, byModule };
+}
+
+/**
+ * Synthesizes Desk-compatible `SidebarItemRow[]` from a Workspace's `shortcuts` and `links`
+ * Card Break groups when neither `Workspace.sidebar_items` (v17) nor `Sidebar.items` (v16) exist.
+ */
+function buildFallbackSidebarRows(
+  workspaceShortcuts: readonly WorkspaceShortcutRow[],
+  cards: readonly WorkspaceCardGroup[]
+): SidebarItemRow[] {
+  const rows: SidebarItemRow[] = [];
+  let idx = 1;
+
+  for (const sc of workspaceShortcuts) {
+    if (!sc.link_to && !sc.url) continue;
+    rows.push({
+      idx: idx++,
+      type: 'Link',
+      label: sc.label || sc.link_to || '',
+      link_type: sc.type || 'DocType',
+      link_to: sc.link_to,
+      url: sc.url,
+      icon: sc.icon,
+      child: 0,
+    });
+  }
+
+  for (const card of cards) {
+    const visibleLinks = card.links.filter((l) => !l.hidden && l.link_to);
+    if (visibleLinks.length === 0) continue;
+    rows.push({
+      idx: idx++,
+      type: 'Section Break',
+      label: card.label,
+      icon: card.icon,
+      collapsible: 1,
+      indent: 1,
+      keep_closed: cards.length > 3 ? 1 : 0,
+    });
+    for (const link of visibleLinks) {
+      rows.push({
+        idx: idx++,
+        type: 'Link',
+        label: link.label || link.link_to,
+        link_type: link.link_type || 'DocType',
+        link_to: link.link_to,
+        icon: link.icon,
+        child: 1,
+      });
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * Real Workspace navigation + dashboard content across Frappe v15, v16, and v17:
+ *
+ * - Fetches public, visible top-level `Workspace` records via `frappe.client.get_list` and
+ *   loads each workspace's full doc via `getDoc` (giving `content`, `links`, `shortcuts`,
+ *   `quick_lists`, and on v17 `sidebar_items`).
+ * - In parallel, fetches Frappe v16 `Sidebar` records (which hold the real module navigation
+ *   trees on v16, where `Workspace.sidebar_items` does not exist) and matches each workspace
+ *   by name or `module` (e.g., `Home` -> `Setup`, `Invoicing`/`Accounting` -> `Accounts`).
+ * - Falls back to synthesizing a tree from `Workspace.shortcuts` + `Workspace.links` Card Break
+ *   groups on Frappe v15 benches.
+ */
+export async function fetchWorkspaces(): Promise<Workspace[]> {
+  const client = getFrappeClient();
+
+  const [pages, moduleSidebars] = await Promise.all([
+    client.call<WorkspaceListRow[]>('frappe.client.get_list', {
+      doctype: 'Workspace',
+      fields: ['name', 'title', 'icon', 'module', 'parent_page', 'public', 'is_hidden', 'sequence_id'],
+      filters: { public: 1 },
+      order_by: 'sequence_id asc',
+      limit_page_length: 0,
+    }),
+    fetchModuleSidebars(),
+  ]);
+
+  const topLevel = (pages ?? []).filter((p) => !p.parent_page && !p.is_hidden);
 
   const resolved = await Promise.all(
     topLevel.map(async (page) => {
@@ -154,21 +269,14 @@ async function fetchWorkspaces(): Promise<Workspace[]> {
         const { doc } = await client.getDoc('Workspace', page.name);
         const raw = doc as unknown as {
           sidebar_items?: SidebarItemRow[];
+          shortcuts?: WorkspaceShortcutRow[];
           links?: WorkspaceLinkRow[];
           quick_lists?: WorkspaceQuickListRow[];
           content?: string;
+          module?: string;
         };
 
-        const sidebarLinks = (raw.sidebar_items ?? [])
-          .filter((item) => item.type === 'Link' && item.link_type === 'DocType' && item.link_to)
-          .sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0));
-
-        const shortcuts: WorkspaceShortcut[] = sidebarLinks.map((item, i) => ({
-          name: `${page.name}-${i}`,
-          label: item.label || item.link_to || '',
-          link_to: item.link_to,
-          icon: item.icon,
-        }));
+        const workspaceModule = raw.module || page.module;
 
         const links: WorkspaceLink[] = (raw.links ?? []).map((link) => ({
           label: link.label || link.link_to || '',
@@ -182,11 +290,7 @@ async function fetchWorkspaces(): Promise<Workspace[]> {
         }));
 
         // `links` is FLAT: a "Card Break" row followed by the "Link" rows it owns, up to the
-        // next Card Break. That "until the next Card Break" rule is authoritative — Frappe's
-        // own build_links_table_from_card recomputes link_count exactly that way whenever the
-        // stored count is 0, which it is for most cards on this bench (all of Buying's, for
-        // instance), so the field can't be relied on. Rows before the first Card Break belong
-        // to no card and are intentionally dropped.
+        // next Card Break.
         const cards: WorkspaceCardGroup[] = [];
         for (const row of raw.links ?? []) {
           if (row.type === 'Card Break') {
@@ -204,6 +308,46 @@ async function fetchWorkspaces(): Promise<Workspace[]> {
             });
           }
         }
+
+        // Resolve sidebar items across Frappe versions:
+        // 1. Frappe v17: `Workspace.sidebar_items`
+        // 2. Frappe v16: `Sidebar` DocType matched by workspace name, title, or module
+        // 3. Frappe v15 fallback: synthesize from `Workspace.shortcuts` + `cards`
+        const matchedModuleSidebar =
+          moduleSidebars.byName.get(page.name.toLowerCase()) ??
+          (page.title ? moduleSidebars.byName.get(page.title.toLowerCase()) : undefined) ??
+          (workspaceModule ? moduleSidebars.byModule.get(workspaceModule.toLowerCase()) : undefined);
+
+        const resolvedSidebarRows: SidebarItemRow[] =
+          raw.sidebar_items && raw.sidebar_items.length > 0
+            ? raw.sidebar_items
+            : matchedModuleSidebar?.items.length
+              ? matchedModuleSidebar.items
+              : buildFallbackSidebarRows(raw.shortcuts ?? [], cards);
+
+        const sidebarTree = buildSidebarTree(resolvedSidebarRows);
+
+        const rawShortcutLinks = (raw.shortcuts ?? []).filter(
+          (sc) => (!sc.type || sc.type === 'DocType' || sc.type === 'Report' || sc.type === 'Dashboard') && sc.link_to
+        );
+        const shortcuts: WorkspaceShortcut[] =
+          rawShortcutLinks.length > 0
+            ? rawShortcutLinks.map((sc, i) => ({
+                name: `${page.name}-${i}`,
+                label: sc.label || sc.link_to || '',
+                type: sc.type || 'DocType',
+                link_to: sc.link_to,
+                icon: sc.icon,
+              }))
+            : resolvedSidebarRows
+                .filter((item) => item.type === 'Link' && item.link_type === 'DocType' && item.link_to)
+                .sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0))
+                .map((item, i) => ({
+                  name: `${page.name}-${i}`,
+                  label: item.label || item.link_to || '',
+                  link_to: item.link_to,
+                  icon: item.icon,
+                }));
 
         let widgets: WorkspaceWidget[] = [];
         let widgetCounter = 0;
@@ -226,11 +370,15 @@ async function fetchWorkspaces(): Promise<Workspace[]> {
             quick_list_filter: q.quick_list_filter,
           }));
 
-        // Built from the FULL rows — buildSidebarTree keeps Section Break grouping and every
-        // link type, unlike `shortcuts` above which is the legacy DocType-only flat view.
-        const sidebarTree = buildSidebarTree(raw.sidebar_items ?? []);
-
-        return { page, shortcuts, widgets, links, cards, quickLists, sidebarTree };
+        return {
+          page: { ...page, module: workspaceModule },
+          shortcuts,
+          widgets,
+          links,
+          cards,
+          quickLists,
+          sidebarTree,
+        };
       } catch (err) {
         // One workspace failing to load must not blank out every other one.
         console.error(`[useWorkspaces] Failed to load "${page.name}":`, err);

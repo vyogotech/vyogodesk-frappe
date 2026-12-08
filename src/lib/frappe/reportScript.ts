@@ -17,17 +17,68 @@
 
 import { getFrappeClient } from '../api/client';
 import { getFrappeEvalContext } from './dynamicFilters';
+import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, isDeskRuntimeReady } from '../deskRuntime';
 
 export interface ReportFilter {
   fieldname: string;
   label?: string;
   fieldtype?: string;
-  options?: string | string[];
+  options?: string | (string | { label?: string; value?: string })[];
   reqd?: 0 | 1 | boolean;
   default?: unknown;
   hidden?: 0 | 1 | boolean;
-  /** Present on some filters; not honoured here (it needs live form state to be meaningful). */
+  depends_on?: string;
   get_query?: unknown;
+  get_options?: unknown;
+  get_data?: unknown;
+  on_change?: (queryReport?: unknown) => void | Promise<void>;
+}
+
+export interface ReportControllerBridge {
+  get_filter_value: (fieldname: string) => unknown;
+  set_filter_value: (fieldnameOrDict: string | Record<string, unknown>, value?: unknown) => void;
+  refresh: () => void;
+  filters?: ReportFilter[];
+}
+
+/** Live filter values of the currently rendered ReportRunner, read by `frappe.query_report.get_filter_value`. */
+let activeReportFilters: Record<string, unknown> = {};
+let activeReportBridge: ReportControllerBridge | null = null;
+
+export function setActiveReportFilters(values: Record<string, unknown>): void {
+  activeReportFilters = values;
+}
+
+export function setActiveReportBridge(bridge: ReportControllerBridge | null): void {
+  activeReportBridge = bridge;
+  if (isDeskRuntimeEnabled() && isDeskRuntimeReady()) {
+    const frappe = getOrCreateFrappeRuntime();
+    frappe.query_report = bridge as unknown as Record<string, unknown> | null;
+  }
+}
+
+export function getActiveReportFilterValue(fieldname: string): unknown {
+  return activeReportFilters[fieldname];
+}
+
+export async function triggerReportFilterChange(
+  defs: ReportFilter[],
+  fieldname: string,
+): Promise<void> {
+  const def = defs.find((f) => f.fieldname === fieldname);
+  if (!def || typeof def.on_change !== 'function') return;
+  try {
+    const queryReportArg =
+      activeReportBridge ??
+      (isDeskRuntimeEnabled() ? getOrCreateFrappeRuntime().query_report : null) ?? {
+        get_filter_value: getActiveReportFilterValue,
+        set_filter_value: () => undefined,
+        refresh: () => undefined,
+      };
+    await def.on_change(queryReportArg);
+  } catch (err) {
+    console.warn(`[reportScript] Filter on_change error (${fieldname}):`, err);
+  }
 }
 
 function today(): string {
@@ -80,11 +131,58 @@ function autoStub(base: Record<string, unknown> = {}): any {
   });
 }
 
-function buildScope(ctx: { defaultCompany: string | null; currentFiscalYear: string | null }) {
+function buildScope(
+  ctx: { defaultCompany: string | null; currentFiscalYear: string | null },
+  state: { loading: boolean }
+) {
   const queryReports: Record<string, { filters?: ReportFilter[] }> = {};
+
+  const getLinkOptions = (doctype: string, txt = '', filters?: Record<string, unknown>) => {
+    if (state.loading) return autoStub();
+    return getFrappeClient().searchLink({ doctype, txt, filters });
+  };
 
   const frappeBase: Record<string, unknown> = {
     query_reports: queryReports,
+    query_report: {
+      filters: [] as ReportFilter[],
+      get_filter_value: (fieldname: string) => {
+        if (state.loading) return undefined;
+        return activeReportBridge ? activeReportBridge.get_filter_value(fieldname) : activeReportFilters[fieldname];
+      },
+      set_filter_value: (fieldnameOrDict: string | Record<string, unknown>, value?: unknown) => {
+        if (state.loading) return;
+        activeReportBridge?.set_filter_value(fieldnameOrDict, value);
+      },
+      refresh: () => {
+        if (state.loading) return;
+        activeReportBridge?.refresh();
+      },
+    },
+    call: (methodOrOpts: unknown, args?: Record<string, unknown>) => {
+      if (state.loading) return autoStub();
+      if (typeof methodOrOpts === 'object' && methodOrOpts !== null) {
+        const opts = methodOrOpts as {
+          method: string;
+          args?: Record<string, unknown>;
+          callback?: (r: { message: unknown }) => void;
+        };
+        return getFrappeClient()
+          .call(opts.method, opts.args ?? {})
+          .then((message) => {
+            const wrapped = { message };
+            opts.callback?.(wrapped);
+            return wrapped;
+          });
+      }
+      if (typeof methodOrOpts === 'string') {
+        return getFrappeClient().call(methodOrOpts, args ?? {});
+      }
+      return Promise.resolve({ message: [] });
+    },
+    db: {
+      get_link_options: getLinkOptions,
+    },
     defaults: {
       get_user_default: (key?: string) =>
         typeof key === 'string' && key.toLowerCase() === 'company' ? ctx.defaultCompany ?? undefined : undefined,
@@ -92,7 +190,16 @@ function buildScope(ctx: { defaultCompany: string | null; currentFiscalYear: str
         typeof key === 'string' && key.toLowerCase() === 'company' ? ctx.defaultCompany ?? undefined : undefined,
     },
     sys_defaults: { fiscal_year: ctx.currentFiscalYear, company: ctx.defaultCompany },
-    boot: { sysdefaults: { fiscal_year: ctx.currentFiscalYear, company: ctx.defaultCompany }, developer_mode: 0 },
+    boot: {
+      sysdefaults: { fiscal_year: ctx.currentFiscalYear, company: ctx.defaultCompany },
+      developer_mode: 0,
+      party_account_types: {
+        Customer: 'Receivable',
+        Supplier: 'Payable',
+        Employee: 'Payable',
+        Shareholder: 'Payable',
+      },
+    },
     datetime: {
       get_today: today,
       now_date: today,
@@ -115,7 +222,10 @@ function buildScope(ctx: { defaultCompany: string | null; currentFiscalYear: str
   };
 
   const erpnextBase: Record<string, unknown> = {
-    utils: { get_fiscal_year: () => ctx.currentFiscalYear },
+    utils: {
+      get_fiscal_year: () => ctx.currentFiscalYear,
+      get_link_options: getLinkOptions,
+    },
     get_fiscal_year: () => ctx.currentFiscalYear,
   };
 
@@ -153,7 +263,41 @@ export function getReportFilterDefs(reportName: string): Promise<ReportFilter[]>
     if (!res?.script) return [];
 
     const ctx = await getFrappeEvalContext();
-    const { queryReports, names, values } = buildScope(ctx);
+    const scopeState = { loading: true };
+    const { queryReports, names, values } = buildScope(ctx, scopeState);
+
+    // When DeskRuntime is booted, expose live frappe.boot / erpnext.utils / frappe.query_report
+    // so report scripts (including `on_change` handlers) share live app helpers and defaults.
+    let liveFrappe: ReturnType<typeof getOrCreateFrappeRuntime> | null = null;
+    if (isDeskRuntimeEnabled() && isDeskRuntimeReady()) {
+      liveFrappe = getOrCreateFrappeRuntime();
+      const globalScope = globalThis as Record<string, unknown>;
+      const liveErpnext = globalScope.erpnext as Record<string, unknown> | undefined;
+
+      liveFrappe.query_report = {
+        filters: [],
+        get_filter_value: (fn: string) =>
+          activeReportBridge ? activeReportBridge.get_filter_value(fn) : activeReportFilters[fn],
+        set_filter_value: (fnOrDict: string | Record<string, unknown>, val?: unknown) => {
+          activeReportBridge?.set_filter_value(fnOrDict, val);
+        },
+        refresh: () => {
+          activeReportBridge?.refresh();
+        },
+      };
+
+      const frappeProxy = values[0] as Record<string, unknown>;
+      if (liveFrappe.boot) {
+        Object.assign(frappeProxy, {
+          boot: liveFrappe.boot,
+          sys_defaults: liveFrappe.sys_defaults,
+          user_defaults: liveFrappe.user_defaults,
+        });
+      }
+      if (liveErpnext && typeof liveErpnext === 'object') {
+        values[1] = autoStub(liveErpnext);
+      }
+    }
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
@@ -162,9 +306,14 @@ export function getReportFilterDefs(reportName: string): Promise<ReportFilter[]>
     } catch (error) {
       console.warn(`[reportScript] Could not evaluate the script for "${reportName}".`, error);
       return [];
+    } finally {
+      scopeState.loading = false;
     }
 
     const registered = queryReports[reportName]?.filters;
+    if (liveFrappe && Array.isArray(registered)) {
+      liveFrappe.query_reports[reportName] = queryReports[reportName];
+    }
     return Array.isArray(registered) ? registered.filter((f) => f && f.fieldname) : [];
   })();
 
@@ -187,10 +336,29 @@ export function buildInitialFilterValues(
     }
   }
 
+  const defByName = new Map(defs.map((d) => [d.fieldname, d]));
+
   urlParams.forEach((value, key) => {
     // Desk links can carry literal "undefined" for an unset filter; sending that as a value makes
     // the report filter on the string "undefined" and return nothing.
     if (value === '' || value === 'undefined' || value === 'null') return;
+    const def = defByName.get(key);
+    if (def?.fieldtype === 'MultiSelectList') {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          values[key] = parsed.map(String);
+          return;
+        }
+      } catch {
+        // Comma-separated fallback
+      }
+      values[key] = value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return;
+    }
     values[key] = value;
   });
 

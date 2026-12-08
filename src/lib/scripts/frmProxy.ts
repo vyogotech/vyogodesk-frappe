@@ -1,64 +1,122 @@
-// frmProxy — wraps a real FormController (FormControllerImpl, frozen) so that classic,
-// server-stored "Client Script" JavaScript (`frappe.ui.form.on('DocType', { validate(frm) {...} })`)
-// can call `frm.*` the way it does against real Desk. Scoped to exactly the 80/20 surface this
-// project's migration plan settled on — see the doc comment on `SUPPORTED` below for the list.
+// frmProxy — wraps a real FormController so that classic, server-stored "Client Script"
+// JavaScript (`frappe.ui.form.on('DocType', { validate(frm) {...} })`) can call `frm.*` the
+// way it does against Frappe Desk.
 //
-// Design: a `Proxy` over an empty object, NOT a hand-built object literal with the supported
-// methods plus stub no-ops for everything else. A literal risks a member silently existing (and
-// returning `undefined`) that nobody remembered to implement; the Proxy's `get` trap has exactly
-// one default case — throw, naming both the offending member and the script that touched it. This
-// is the "fail loudly" requirement: an unsupported classic API call must never quietly no-op.
+// Design: a `Proxy` over an empty object — anything not implemented throws loudly, naming
+// both the script and the missing member, rather than silently returning `undefined`.
 //
-// `frm.doc` is intentionally NOT captured once at proxy-creation time. It is a getter that reads
-// `controller.doc` fresh on every access, because `controller.doc` itself is a getter over the
-// live zustand store (`store.getState().draft`) — snapshotting it here would silently go stale
-// the moment a script (or the user) changes a field after the proxy was built.
+// `frm.doc` is a live getter reading `controller.doc` fresh on every access.
 
 import type { DocField, Document, FormController } from '../../core/types';
 import { FormRegistry } from '../../core/registry/FormRegistry';
 import { getFrappeClient } from '../api/client';
 
-/** The exact `frm.*` surface classic Client Scripts get — see task's 80/20 list. Nothing else. */
+export interface FrmCallOptions {
+  method: string;
+  doc?: Document;
+  args?: Record<string, unknown>;
+  callback?: (response: { message: unknown }) => void;
+  error?: (err: unknown) => void;
+  always?: () => void;
+}
+
+export interface FrmFieldDictEntry {
+  readonly df: DocField;
+  set_value(value: unknown): Promise<void>;
+}
+
+/** The `frm.*` surface exposed to classic Client Scripts. */
 export interface FrmProxy {
   readonly doc: Document;
   readonly doctype: string;
   readonly docname: string;
-  set_value(fieldname: string, value: unknown): Promise<void>;
+  readonly meta: FormController['meta'];
+  readonly fields_dict: Record<string, FrmFieldDictEntry>;
+  readonly dashboard: {
+    set_headline(message: string, color?: string): void;
+    clear_headline(): void;
+    add_indicator(label: string, color?: string): void;
+  };
+  is_new(): boolean;
+  is_dirty(): boolean;
+  set_value(fieldnameOrValues: string | Record<string, unknown>, value?: unknown): Promise<void>;
   get_value(fieldname: string): unknown;
   set_df_property(fieldname: string, property: keyof DocField, value: unknown): void;
-  toggle_display(fieldname: string, show: boolean): void;
-  toggle_reqd(fieldname: string, reqd: boolean): void;
-  toggle_read_only(fieldname: string, read_only: boolean): void;
+  toggle_display(fieldname: string | string[], show: boolean): void;
+  toggle_reqd(fieldname: string | string[], reqd: boolean): void;
+  toggle_read_only(fieldname: string | string[], read_only: boolean): void;
   add_custom_button(label: string, handler: (frm: FrmProxy) => void, group?: string): void;
-  set_query(fieldname: string, filtersOrFn: unknown): void;
-  refresh_field(fieldname: string): void;
+  remove_custom_button(label: string, group?: string): void;
+  clear_custom_buttons(): void;
+  set_query(
+    fieldname: string,
+    childTableOrFilters: string | unknown,
+    filtersOrFn?: unknown
+  ): void;
+  set_intro(message: string | null, color?: string): void;
+  refresh_field(fieldname?: string): void;
+  refresh_fields(): void;
+  reload_doc(): Promise<void>;
+  trigger(event: string, ...args: unknown[]): void;
+  enable_save(): void;
+  disable_save(): void;
   save(): Promise<void>;
-  call(method: string, args?: Record<string, unknown>): Promise<unknown>;
+  call(methodOrOpts: string | FrmCallOptions, args?: Record<string, unknown>): Promise<unknown>;
   add_child(tablefieldname: string, values?: Record<string, unknown>): Record<string, unknown>;
   clear_table(tablefieldname: string): void;
 }
 
-/** Every callable member the proxy exposes — anything else falls through to the throwing default. */
 type HandlerMap = {
-  [K in keyof Omit<FrmProxy, 'doc' | 'doctype' | 'docname'>]: FrmProxy[K];
+  [K in keyof Omit<FrmProxy, 'doc' | 'doctype' | 'docname' | 'meta' | 'fields_dict' | 'dashboard'>]: FrmProxy[K];
 };
 
-function buildHandlers(controller: FormController, scriptName: string, getProxy: () => FrmProxy): HandlerMap {
+function asFieldList(fieldname: string | string[]): string[] {
+  return Array.isArray(fieldname) ? fieldname : [fieldname];
+}
+
+function buildFieldsDict(controller: FormController): Record<string, FrmFieldDictEntry> {
+  const dict: Record<string, FrmFieldDictEntry> = {};
+  for (const df of controller.meta?.fields ?? []) {
+    dict[df.fieldname] = {
+      df,
+      set_value: (val: unknown) => controller.set_value(df.fieldname as never, val as never),
+    };
+  }
+  return dict;
+}
+
+function buildHandlers(controller: FormController, getProxy: () => FrmProxy): HandlerMap {
   return {
-    set_value: (fieldname, value) => controller.set_value(fieldname as never, value as never),
+    is_new: () => Boolean(controller.is_new || controller.doc.__islocal),
+
+    is_dirty: () => Boolean(controller.is_dirty),
+
+    set_value: async (fieldnameOrValues, value) => {
+      if (fieldnameOrValues && typeof fieldnameOrValues === 'object' && !Array.isArray(fieldnameOrValues)) {
+        for (const [key, val] of Object.entries(fieldnameOrValues)) {
+          await controller.set_value(key as never, val as never);
+        }
+        return;
+      }
+      await controller.set_value(fieldnameOrValues as never, value as never);
+    },
 
     get_value: (fieldname) => controller.get_value(fieldname as never),
 
     set_df_property: (fieldname, property, value) => controller.set_df_property(fieldname, property, value),
 
-    toggle_display: (fieldname, show) => controller.toggle_display(fieldname, show),
+    toggle_display: (fieldname, show) => {
+      for (const f of asFieldList(fieldname)) controller.toggle_display(f, show);
+    },
 
-    toggle_reqd: (fieldname, reqd) => controller.toggle_reqd(fieldname, reqd),
+    toggle_reqd: (fieldname, reqd) => {
+      for (const f of asFieldList(fieldname)) controller.toggle_reqd(f, reqd);
+    },
 
-    toggle_read_only: (fieldname, read_only) => controller.toggle_read_only(fieldname, read_only),
+    toggle_read_only: (fieldname, read_only) => {
+      for (const f of asFieldList(fieldname)) controller.toggle_read_only(f, read_only);
+    },
 
-    // Pass the frmProxy itself (not the raw controller) into the button's own handler, so a
-    // script's `add_custom_button` callback gets the identical classic `frm.*` surface.
     add_custom_button: (label, handler, group) => {
       FormRegistry.addButton(controller.doctype, {
         label,
@@ -67,34 +125,75 @@ function buildHandlers(controller: FormController, scriptName: string, getProxy:
       });
     },
 
-    // `link_filters` is the seam DocField reserves specifically for this (see document.ts comment).
-    // set_df_property already routes through formStore's setOverride, which is exactly the
-    // mechanism `link_filters` was added for — no new plumbing needed.
-    set_query: (fieldname, filtersOrFn) => {
-      controller.set_df_property(fieldname, 'link_filters', filtersOrFn);
+    remove_custom_button: (label, group) => {
+      FormRegistry.removeButton(controller.doctype, label, group);
     },
 
-    // No-op: zustand subscribers re-render on their own (see FormControllerImpl.refresh_fields'
-    // comment). Still a real, callable member — never throws — because classic scripts call this
-    // defensively after almost every field mutation.
+    clear_custom_buttons: () => {
+      FormRegistry.clearButtons(controller.doctype);
+    },
+
+    // Supports both 2-arg parent field `frm.set_query('customer', fn)` and 3-arg child-table
+    // field `frm.set_query('item_code', 'items', fn)` (stored under `items.item_code`).
+    set_query: (fieldname, childTableOrFilters, filtersOrFn) => {
+      if (typeof childTableOrFilters === 'string' && filtersOrFn !== undefined) {
+        controller.set_df_property(`${childTableOrFilters}.${fieldname}`, 'link_filters', filtersOrFn);
+      } else {
+        controller.set_df_property(fieldname, 'link_filters', childTableOrFilters);
+      }
+    },
+
+    set_intro: (message, color) => {
+      controller.set_intro?.(message, color);
+    },
+
     refresh_field: () => {
-      // intentionally empty
+      // Zustand subscribers re-render automatically on store mutations.
+    },
+
+    refresh_fields: () => {
+      controller.refresh_fields();
+    },
+
+    reload_doc: () => controller.reload(),
+
+    trigger: (event, ...args) => {
+      controller.trigger(event, ...args);
+    },
+
+    enable_save: () => {
+      controller.set_save_disabled?.(false);
+    },
+
+    disable_save: () => {
+      controller.set_save_disabled?.(true);
     },
 
     save: () => controller.save(),
 
-    // Classic `frm.call(method, args)` merges `doc: frm.doc` into the request when no explicit
-    // `doc` override is given (verified against frappe/public/js/frappe/form/form.js — `call()`
-    // sets `opts.doc = this.doc` and, when `opts.doc` is set, does NOT prefix `method` with the
-    // server module name — that prefixing only happens on the doc-less branch). We only support
-    // the common doc-bound form, so we always merge `doc` in and never rewrite `method`.
-    call: async (method, args = {}) => {
-      return getFrappeClient().call(method, { ...args, doc: controller.doc });
+    call: async (methodOrOpts, args = {}) => {
+      if (typeof methodOrOpts === 'object' && methodOrOpts !== null) {
+        const opts = methodOrOpts;
+        try {
+          const message = await getFrappeClient().call(opts.method, {
+            ...(opts.args ?? {}),
+            doc: opts.doc ?? controller.doc,
+          });
+          const wrapped = { message };
+          opts.callback?.(wrapped);
+          return wrapped;
+        } catch (err) {
+          opts.error?.(err);
+          throw err;
+        } finally {
+          opts.always?.();
+        }
+      }
+      return getFrappeClient().call(methodOrOpts, { ...args, doc: controller.doc });
     },
 
-    // Child rows must NEVER get a fabricated `name` — that's a documented gotcha (fake `name`
-    // values on new rows are wrong; real Frappe leaves `name` absent and relies on `__islocal: 1`
-    // until the row is actually saved). Any `name` passed in `values` is explicitly stripped.
+    // Child rows must NEVER get a fabricated `name` — real Frappe relies on `__islocal: 1`
+    // until saved. Any `name` passed in `values` is explicitly stripped.
     add_child: (tablefieldname, values = {}) => {
       const field = controller.meta.fields.find((f) => f.fieldname === tablefieldname);
       const childDoctype = field?.options;
@@ -104,6 +203,7 @@ function buildHandlers(controller: FormController, scriptName: string, getProxy:
       >[];
 
       const { name: _discardedFakeName, ...rest } = values;
+      void _discardedFakeName;
       const newRow: Record<string, unknown> = {
         ...rest,
         doctype: childDoctype,
@@ -124,22 +224,35 @@ function buildHandlers(controller: FormController, scriptName: string, getProxy:
   };
 }
 
+const SUPPORTED_MEMBERS_MSG =
+  'doc, doctype, docname, meta, fields_dict, dashboard, is_new, is_dirty, set_value, get_value, ' +
+  'set_df_property, toggle_display, toggle_reqd, toggle_read_only, add_custom_button, ' +
+  'remove_custom_button, clear_custom_buttons, set_query, set_intro, refresh_field, refresh_fields, ' +
+  'reload_doc, trigger, enable_save, disable_save, save, call, add_child, clear_table';
+
 /**
- * Wraps `controller` (a real FormControllerImpl, or anything satisfying the FormController
- * interface) in the classic `frm.*` surface. `scriptName` is threaded through purely for error
- * attribution — every "unsupported member" error names both the script and the member.
+ * Wraps `controller` in the classic `frm.*` surface. Unsupported member access throws loudly
+ * naming both `scriptName` and the missing member.
  */
 export function createFrmProxy(controller: FormController, scriptName: string): FrmProxy {
-  // `proxyHolder` lets `add_custom_button`'s closure refer to the proxy object without a
-  // chicken-and-egg problem (the proxy doesn't exist yet while `buildHandlers` runs).
   const proxyHolder: { current: FrmProxy | null } = { current: null };
-  const handlers = buildHandlers(controller, scriptName, () => proxyHolder.current!);
+  const handlers = buildHandlers(controller, () => proxyHolder.current!);
+  const dashboard = {
+    set_headline: (message: string, color?: string) => controller.set_intro?.(message, color),
+    clear_headline: () => controller.set_intro?.(null),
+    add_indicator: (_label: string, _color?: string) => {
+      // Non-blocking indicator no-op (avoids crashing scripts that annotate dashboard badges)
+    },
+  };
 
   const proxy: FrmProxy = new Proxy({} as FrmProxy, {
     get(_target, prop) {
       if (prop === 'doc') return controller.doc;
       if (prop === 'doctype') return controller.doctype;
       if (prop === 'docname') return controller.docname;
+      if (prop === 'meta') return controller.meta;
+      if (prop === 'dashboard') return dashboard;
+      if (prop === 'fields_dict') return buildFieldsDict(controller);
 
       if (typeof prop === 'string' && Object.prototype.hasOwnProperty.call(handlers, prop)) {
         return handlers[prop as keyof HandlerMap];
@@ -147,9 +260,7 @@ export function createFrmProxy(controller: FormController, scriptName: string): 
 
       throw new Error(
         `[Client Script "${scriptName}"] frm.${String(prop)} is not supported by the compatibility ` +
-          `layer. Supported members: doc, doctype, docname, set_value, get_value, set_df_property, ` +
-          `toggle_display, toggle_reqd, toggle_read_only, add_custom_button, set_query, refresh_field, ` +
-          `save, call, add_child, clear_table.`
+          `layer. Supported members: ${SUPPORTED_MEMBERS_MSG}.`
       );
     },
     set(_target, prop) {

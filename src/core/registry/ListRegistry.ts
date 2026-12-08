@@ -15,12 +15,20 @@ export interface ListRowAction {
   onClick: (name: string) => void;
 }
 
+export interface ListToolbarButton {
+  label: string;
+  group?: string;
+  onClick: () => void;
+}
+
 const EMPTY_BULK_ACTIONS: readonly ListBulkAction[] = Object.freeze([]);
 const EMPTY_ROW_ACTIONS: readonly ListRowAction[] = Object.freeze([]);
+const EMPTY_TOOLBAR_BUTTONS: readonly ListToolbarButton[] = Object.freeze([]);
 
 class ListRegistryImpl {
   private bulkActions = new Map<string, readonly ListBulkAction[]>();
   private rowActions = new Map<string, readonly ListRowAction[]>();
+  private toolbarButtons = new Map<string, readonly ListToolbarButton[]>();
   private subscribable = createSubscribable();
 
   subscribe = this.subscribable.subscribe;
@@ -28,7 +36,12 @@ class ListRegistryImpl {
 
   addBulkAction(doctype: string, action: ListBulkAction): () => void {
     const existing = this.bulkActions.get(doctype) ?? EMPTY_BULK_ACTIONS;
-    this.bulkActions.set(doctype, [...existing, action]);
+    const dupIdx = existing.findIndex((a) => a.label === action.label);
+    const nextActions =
+      dupIdx >= 0
+        ? [...existing.slice(0, dupIdx), action, ...existing.slice(dupIdx + 1)]
+        : [...existing, action];
+    this.bulkActions.set(doctype, nextActions);
     this.subscribable.notify();
 
     return () => {
@@ -49,7 +62,12 @@ class ListRegistryImpl {
 
   addRowAction(doctype: string, action: ListRowAction): () => void {
     const existing = this.rowActions.get(doctype) ?? EMPTY_ROW_ACTIONS;
-    this.rowActions.set(doctype, [...existing, action]);
+    const dupIdx = existing.findIndex((a) => a.label === action.label);
+    const nextActions =
+      dupIdx >= 0
+        ? [...existing.slice(0, dupIdx), action, ...existing.slice(dupIdx + 1)]
+        : [...existing, action];
+    this.rowActions.set(doctype, nextActions);
     this.subscribable.notify();
 
     return () => {
@@ -68,9 +86,38 @@ class ListRegistryImpl {
     return this.rowActions.get(doctype) ?? EMPTY_ROW_ACTIONS;
   }
 
+  addToolbarButton(doctype: string, button: ListToolbarButton): () => void {
+    const existing = this.toolbarButtons.get(doctype) ?? EMPTY_TOOLBAR_BUTTONS;
+    const dupIdx = existing.findIndex(
+      (b) => b.label === button.label && (b.group ?? '') === (button.group ?? '')
+    );
+    const nextButtons =
+      dupIdx >= 0
+        ? [...existing.slice(0, dupIdx), button, ...existing.slice(dupIdx + 1)]
+        : [...existing, button];
+    this.toolbarButtons.set(doctype, nextButtons);
+    this.subscribable.notify();
+
+    return () => {
+      const current = this.toolbarButtons.get(doctype);
+      if (!current) return;
+      const next = current.filter((b) => b !== button);
+      if (next.length !== current.length) {
+        if (next.length === 0) this.toolbarButtons.delete(doctype);
+        else this.toolbarButtons.set(doctype, next);
+        this.subscribable.notify();
+      }
+    };
+  }
+
+  getToolbarButtons(doctype: string): readonly ListToolbarButton[] {
+    return this.toolbarButtons.get(doctype) ?? EMPTY_TOOLBAR_BUTTONS;
+  }
+
   clear(): void {
     this.bulkActions.clear();
     this.rowActions.clear();
+    this.toolbarButtons.clear();
     this.subscribable.notify();
   }
 }

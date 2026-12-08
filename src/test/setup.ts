@@ -6,12 +6,16 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-// Polyfills for Shadcn UI / Recharts
+// Polyfills for Shadcn UI / Recharts / cmdk
 global.ResizeObserver = class ResizeObserver {
   observe() {}
   unobserve() {}
   disconnect() {}
 };
+
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

@@ -25,13 +25,17 @@
     --ring: 240 10% 3.9%;
     --radius: 0.5rem;
 
-    /* Chart series palette. ui/chart.tsx and ChartWidget reference hsl(var(--chart-N)); without
-       these declared the value is invalid and every series silently renders BLACK. */
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    /* Chart series palette (modern shadcn-inspired tokens). ChartWidget references
+       hsl(var(--chart-N)) directly so every chart adapts cleanly to light/dark themes and
+       custom brand overrides instead of inheriting legacy Desk hex colors. */
+    --chart-1: 221 83% 53%;
+    --chart-2: 160 84% 39%;
+    --chart-3: 38 92% 50%;
+    --chart-4: 262 83% 58%;
+    --chart-5: 346 77% 50%;
+    --chart-6: 199 89% 48%;
+    --chart-7: 25 95% 53%;
+    --chart-8: 173 80% 40%;
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
     --sidebar-primary: 240 5.9% 10%;
@@ -101,12 +105,15 @@
     --sidebar-border: 240 3.7% 15.9%;
     --sidebar-ring: 217.2 91.2% 59.8%;
 
-    /* Brighter series for dark surfaces, mirroring shadcn's dark palette. */
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    /* Lifted luminance for dark surfaces so bars, areas, and pies stay crisp without glare. */
+    --chart-1: 217 91% 60%;
+    --chart-2: 160 72% 48%;
+    --chart-3: 38 92% 58%;
+    --chart-4: 263 85% 68%;
+    --chart-5: 347 82% 62%;
+    --chart-6: 199 89% 58%;
+    --chart-7: 27 96% 61%;
+    --chart-8: 172 66% 50%;
 
     --success: 142 60% 45%;
     --success-foreground: 0 0% 100%;

@@ -1,9 +1,16 @@
-// executeClientScript — runs a raw Client Script body (exactly what Frappe stores in the
-// `Client Script` doctype's `script` field: top-level `frappe.ui.form.on('DocType', {...})`
-// calls, no `frm` in scope at that top level — `frm` only exists inside the hook callbacks,
-// supplied later by ScriptRegistry whenever a real FormControllerImpl invokes them).
+// executeClientScript — runs a raw Client Script body (what Frappe stores in the `Client Script`
+// doctype's `script` field) against the sandboxed `frappe` proxy plus standard Frappe Desk
+// helper globals (`__`, `flt`, `cint`, `cstr`, `locals`, `cur_frm`).
 
 import { createFrappeProxy } from './frappeProxy';
+import {
+  createCurFrmProxy,
+  createLocalsProxy,
+  deskCint,
+  deskCstr,
+  deskFlt,
+  deskTranslate,
+} from './scriptContext';
 
 export interface ExecuteScriptResult {
   ok: boolean;
@@ -11,28 +18,30 @@ export interface ExecuteScriptResult {
 }
 
 /**
- * Executes `scriptBody` via `new Function('frappe', scriptBody)` — deliberately NOT `eval()`,
- * which would run in the caller's own lexical scope and could observe/mutate local variables in
- * this module. `new Function` only closes over the global scope, matching how Frappe itself
- * evaluates Client Script bodies.
+ * Executes `scriptBody` via `new Function(...)` rather than `eval()`, isolating it from module
+ * locals while injecting standard Desk Client Script globals (`frappe`, `__`, `flt`, `cint`,
+ * `cstr`, `locals`, `cur_frm`).
  *
- * Design choice on failure: this returns a result object rather than re-throwing. Client Scripts
- * are fetched and executed in a batch (see fetchClientScripts.ts / index.ts) — one script with a
- * syntax error or a top-level `frappe.throw()` must not prevent every OTHER script for the same
- * doctype from registering. The failure is still "loud": it's logged to console.error with the
- * script attributed by name, and the caller gets `{ ok: false, error }` to act on (e.g. surface a
- * toast, skip just that script). This differs from frmProxy/frappeProxy's unsupported-member
- * errors, which throw synchronously from deep inside a hook callback where there's no batching
- * concern — the caller there is whatever invoked the hook (ScriptRegistry.executeHook), which
- * already catches and logs per-hook errors.
+ * Returns `{ ok: false, error }` instead of rethrowing so one broken script never prevents
+ * other scripts for the same DocType from registering.
  */
 export function executeClientScript(scriptBody: string, scriptName: string): ExecuteScriptResult {
   try {
     const frappeProxy = createFrappeProxy(scriptName);
-    // eslint-disable-next-line no-new-func -- this IS the sandboxed evaluator; eval() is what
-    // we're avoiding, not Function construction.
-    const run = new Function('frappe', scriptBody);
-    run(frappeProxy);
+    const localsProxy = createLocalsProxy();
+    const curFrmProxy = createCurFrmProxy();
+    // eslint-disable-next-line no-new-func -- deliberate sandboxed evaluator for Client Script bodies.
+    const run = new Function(
+      'frappe',
+      '__',
+      'flt',
+      'cint',
+      'cstr',
+      'locals',
+      'cur_frm',
+      scriptBody
+    );
+    run(frappeProxy, deskTranslate, deskFlt, deskCint, deskCstr, localsProxy, curFrmProxy);
     return { ok: true };
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));

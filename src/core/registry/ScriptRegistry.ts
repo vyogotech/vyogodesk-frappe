@@ -82,7 +82,10 @@ class ScriptRegistryImpl {
     }
 
     /**
-     * Execute field change hooks
+     * Execute field change hooks.
+     * Supports both Frappe Desk's bare fieldname convention (`customer(frm, cdt, cdn)`) and
+     * the legacy `<fieldname>_change` suffix, as well as child-table DocType hooks when
+     * `cdt` differs from the parent `doctype`.
      */
     async executeFieldChange(
         doctype: string,
@@ -91,8 +94,12 @@ class ScriptRegistryImpl {
         cdt: string = doctype,
         cdn: string = frm.docname
     ): Promise<void> {
-        const hookName = `${fieldname}_change`;
-        await this.executeHook(doctype, hookName, frm, cdt, cdn);
+        const targetDoctype = cdt || doctype;
+        await this.executeHook(targetDoctype, fieldname, frm, cdt, cdn);
+        const legacyHookName = `${fieldname}_change`;
+        if (legacyHookName !== fieldname) {
+            await this.executeHook(targetDoctype, legacyHookName, frm, cdt, cdn);
+        }
     }
 
     /**

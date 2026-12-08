@@ -1,56 +1,168 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { Activity, ArrowUpRight } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import { getFrappeClient } from '../../lib/api/client';
 import { formatNumber } from '../../lib/format/formatNumber';
+import { formatCurrency } from '../../lib/format/formatCurrency';
+import { getAllFilters, getFilterTuples } from '../../lib/frappe/reportUtils';
+import { resolveDynamicFilters, resolveDynamicFilterTuples } from '../../lib/frappe/dynamicFilters';
 
 interface NumberCardProps {
   cardName: string;
   col?: number;
+  /** Incrementing token from parent DashboardView "Refresh All" to reload live data. */
+  refreshToken?: number;
+}
+
+interface NumberCardDoc {
+  name?: string;
+  label?: string;
+  type?: 'Document Type' | 'Report' | 'Custom' | string;
+  document_type?: string;
+  report_name?: string;
+  report_field?: string;
+  report_function?: 'Sum' | 'Average' | 'Minimum' | 'Maximum' | string;
+  method?: string;
+  currency?: string;
+  show_full_number?: 0 | 1;
+  filters_json?: string;
+  dynamic_filters_json?: string;
+}
+
+function aggregateReportValues(fn: string | undefined, values: number[]): number {
+  if (values.length === 0) return 0;
+  switch (fn) {
+    case 'Average':
+      return values.reduce((acc, v) => acc + v, 0) / values.length;
+    case 'Minimum':
+      return Math.min(...values);
+    case 'Maximum':
+      return Math.max(...values);
+    case 'Sum':
+    default:
+      return values.reduce((acc, v) => acc + v, 0);
+  }
+}
+
+function extractReportColumnValues(
+  rows: (Record<string, unknown> | unknown[])[],
+  columns: (string | { fieldname?: string; label?: string })[],
+  field: string
+): number[] {
+  const colIndex = columns.findIndex((col) => {
+    const colName = typeof col === 'string' ? col.split(':')[0] : col.fieldname || col.label;
+    return colName === field;
+  });
+
+  const vals: number[] = [];
+  for (const row of rows) {
+    if (!row) continue;
+    const raw = Array.isArray(row) ? (colIndex >= 0 ? row[colIndex] : undefined) : row[field];
+    const num = Number(raw);
+    if (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(num)) {
+      vals.push(num);
+    }
+  }
+  return vals;
 }
 
 /**
- * frappe.desk.doctype.number_card.number_card.get_result(doc, filters, to_date?) requires the
- * card's FULL document (not just its name — it reads doc.function/doc.aggregate_function_based_on
- * server-side) and an explicit `filters` argument (missing entirely, not just falsy, throws a
- * TypeError) — both verified live against a real bench after the previous version's call
- * (`{ doc: { name: cardName } }`, no filters) 500'd on every card. frappe.desk.desktop.
- * get_number_cards_data, the fallback this used to try first, doesn't exist on any Frappe
- * version (confirmed live).
+ * Renders a Frappe `Number Card` widget (Document Type, Report, or Custom), matching Desk's
+ * `number_card_widget.js` API contract including `dynamic_filters_json`, `show_full_number`,
+ * `currency`, and click-through navigation to the backing DocType or Report.
  */
-export function NumberCardWidget({ cardName }: NumberCardProps) {
+export function NumberCardWidget({ cardName, refreshToken = 0 }: NumberCardProps) {
+  const inRouter = useInRouterContext();
+  const [title, setTitle] = useState<string>(cardName);
   const [value, setValue] = useState<number | string>('--');
+  const [currency, setCurrency] = useState<string | undefined>(undefined);
+  const [showFullNumber, setShowFullNumber] = useState<boolean>(false);
+  const [targetRoute, setTargetRoute] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    loadNumberCardData();
-  }, [cardName]);
-
-  const loadNumberCardData = async () => {
+  const loadNumberCardData = useCallback(async () => {
     setIsLoading(true);
     try {
       const client = getFrappeClient();
 
       // client.getDoc IS frappe.desk.form.load.getdoc — the same endpoint Desk uses via
-      // frappe.model.with_doc, with the same permission behaviour. Don't reach for
-      // client.call('frappe.desk.form.load.getdoc') instead: call() returns `body.message`,
-      // and getdoc has no `message` key (it replies { docs, docinfo, _link_titles }). That
-      // yields undefined for a card that exists, and `[]` for one that doesn't — and `[]` is
-      // truthy, so it sailed past the guard and posted doc:"[]", which the server parsed as a
-      // list and died on with "AttributeError: 'list' object has no attribute 'function'".
-      const { doc } = await client.getDoc('Number Card', cardName);
+      // frappe.model.with_doc, with the same permission behaviour.
+      const docResponse = await client.getDoc('Number Card', cardName);
+      const doc = (docResponse?.doc ?? null) as unknown as NumberCardDoc | null;
+      if (!doc) {
+        setTitle(cardName);
+        setValue('--');
+        setTargetRoute(null);
+        return;
+      }
 
-      const filters = (() => {
-        try {
-          return JSON.parse((doc.filters_json as string) || '[]');
-        } catch {
-          return [];
+      setTitle(doc.label || cardName);
+      setCurrency(typeof doc.currency === 'string' && doc.currency ? doc.currency : undefined);
+      setShowFullNumber(Boolean(doc.show_full_number));
+
+      const cardType = doc.type || 'Document Type';
+
+      if (cardType === 'Report' && doc.report_name) {
+        setTargetRoute(`/reports/${encodeURIComponent(doc.report_name)}`);
+        const reportFilters = {
+          ...getAllFilters({ filters_json: doc.filters_json }),
+          ...(await resolveDynamicFilters(doc.dynamic_filters_json)),
+        };
+
+        const reportResult = await client.call<{
+          result?: (Record<string, unknown> | unknown[])[];
+          columns?: (string | { fieldname?: string; label?: string })[];
+        }>('frappe.desk.query_report.run', {
+          report_name: doc.report_name,
+          filters: reportFilters,
+          ignore_prepared_report: 1,
+        });
+
+        const vals = doc.report_field
+          ? extractReportColumnValues(
+              reportResult?.result ?? [],
+              reportResult?.columns ?? [],
+              doc.report_field
+            )
+          : [];
+        setValue(aggregateReportValues(doc.report_function, vals));
+        return;
+      }
+
+      if (cardType === 'Custom' && doc.method) {
+        setTargetRoute(null);
+        const customFilters = {
+          ...getAllFilters({ filters_json: doc.filters_json }),
+          ...(await resolveDynamicFilters(doc.dynamic_filters_json)),
+        };
+        const res = await client.call<number | string | { value?: number | string }>(doc.method, {
+          filters: customFilters,
+        });
+        if (res && typeof res === 'object' && 'value' in res && res.value !== undefined) {
+          setValue(res.value);
+        } else if (typeof res === 'number' || typeof res === 'string') {
+          setValue(res);
+        } else {
+          setValue('--');
         }
-      })();
+        return;
+      }
+
+      // Default: Document Type card via `number_card.get_result`.
+      setTargetRoute(doc.document_type ? `/doctype/${encodeURIComponent(doc.document_type)}` : null);
+      const filterTuples = [
+        ...getFilterTuples({
+          filters_json: doc.filters_json,
+          document_type: doc.document_type,
+        }),
+        ...(await resolveDynamicFilterTuples(doc.dynamic_filters_json)),
+      ];
 
       const result = await client.call<number>('frappe.desk.doctype.number_card.number_card.get_result', {
         doc: JSON.stringify(doc),
-        filters: JSON.stringify(filters),
+        filters: JSON.stringify(filterTuples),
       });
 
       setValue(typeof result === 'number' ? result : '--');
@@ -60,53 +172,81 @@ export function NumberCardWidget({ cardName }: NumberCardProps) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [cardName]);
+
+  useEffect(() => {
+    void loadNumberCardData();
+  }, [loadNumberCardData, refreshToken]);
 
   const formatValue = (val: number | string): string => {
     if (typeof val === 'number') {
-      if (val >= 1000000) {
-        return `${(val / 1000000).toFixed(1)}M`;
-      } else if (val >= 1000) {
-        return `${(val / 1000).toFixed(1)}K`;
+      if (!showFullNumber) {
+        const absVal = Math.abs(val);
+        if (absVal >= 1_000_000_000) {
+          const short = `${(val / 1_000_000_000).toFixed(1)}B`;
+          return currency ? `${currency} ${short}` : short;
+        }
+        if (absVal >= 1_000_000) {
+          const short = `${(val / 1_000_000).toFixed(1)}M`;
+          return currency ? `${currency} ${short}` : short;
+        }
+        if (absVal >= 1_000) {
+          const short = `${(val / 1_000).toFixed(1)}K`;
+          return currency ? `${currency} ${short}` : short;
+        }
+      }
+      if (currency) {
+        return formatCurrency(val, { currencySymbol: currency });
       }
       return formatNumber(val);
     }
     return String(val);
   };
 
-  return (
-    <Card className="hover:shadow-md transition-all duration-200">
+  const clickable = inRouter && Boolean(targetRoute);
+
+  const cardBody = (
+    <Card
+      className={
+        clickable
+          ? 'group h-full transition-all duration-200 hover:border-primary/40 hover:shadow-md'
+          : 'h-full transition-all duration-200 hover:shadow-md'
+      }
+    >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">
-          {cardName}
+        <CardTitle className="truncate text-sm font-medium text-muted-foreground group-hover:text-foreground">
+          {title}
         </CardTitle>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          className="h-4 w-4 text-muted-foreground"
-        >
-          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-        </svg>
+        {clickable ? (
+          <ArrowUpRight className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100" />
+        ) : (
+          <Activity className="size-4 shrink-0 text-muted-foreground" />
+        )}
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <div className="space-y-2">
-            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-8 w-24" />
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            <div className="text-2xl font-bold">{formatValue(value)}</div>
-            <p className="text-xs text-muted-foreground">
-              Based on live data
-            </p>
+            <div className="truncate text-2xl font-bold tracking-tight text-foreground">
+              {formatValue(value)}
+            </div>
+            <p className="text-xs text-muted-foreground">Based on live data</p>
           </div>
         )}
       </CardContent>
     </Card>
   );
+
+  if (clickable && targetRoute) {
+    return (
+      <Link to={targetRoute} className="block h-full focus:outline-none">
+        {cardBody}
+      </Link>
+    );
+  }
+
+  return cardBody;
 }

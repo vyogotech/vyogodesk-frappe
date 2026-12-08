@@ -10,6 +10,8 @@
 import type { ComponentType, ReactNode } from 'react';
 import { createSubscribable } from './createSubscribable';
 
+export const DEFAULT_BRAND_NAME = 'Vyogo Desk for Frappe';
+
 export interface ShellBrand {
   name: string;
   subtitle?: string;
@@ -25,6 +27,9 @@ export interface ShellUserMenuItem {
 
 /** Control/table density, applied as `<html data-density>`. See docs/theming.md. */
 export type ShellDensity = 'comfortable' | 'compact';
+
+/** Placement mode for the built-in AI assistant bar/panel. */
+export type AiAssistantMode = 'hidden' | 'panel' | 'sidebar' | 'floating';
 
 /** Design-token overrides applied at runtime. See docs/theming.md for the token reference. */
 export interface ShellTheme {
@@ -44,12 +49,15 @@ export interface ShellConfig {
   brand?: ShellBrand;
   homeRoute?: string;
   rail?: 'workspaces' | 'hidden';
-  aiChatBar?: boolean;
+  /** `false` disables the AI assistant completely; a mode string sets its default placement (default `'hidden'`). */
+  aiChatBar?: boolean | AiAssistantMode;
   showWorkspaceExtras?: boolean;
   LoginComponent?: ComponentType;
   headerActions?: ReactNode[];
   userMenuItems?: ShellUserMenuItem[];
   theme?: ShellTheme;
+  /** Enable the headless Desk Script Runtime (`app_include_js`, `__js`, `__list_js`, `__calendar_js`). Defaults to `true`. */
+  deskRuntime?: boolean;
 }
 
 function mergeBrand(current: ShellBrand | undefined, patch: ShellBrand | undefined): ShellBrand | undefined {

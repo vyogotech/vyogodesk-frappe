@@ -27,6 +27,10 @@ function routeForLink(link: WorkspaceLink): string | null {
       return `/doctype/${target}`;
     case 'Report':
       return `/reports/${target}`;
+    case 'Dashboard':
+      return `/dashboard/${target}`;
+    case 'Workspace':
+      return `/workspace/${target}`;
     default:
       return null;
   }

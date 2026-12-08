@@ -24,6 +24,8 @@ export interface FormController<T extends Document = Document> {
     save(): Promise<void>;
     reload(): Promise<void>;
     refresh_fields(): void;
+    set_intro?(message: string | null, color?: string): void;
+    set_save_disabled?(disabled: boolean): void;
 
     // Events
     trigger(event: string, ...args: unknown[]): void;

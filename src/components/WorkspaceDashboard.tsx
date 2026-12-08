@@ -174,20 +174,20 @@ const WorkspaceWidgetItem: React.FC<CustomWidgetProps> = ({ widget, workspace, o
 
 export function WorkspaceDashboard({ workspace, onShortcutClick }: WorkspaceDashboardProps) {
   return (
-    <div className="p-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
-      <div className="mb-8 border-b pb-4">
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-          <span className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10 text-primary">
+    <div className="flex w-full flex-col gap-6 p-4 md:p-6">
+      <div className="border-b pb-4">
+        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
             {(() => {
               const WorkspaceIcon = resolveLucideIcon(workspace.icon, FileText);
-              return <WorkspaceIcon className="w-5 h-5" />;
+              return <WorkspaceIcon className="size-5" />;
             })()}
           </span>
-          {workspace.label}
+          <span>{workspace.label}</span>
         </h1>
       </div>
 
-      <div className="grid grid-cols-12 gap-6">
+      <div className="grid w-full grid-cols-12 gap-4 md:gap-6">
         {workspace.widgets.map((widget) => (
           <WorkspaceWidgetItem
             key={widget.id}

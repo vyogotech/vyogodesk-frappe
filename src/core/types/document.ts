@@ -81,6 +81,12 @@ export interface DocField {
     collapsible?: 0 | 1;
     /** Seam for 3B's `frm.set_query` shim — carried as a FieldDispatcher-merged override. */
     link_filters?: unknown;
+    /** Desk `ControlLink`: hides the "Create a new ..." action in Link dropdowns when set. */
+    only_select?: boolean | FrappeBool;
+    /** Desk `QuickEntryForm`: includes this field in the Quick Entry dialog even if optional. */
+    allow_in_quick_entry?: boolean | FrappeBool;
+    /** Computed/virtual field excluded from Quick Entry inputs. */
+    is_virtual?: boolean | FrappeBool;
 }
 
 export interface DocTypeMeta {
@@ -94,13 +100,39 @@ export interface DocTypeMeta {
     is_submittable?: boolean;
     is_tree?: boolean;
     issingle?: boolean | FrappeBool;
+    /** True/1 when the DocType is a Virtual DocType (backed by controller hooks rather than a SQL table). */
+    is_virtual?: boolean | FrappeBool;
+    /** Frappe's "User cannot create" flag (`in_create: 1` hides "New <DocType>" in list and link dropdowns). */
+    in_create?: boolean | FrappeBool;
     track_changes?: boolean;
     /** Gates whether a Data Import can target this doctype at all — checked server-side too. */
     allow_import?: FrappeBool;
+    /** Desk `QuickEntryForm`: 1 enables the compact Quick Entry modal when creating new records. */
+    quick_entry?: boolean | FrappeBool;
+    /** Frappe naming rule (`prompt`, `field:<fieldname>`, `naming_series:`, `hash`, etc.). */
+    autoname?: string;
+    /** Frappe v14+ human-readable naming rule (`Set by user`, `By fieldname`, `By "Naming Series" field`, etc.). */
+    naming_rule?: string;
     /** "DocType State" rows — the authoritative colour for a `status` value in list/quick-list
      *  indicators (frappe.get_indicator). Often empty: many doctypes colour status from an app
      *  bundle's listview_settings instead, which a standalone client can't load. */
     states?: { title: string; color?: string }[];
+    /** Compiled Form client script bundle returned by `desk.form.load.getdoctype`. */
+    __js?: string;
+    /** Compiled Custom Client Scripts (`Client Script` DocType, Form view) returned by `getdoctype`. */
+    __custom_js?: string;
+    /** Compiled List client script (`<doctype>_list.js`) returned by `getdoctype`. */
+    __list_js?: string;
+    /** Compiled Custom Client Scripts (List view) returned by `getdoctype`. */
+    __custom_list_js?: string;
+    /** Compiled Calendar client script (`<doctype>_calendar.js`) returned by `getdoctype`. */
+    __calendar_js?: string;
+    /** Compiled Kanban client script returned by `getdoctype`. */
+    __kanban_js?: string;
+    /** Compiled Tree client script returned by `getdoctype`. */
+    __tree_js?: string;
+    /** Compiled per-DocType CSS returned by `getdoctype`. */
+    __css?: string;
 }
 
 export interface Document {

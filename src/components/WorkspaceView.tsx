@@ -11,12 +11,23 @@ const WorkspaceView: React.FC = () => {
   const workspace = workspaces.find(w => w.name === workspaceName);
 
   const handleShortcutClick = (shortcutName: string) => {
-    // Navigate to the appropriate doctype or page
+    const matched = workspace?.shortcuts.find(
+      (sc) => sc.label === shortcutName || sc.link_to === shortcutName
+    );
+    const target = matched?.link_to || shortcutName;
+    if (matched?.type === 'Dashboard') {
+      navigate(`/dashboard/${encodeURIComponent(target)}`);
+      return;
+    }
+    if (matched?.type === 'Report') {
+      navigate(`/reports/${encodeURIComponent(target)}`);
+      return;
+    }
     if (shortcutName === 'Dashboard') {
-      navigate('/');
+      navigate('/dashboard');
     } else {
       // Most shortcuts are doctype names, navigate to the list view
-      navigate(`/doctype/${shortcutName}`);
+      navigate(`/doctype/${target}`);
     }
   };
 
