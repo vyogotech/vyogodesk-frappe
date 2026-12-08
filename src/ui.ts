@@ -18,6 +18,7 @@ export { PrintPreview } from './components/print/PrintPreview';
 export { ReportRunner } from './components/reports/ReportRunner';
 export { WorkspaceDashboard } from './components/WorkspaceDashboard';
 export { DashboardView, type DashboardViewProps } from './components/views/DashboardView';
+export { BankingView, type BankingViewProps } from './components/views/BankingView';
 export {
   SystemHealthReportView,
   type SystemHealthReportViewProps,

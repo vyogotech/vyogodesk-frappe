@@ -153,13 +153,15 @@ describe('routeForSidebarItem', () => {
     expect(routeForSidebarItem(link('x', { link_type: 'URL', url: '' }))).toBeNull();
   });
 
-  it('treats relative Frappe URL links like /banking as server/external URLs and resolves cross-origin base URLs', () => {
-    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' })).toBe(true);
+  it('routes native SPA URL links like /banking internally while treating other URL links as external/server URLs', () => {
+    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' })).toBe(false);
+    expect(isExternalOrServerUrl({ route: '/banking/reconcile', linkType: 'URL' })).toBe(false);
+    expect(isExternalOrServerUrl({ route: '/desk', linkType: 'URL' })).toBe(true);
     expect(isExternalOrServerUrl({ route: 'https://docs.frappe.io', linkType: 'URL' })).toBe(true);
     expect(isExternalOrServerUrl({ route: '/doctype/Bank Account', linkType: 'DocType' })).toBe(false);
 
-    expect(resolveExternalHref('/banking', '')).toBe('/banking');
-    expect(resolveExternalHref('/banking', 'https://erp.acme.com/')).toBe('https://erp.acme.com/banking');
+    expect(resolveExternalHref('/desk', '')).toBe('/desk');
+    expect(resolveExternalHref('/desk', 'https://erp.acme.com/')).toBe('https://erp.acme.com/desk');
     expect(resolveExternalHref('https://docs.frappe.io', 'https://erp.acme.com')).toBe('https://docs.frappe.io');
   });
 });

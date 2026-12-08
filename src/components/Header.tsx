@@ -40,6 +40,10 @@ function getBreadcrumbTrail(pathname: string): { label: string; to?: string }[] 
     return [{ label: 'Desktop' }];
   }
 
+  if (pathname === '/banking' || pathname.startsWith('/banking/')) {
+    return [{ label: 'Banking' }];
+  }
+
   if (pathname === '/dashboard') {
     return [{ label: 'Dashboards' }];
   }
