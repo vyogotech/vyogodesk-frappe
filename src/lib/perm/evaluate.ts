@@ -8,7 +8,7 @@
 //     express (it's a single resolved object, not broken down per permlevel). THIS is what this
 //     module computes, from the DocType's configured DocPerm rows + the user's roles.
 
-import type { DocPerm } from '@/core/types';
+import type { DocPerm } from '../../core/types';
 
 export interface PermlevelAccess {
   read: boolean;

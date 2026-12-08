@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useRoutes, type RouteObject } from 'react-router-dom';
-import { defineExtension } from '@/sdk';
+import { defineExtension } from '../../../sdk';
 import { installExtension } from '../installExtension';
 import { DocTypeRegistry } from '../DocTypeRegistry';
 import { FieldRegistry } from '../FieldRegistry';
@@ -16,19 +16,19 @@ import { CommandRegistry } from '../CommandRegistry';
 import { WidgetRegistry } from '../WidgetRegistry';
 import { ScriptRegistry } from '../ScriptRegistry';
 import { ExtensionErrorBoundary } from '../ExtensionErrorBoundary';
-import { registerDefaultFieldRenderers } from '@/views/fields/FieldRenderers';
-import { SmartForm } from '@/views/forms';
-import { SmartList } from '@/views/lists';
-import { PrintPreview } from '@/components/print/PrintPreview';
-import { CommandPalette } from '@/components/CommandPalette';
-import { CommandProvider, useCommand } from '@/contexts/CommandContext';
-import { WorkspaceDashboard } from '@/components/WorkspaceDashboard';
-import { SidebarProvider } from '@/components/ui/sidebar';
-import { NavPanel } from '@/components/nav/NavPanel';
-import { useExtensionRoutes } from '@/hooks/useRegistry';
-import { routes as coreRoutes } from '@/routes';
-import type { DocTypeMeta, Document, FieldRendererProps } from '@/core/types';
-import type { Workspace, WorkspaceWidget } from '@/hooks/useWorkspaces';
+import { registerDefaultFieldRenderers } from '../../../views/fields/FieldRenderers';
+import { SmartForm } from '../../../views/forms';
+import { SmartList } from '../../../views/lists';
+import { PrintPreview } from '../../../components/print/PrintPreview';
+import { CommandPalette } from '../../../components/CommandPalette';
+import { CommandProvider, useCommand } from '../../../contexts/CommandContext';
+import { WorkspaceDashboard } from '../../../components/WorkspaceDashboard';
+import { SidebarProvider } from '../../../components/ui/sidebar';
+import { NavPanel } from '../../../components/nav/NavPanel';
+import { useExtensionRoutes } from '../../../hooks/useRegistry';
+import { routes as coreRoutes } from '../../../routes';
+import type { DocTypeMeta, Document, FieldRendererProps } from '../../types';
+import type { Workspace, WorkspaceWidget } from '../../../hooks/useWorkspaces';
 
 if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
@@ -60,7 +60,7 @@ const {
   mockUseWorkspaces: vi.fn(),
 }));
 
-vi.mock('@/lib/api/client', () => ({
+vi.mock('../../../lib/api/client', () => ({
   getFrappeClient: () => ({
     getMeta: mockGetMeta,
     getDoc: mockGetDoc,
@@ -72,26 +72,26 @@ vi.mock('@/lib/api/client', () => ({
   }),
 }));
 
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../../lib/frappe', () => ({
   getFrappeApp: () => ({
     call: mockAppCall,
     getDocList: mockGetDocList,
   }),
 }));
 
-vi.mock('@/lib/scripts', () => ({
+vi.mock('../../../lib/scripts', () => ({
   loadAndRunClientScripts: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/hooks/useCurrentWorkspace', () => ({
+vi.mock('../../../hooks/useCurrentWorkspace', () => ({
   useCurrentWorkspace: () => mockUseCurrentWorkspace(),
 }));
 
-vi.mock('@/hooks/useWorkspaces', () => ({
+vi.mock('../../../hooks/useWorkspaces', () => ({
   useWorkspaces: () => mockUseWorkspaces(),
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { full_name: 'Administrator', email: 'admin@example.com' },
     isAuthenticated: true,

@@ -1,6 +1,6 @@
-import type { Document, DocTypeMeta, FrappeFilter } from '@/core/types';
-import { EventBus } from '@/core/eventbus/EventBus';
-import { getFrappeClient } from '@/lib/api/client';
+import type { Document, DocTypeMeta, FrappeFilter } from '../core/types';
+import { EventBus } from '../core/eventbus/EventBus';
+import { getFrappeClient } from '../lib/api/client';
 
 export interface ListFilter {
     fieldname: string;

@@ -5,7 +5,7 @@
 // a child table, never the top-level document. Callers pass whichever `doc` is the correct scope
 // for the field being evaluated — this module has no opinion on where that doc comes from.
 
-import type { DocField, Document } from '@/core/types';
+import type { DocField, Document } from '../../core/types';
 import { buildEvalScope } from './evalScope';
 
 /**

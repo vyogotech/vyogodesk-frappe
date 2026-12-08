@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createFormStore } from '@/store/formStore';
-import { FormControllerImpl } from '@/controllers/FormController';
-import { ScriptRegistry } from '@/core/registry/ScriptRegistry';
+import { createFormStore } from '../../../store/formStore';
+import { FormControllerImpl } from '../../../controllers/FormController';
+import { ScriptRegistry } from '../../../core/registry/ScriptRegistry';
 import { executeClientScript } from '../executeClientScript';
-import type { DocTypeMeta, Document } from '@/core/types';
-import type { FrappeClient } from '@/lib/api/client';
+import type { DocTypeMeta, Document } from '../../../core/types';
+import type { FrappeClient } from '../../api/client';
 
 function makeController(doctype: string, doc: Document): FormControllerImpl {
   const meta: DocTypeMeta = { name: doctype, module: 'Test', fields: [] };

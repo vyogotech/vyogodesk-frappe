@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '@/lib/frappe';
-import { getRuntimeConfig } from '@/lib/api/config';
-import { discoverAndInstallExtensions } from '@/core/registry/discoverExtensions';
-import { setEvalSessionUser } from '@/lib/expr/evalScope';
+import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '../lib/frappe';
+import { getRuntimeConfig } from '../lib/api/config';
+import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
+import { setEvalSessionUser } from '../lib/expr/evalScope';
 
 export interface User {
   name: string;

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { createFormStore, type FormState } from '@/store/formStore';
+import { createFormStore, type FormState } from '../../../store/formStore';
 import type { StoreApi } from 'zustand';
-import { FormControllerImpl } from '@/controllers/FormController';
+import { FormControllerImpl } from '../../../controllers/FormController';
 import { createFrmProxy } from '../frmProxy';
-import type { DocTypeMeta, Document } from '@/core/types';
-import type { FrappeClient } from '@/lib/api/client';
+import type { DocTypeMeta, Document } from '../../../core/types';
+import type { FrappeClient } from '../../api/client';
 
 function makeController(
   doctype: string,

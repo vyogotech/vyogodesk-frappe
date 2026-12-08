@@ -1,9 +1,9 @@
 import React from 'react';
-import type { DocField, FieldRendererProps } from '@/core/types';
-import { FieldRegistry } from '@/core/registry/FieldRegistry';
-import { DocTypeRegistry } from '@/core/registry/DocTypeRegistry';
-import { useFormStore } from '@/store/formStore';
-import { evaluateFieldVisibility } from '@/lib/expr/dependsOn';
+import type { DocField, FieldRendererProps } from '../../core/types';
+import { FieldRegistry } from '../../core/registry/FieldRegistry';
+import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
+import { useFormStore } from '../../store/formStore';
+import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 
 // Fallback component if no renderer is found
 const FallbackField: React.FC<FieldRendererProps<any>> = ({ field, value, onChange, disabled, error }) => (

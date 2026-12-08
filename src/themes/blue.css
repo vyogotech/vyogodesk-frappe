@@ -1,0 +1,26 @@
+/*
+ * frappe-react-ui theme preset: blue brand.
+ * Usage: import 'frappe-react-ui/styles.css'; import 'frappe-react-ui/themes/blue.css';
+ * Overrides only brand tokens (primary, ring, sidebar accents); status/indicator tones unchanged.
+ */
+:root {
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 221 83% 53%;
+  --sidebar-primary: 221 83% 53%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 214 95% 95%;
+  --sidebar-accent-foreground: 224 76% 40%;
+  --sidebar-ring: 221 83% 53%;
+}
+
+.dark {
+  --primary: 217 91% 60%;
+  --primary-foreground: 222 47% 11%;
+  --ring: 217 91% 60%;
+  --sidebar-primary: 217 91% 60%;
+  --sidebar-primary-foreground: 222 47% 11%;
+  --sidebar-accent: 222 47% 18%;
+  --sidebar-accent-foreground: 214 95% 90%;
+  --sidebar-ring: 217 91% 60%;
+}

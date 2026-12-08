@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
-import type { SidebarSectionNode } from '@/lib/frappe/sidebarItems';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '../ui/sidebar';
+import type { SidebarSectionNode } from '../../lib/frappe/sidebarItems';
 import { NavLinkRow } from './NavLinkRow';
 
 interface NavSectionProps {

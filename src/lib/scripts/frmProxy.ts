@@ -14,9 +14,9 @@
 // live zustand store (`store.getState().draft`) — snapshotting it here would silently go stale
 // the moment a script (or the user) changes a field after the proxy was built.
 
-import type { DocField, Document, FormController } from '@/core/types';
-import { FormRegistry } from '@/core/registry/FormRegistry';
-import { getFrappeClient } from '@/lib/api/client';
+import type { DocField, Document, FormController } from '../../core/types';
+import { FormRegistry } from '../../core/registry/FormRegistry';
+import { getFrappeClient } from '../api/client';
 
 /** The exact `frm.*` surface classic Client Scripts get — see task's 80/20 list. Nothing else. */
 export interface FrmProxy {

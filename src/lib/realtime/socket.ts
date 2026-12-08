@@ -8,7 +8,7 @@
 // problem; flagged, not silently worked around.
 
 import { io, type Socket } from 'socket.io-client';
-import { loadRuntimeConfig } from '@/lib/api/config';
+import { loadRuntimeConfig } from '../api/config';
 
 let socketPromise: Promise<Socket> | null = null;
 

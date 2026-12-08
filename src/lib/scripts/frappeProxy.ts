@@ -3,10 +3,10 @@
 // and frappe.ui.form.on. Same fail-loudly Proxy pattern as frmProxy.ts: anything else throws,
 // naming the script and the missing member, rather than silently returning `undefined`.
 
-import type { ClientScriptHooks, FormController } from '@/core/types';
-import { registerClientScript } from '@/core/registry/ScriptRegistry';
-import { getFrappeClient } from '@/lib/api/client';
-import { toast } from '@/hooks/use-toast';
+import type { ClientScriptHooks, FormController } from '../../core/types';
+import { registerClientScript } from '../../core/registry/ScriptRegistry';
+import { getFrappeClient } from '../api/client';
+import { toast } from '../../hooks/use-toast';
 import { createFrmProxy } from './frmProxy';
 
 export interface FrappeProxy {

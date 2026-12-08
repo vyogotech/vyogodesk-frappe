@@ -23,10 +23,21 @@ export interface ShellUserMenuItem {
   destructive?: boolean;
 }
 
+/** Control/table density, applied as `<html data-density>`. See docs/theming.md. */
+export type ShellDensity = 'comfortable' | 'compact';
+
+/** Design-token overrides applied at runtime. See docs/theming.md for the token reference. */
 export interface ShellTheme {
+  /** Light-mode token overrides, e.g. `{ primary: '221 83% 53%' }` (leading `--` optional). */
   cssVars?: Record<string, string>;
+  /** `.dark` token overrides. */
   darkCssVars?: Record<string, string>;
+  /** CSS font stack; written to `--font-sans`. */
   fontFamily?: string;
+  /** `compact` sets `<html data-density="compact">`; `comfortable` (default) removes it. */
+  density?: ShellDensity;
+  /** Shorthand for `cssVars.radius` (wins over it when both are set). */
+  radius?: string;
 }
 
 export interface ShellConfig {

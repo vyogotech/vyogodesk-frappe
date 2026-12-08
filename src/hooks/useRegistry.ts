@@ -1,12 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import type { DocTypeComponents } from '@/core/types';
-import { RouteRegistry, type ExtensionRoute } from '@/core/registry/RouteRegistry';
-import { DocTypeRegistry, type DefaultViewMode } from '@/core/registry/DocTypeRegistry';
-import { FormRegistry, type FormButton, type FormSlotName } from '@/core/registry/FormRegistry';
-import { ListRegistry, type ListBulkAction, type ListRowAction } from '@/core/registry/ListRegistry';
-import { CommandRegistry, type Command } from '@/core/registry/CommandRegistry';
-import { WidgetRegistry } from '@/core/registry/WidgetRegistry';
+import type { DocTypeComponents } from '../core/types';
+import { RouteRegistry, type ExtensionRoute } from '../core/registry/RouteRegistry';
+import { DocTypeRegistry, type DefaultViewMode } from '../core/registry/DocTypeRegistry';
+import { FormRegistry, type FormButton, type FormSlotName } from '../core/registry/FormRegistry';
+import { ListRegistry, type ListBulkAction, type ListRowAction } from '../core/registry/ListRegistry';
+import { CommandRegistry, type Command } from '../core/registry/CommandRegistry';
+import { WidgetRegistry } from '../core/registry/WidgetRegistry';
 
 /** Reactive snapshot of extension-contributed routes. */
 export function useExtensionRoutes(): readonly ExtensionRoute[] {

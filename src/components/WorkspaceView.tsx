@@ -1,7 +1,7 @@
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useWorkspaces } from '@/hooks/useWorkspaces';
-import { WorkspaceDashboard } from '@/components/WorkspaceDashboard';
+import { useWorkspaces } from '../hooks/useWorkspaces';
+import { WorkspaceDashboard } from './WorkspaceDashboard';
 
 const WorkspaceView: React.FC = () => {
   const { workspaceName } = useParams<{ workspaceName: string }>();

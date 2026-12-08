@@ -48,7 +48,7 @@ const { callMock, getDocListMock } = vi.hoisted(() => {
   return { callMock, getDocListMock };
 });
 
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../lib/frappe', () => ({
   getFrappeApp: () => ({
     call: callMock,
     getDocList: getDocListMock,
@@ -56,7 +56,7 @@ vi.mock('@/lib/frappe', () => ({
 }));
 
 // ReportRunner talks to the FrappeClient directly (not the deprecated shim).
-vi.mock('@/lib/api/client', () => ({
+vi.mock('../../lib/api/client', () => ({
   getFrappeClient: () => ({
     call: (method: string, args?: unknown) => callMock(method, args).then((r: any) => r?.message ?? r),
   }),
@@ -64,8 +64,8 @@ vi.mock('@/lib/api/client', () => ({
 
 // Filter definitions live inside the report's own JS; evaluating that is covered separately, so
 // here we hand the component one filter and assert the behaviour that depends on it.
-vi.mock('@/lib/frappe/reportScript', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/frappe/reportScript')>();
+vi.mock('../../lib/frappe/reportScript', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/frappe/reportScript')>();
   return {
     ...actual,
     getReportFilterDefs: vi.fn().mockResolvedValue([
@@ -74,7 +74,7 @@ vi.mock('@/lib/frappe/reportScript', async (importOriginal) => {
   };
 });
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { full_name: 'Jane User', email: 'jane@example.com' },
     logout: vi.fn(),

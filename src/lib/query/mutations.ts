@@ -2,8 +2,8 @@
 // doctype on success — never leave stale server state cached across a write.
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Document } from '@/core/types';
-import { getFrappeClient } from '@/lib/api/client';
+import type { Document } from '../../core/types';
+import { getFrappeClient } from '../api/client';
 import { qk } from './keys';
 
 export function useSaveDoc() {

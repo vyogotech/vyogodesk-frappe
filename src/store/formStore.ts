@@ -10,7 +10,7 @@
 
 import { createContext, useContext } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
-import type { Document, DocField } from '@/core/types';
+import type { Document, DocField } from '../core/types';
 
 export interface FormState {
   draft: Document;

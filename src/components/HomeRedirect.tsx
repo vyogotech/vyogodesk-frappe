@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useWorkspaces } from '@/hooks/useWorkspaces';
-import { useShellConfig } from '@/hooks/useShellConfig';
+import { useWorkspaces } from '../hooks/useWorkspaces';
+import { useShellConfig } from '../hooks/useShellConfig';
 
 const WorkspaceHomeRedirect: React.FC = () => {
   const { workspaces, isLoading } = useWorkspaces();

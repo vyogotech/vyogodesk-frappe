@@ -1,131 +1,159 @@
 # frappe-react-ui
 
-A modern, fully metadata-driven **React-based replacement for the Frappe Desk** interface.
+A modern, metadata-driven **React replacement for Frappe Desk** — usable both standalone and as an extensible library platform for vertical Frappe applications.
 
-Unlike simple API wrappers, this project implements a full **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata to render forms, lists, and fields exactly as Frappe does.
-
----
-
-## ✨ Core Features
-
-- 🧠 **True Metadata-Driven UI:** Forms and lists dynamically build themselves by fetching DocType metadata from the Frappe server.
-- 💾 **Full Data Lifecycle (CRUD):** Built-in `DocumentModel` and `FormController` handle `create`, `update`, `save`, and `delete` operations seamlessly, including executing Frappe's `before_save` and `after_save` client scripts.
-- 🔗 **Advanced Link Field Handling:** Fully supports standard and **Dynamic Links**. Uses native `frappe.desk.search.search_link` RPC calls with debouncing and renders results in a fast, keyboard-accessible combobox.
-- 🔒 **Native Frappe Auth:** Uses the official `frappe-js-sdk` to authenticate and maintain sessions with the Frappe backend. No proxy server needed.
-- ⌨️ **Command Palette:** Built-in `Cmd+K` command palette for quick navigation, mimicking Frappe's awesomebar.
+Unlike simple API wrappers, `frappe-react-ui` implements an **SMVC (Smart Model-View-Controller)** architecture on the frontend, dynamically reading Frappe DocType metadata to render forms, lists, Single DocTypes, reports, print previews, and workspace dashboards — while letting downstream apps override individual DocTypes, navigation, branding, login flows, and design tokens without forking core code.
 
 ---
 
-## 🎨 UI Framework Stack
+## Core Capabilities
 
-This project achieves a modern, SaaS-like aesthetic without compromising accessibility:
-
-- **React 18** as the core library.
-- **shadcn/ui** for the component system.
-- **Radix UI** primitives under the hood to ensure full accessibility (WAI-ARIA compliance, screen reader support, keyboard navigation).
-- **Tailwind CSS** for all styling, layouts, and theming (including out-of-the-box Dark Mode).
-- **Lucide React** for beautiful, consistent iconography.
+- **Metadata-Driven Desk Views:** `SmartForm`, `SmartList`, `SingleDocType`, `ReportRunner`, `PrintPreview`, and `WorkspaceDashboard` render dynamically from Frappe metadata, with real `reportview.get`, `getdoc`, `savedocs`, `search_link`, and Data Import/Export support.
+- **Reactive Extension Platform (`ExtensionHost`):** Override DocType Forms/Lists/Prints, set per-DocType default view policies (`default` / `readonly` / `hidden`), register custom field renderers, routes, form buttons & slots, list bulk/row actions, `⌘K` commands, workspace widgets, client script hooks, and shell branding/login/theme.
+- **Library Consumption:** Consumed directly by downstream Vite + Tailwind repos via package exports (`frappe-react-ui`, `/sdk`, `/ui`, `/styles.css`, `/themes/*.css`, `/tailwind-preset`, `/vite`). See [`examples/extension-starter/`](examples/extension-starter/).
+- **Design Tokens & Theming:** Full CSS variable token system (shadcn base palette, status tones, Frappe Desk indicator palette, comfortable/compact density, `--font-sans`) with optional presets (`themes/blue.css`, `themes/compact.css`) and a CI check (`npm run lint:colors`) blocking hardcoded palette classes outside `components/ui`.
+- **Flexible Deployment & Auth:** Supports runtime `/config.json` (`backendUrl`, `lockBackendUrl`), same-origin reverse-proxy/Kong deployments, cookie-first sessions (`AuthContext.establishSession` for social/SSO/custom auth), and rootless Podman `Containerfile` builds.
 
 ---
 
-## 🔌 Pluggable Architecture
+## Tech Stack
 
-The framework is built to be extended:
-- `DocTypeRegistry`: Register custom React components for specific DocTypes.
-- `FieldRegistry`: Extendable registry for adding custom field renderers (like barcode scanners or custom maps).
-- `ScriptRegistry`: Run standard Frappe client scripts dynamically.
-- `ExtensionRegistry`: Add completely custom views and functionality.
-
----
-
-## 📁 Architecture Overview
-
-```
-src/
-├── core/                  # Core Framework
-│   ├── registry/          # Registries for DocTypes, Fields, Scripts, Extensions
-│   └── eventbus/          # Frappe-style event communication
-├── controllers/           # SMVC Controllers
-│   ├── FormController.ts  # Handles document fetch, save, validate lifecycles
-│   └── ListController.ts  # Handles list fetching, pagination, filtering
-├── views/                 # Core Views
-│   ├── forms/             # SmartForm (Dynamic Form Engine)
-│   ├── lists/             # SmartList (Dynamic List Engine)
-│   └── fields/            # Field Renderers (Data, Link, Dynamic Link, Table, etc)
-├── models/                # Data Models
-│   └── DocumentModel.ts   # Document state wrapper & CRUD logic via SDK
-├── components/            # UI Components
-│   └── ui/                # shadcn/ui primitives
-├── extensions/            # Example Custom Extensions
-└── lib/                   # API Utilities (frappe-js-sdk integration)
-```
+- **React 19** + **TypeScript 5** (strict mode) + **Vite 5**
+- **shadcn/ui** + **Radix UI** primitives + **Tailwind CSS 3** + **Lucide React**
+- **TanStack Query** & **TanStack Table**, **Zustand**, **Recharts**, **cmdk**
+- **Vitest** + **Testing Library** + **MSW** (unit/integration) and **Playwright** (live-bench E2E)
 
 ---
 
-## 🚀 Getting Started
+## Documentation
+
+- [**Extending `frappe-react-ui`**](docs/extensions.md) — `createFrappeApp`, `defineExtension`, every `host.*` API, `allowShell` security boundary, `establishSession`, runtime config, and Podman builds.
+- [**Theming & Design Tokens**](docs/theming.md) — Complete CSS token reference, `shell.theme` (`cssVars`, `darkCssVars`, `density`, `radius`, `fontFamily`), presets, shadcn themes, and dark mode.
+- [**Running Against a Live Bench**](docs/agent-rules/run-against-bench.md) — Booting an SNE Frappe container and verifying CORS/CSRF/E2E locally.
+- [**Frappe API Notes**](docs/agent-rules/frappe-api.md) — Verified Frappe RPC shapes, CSRF handling, and error parsing.
+- [**Baselines**](docs/BASELINE.md) — Recorded typecheck, lint-ratchet, test, and E2E milestones.
+- [**Extension Starter Template**](examples/extension-starter/) — Minimal downstream app consuming `frappe-react-ui` with its own `Containerfile`.
+
+---
+
+## Getting Started (Standalone Desk)
 
 ### Prerequisites
 
-- Node.js 18+
-- A running Frappe instance with CORS configured to allow your local frontend URL (e.g. `http://localhost:8080`).
+- **Node.js 22+** (`jsdom` v30 / `undici` v8 require Node 22.22+ or 24+)
+- A running Frappe instance (see [Running Against a Live Bench](docs/agent-rules/run-against-bench.md))
 
-### Installation
+### Install & Run
 
 ```bash
-# Clone the repository
 git clone https://github.com/vyogotech/frappe-react-ui.git
 cd frappe-react-ui
 
-# Install dependencies
-npm install
-```
-
-### Configuration
-
-Ensure you have your Frappe instance running. The frontend uses `frappe-js-sdk` and will authenticate directly with the Frappe server.
-
-Update `src/lib/frappe.ts` to point to your development Frappe URL if not running on the same origin.
-
-### Development
-
-```bash
+npm ci
 npm run dev
 ```
 
-App will be available at **http://localhost:8080**
+Vite serves the app at **http://localhost:5173** and proxies `/api`, `/assets`, `/files` to `VITE_BACKEND_PROXY_TARGET` (default `http://localhost:8000`) and `/socket.io` to `VITE_SOCKETIO_PROXY_TARGET` (default `http://localhost:9000`).
 
----
+For production or cross-origin deployments, configure `/config.json` (or `VITE_BACKEND_URL` / `VITE_LOCK_BACKEND_URL`):
 
-## 🛠 Extending the UI
-
-### 1. Register a Custom DocType View
-
-Instead of relying on the dynamic `SmartForm`, you can register a fully custom view for a specific DocType.
-
-```tsx
-import { DocTypeRegistry } from '@/core/registry/DocTypeRegistry';
-
-// Register a custom form for 'Sales Order'
-DocTypeRegistry.registerForm('Sales Order', MyCustomSalesOrderForm);
+```json
+{
+  "backendUrl": "https://erp.acme.com",
+  "lockBackendUrl": true
+}
 ```
 
-### 2. Add Custom Field Renderers
+### Container Build (Podman)
 
-```tsx
-import { FieldRegistry } from '@/core/registry/FieldRegistry';
-
-// Create a custom barcode scanner field for 'Data' fields named 'barcode'
-FieldRegistry.registerRenderer('Data', MyBarcodeRenderer, (field) => field.fieldname === 'barcode');
+```bash
+podman build -f Containerfile -t frappe-react-ui:latest .
+podman run --rm -p 8080:8080 \
+  -e BACKEND_URL="" \
+  -e LOCK_BACKEND_URL="true" \
+  frappe-react-ui:latest
 ```
 
 ---
 
-## 🤝 Contributing
+## Building a Branded App on Top of `frappe-react-ui`
 
-PRs are welcome! Please open an issue to discuss significant changes to the core architecture before submitting a PR.
+Create a downstream repo (see [`examples/extension-starter/`](examples/extension-starter/)) that depends on `frappe-react-ui` and passes your bundled extension(s) to `createFrappeApp`:
+
+```tsx
+// src/extension.tsx
+import { defineExtension } from 'frappe-react-ui/sdk';
+
+export const myExtension = defineExtension({
+  name: 'acme-ops',
+  apiVersion: '1.0',
+  setup(host) {
+    host.shell.configure({
+      brand: { name: 'Acme Ops' },
+      homeRoute: '/overview',
+      rail: 'hidden',
+      theme: {
+        cssVars: { primary: '221 83% 53%', ring: '221 83% 53%' },
+        density: 'compact',
+      },
+    });
+
+    host.doctypes.registerList('Sales Invoice', MyInvoiceList);
+    host.doctypes.registerForm('Sales Invoice', MyInvoiceForm);
+  },
+});
+```
+
+```ts
+// src/main.tsx
+import 'frappe-react-ui/styles.css';
+import { createFrappeApp } from 'frappe-react-ui';
+import { myExtension } from './extension';
+
+void createFrappeApp({ extensions: [myExtension] });
+```
+
+Any DocType without a custom registration automatically falls back to Desk's `SmartList`, `SmartForm`, `SingleDocType`, and `PrintPreview` (unless restricted via `host.doctypes.setDefaultView(doctype, 'hidden' | 'readonly')`).
 
 ---
 
-## 📄 License
+## Checks & Scripts
+
+```bash
+npm run typecheck         # Strict TypeScript check (tsconfig.app.json)
+npm run lint              # ESLint report
+npm run lint:any-ratchet  # Enforced ceiling on ESLint errors / explicit any
+npm run lint:colors       # Blocks hardcoded Tailwind palette classes outside components/ui
+npm test                  # Vitest unit & conformance suite
+npm run build             # Production Vite bundle
+npm run e2e               # Playwright live-bench E2E suite
+```
+
+---
+
+## Architecture Overview
+
+```text
+src/
+├── index.ts                 # Public library entry (createFrappeApp, FrappeApp)
+├── sdk/index.ts             # Extension author SDK (defineExtension, hooks, types)
+├── ui.ts                    # Exported SMVC views, StatusBadge, and shadcn primitives
+├── themes/                  # Optional CSS theme presets (blue.css, compact.css)
+├── core/
+│   ├── registry/            # Subscribable registries (DocType, Field, Nav, Route, Form, List, Command, Widget, Script, Shell)
+│   └── types/               # Strict Frappe & framework TypeScript contracts
+├── controllers/             # FormController & ListController (SMVC)
+├── views/                   # SmartForm, SmartList, SingleDocType, FieldRenderers
+├── components/              # App shell, WorkspaceDashboard, PrintPreview, ReportRunner, StatusBadge, shadcn/ui
+├── contexts/                # AuthContext (establishSession, cookie-first auth), CommandContext
+├── hooks/                   # useRegistry, useShellConfig, useNavRegistry, useWorkspaces, controllers
+└── lib/                     # FrappeClient, runtime config, TanStack Query hooks, indicator/theme helpers
+```
+
+---
+
+## Contributing & License
+
+PRs are welcome! Please run `npm run typecheck`, `npm run lint:any-ratchet`, `npm run lint:colors`, `npm test`, and `npm run build` before opening a pull request.
 
 MIT © [Vyogo Technologies](https://github.com/vyogotech)

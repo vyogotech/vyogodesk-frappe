@@ -7,11 +7,12 @@
 
 import { execFileSync } from 'node:child_process';
 
-// Recorded 2026-08-13, most recently after Wave 3B/3C/4E (see docs/BASELINE.md). Lower only,
-// and only when the drop is genuine (a real fix), not by excluding files from lint's scope.
+// Recorded 2026-12-08 after Platform Extensibility, Library Packaging & Design Tokens
+// (see docs/BASELINE.md). Lower only, and only when the drop is genuine (a real fix),
+// not by excluding files from lint's scope.
 const BASELINES = {
-  totalErrors: 59,
-  noExplicitAny: 55,
+  totalErrors: 49,
+  noExplicitAny: 48,
 };
 
 function run() {

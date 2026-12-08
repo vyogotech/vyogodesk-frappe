@@ -4,9 +4,9 @@
 // normally around saves.
 
 import { useQuery } from '@tanstack/react-query';
-import type { GetListArgs } from '@/core/types';
-import { getFrappeClient } from '@/lib/api/client';
-import { fetchSystemSettings } from '@/lib/format/settings';
+import type { GetListArgs } from '../../core/types';
+import { getFrappeClient } from '../api/client';
+import { fetchSystemSettings } from '../format/settings';
 import { qk } from './keys';
 
 const STABLE_STALE_TIME = 5 * 60 * 1000; // 5 minutes — meta/session rarely change mid-session

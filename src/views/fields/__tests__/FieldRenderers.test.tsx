@@ -5,10 +5,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { LinkField } from '../LinkField';
 import { TableField } from '../TableField';
 import { DataField, SelectField, CheckField, registerDefaultFieldRenderers } from '../FieldRenderers';
-import { FieldRegistry } from '@/core/registry/FieldRegistry';
+import { FieldRegistry } from '../../../core/registry/FieldRegistry';
 
 // Mock getFrappeApp
-vi.mock('@/lib/frappe', () => ({
+vi.mock('../../../lib/frappe', () => ({
     getFrappeApp: () => ({
         call: vi.fn().mockResolvedValue({
             results: [

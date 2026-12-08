@@ -1,16 +1,16 @@
 import React, { useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useFormController } from '@/hooks/useFormController';
-import { FormStoreProvider } from '@/store/formStore';
-import { FieldDispatcher } from '@/views/fields/FieldDispatcher';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useToast } from '@/hooks/use-toast';
-import { evaluateFieldVisibility } from '@/lib/expr/dependsOn';
-import type { DocField, DocTypeMeta, Document } from '@/core/types';
-import type { FormControllerImpl } from '@/controllers/FormController';
+import { useFormController } from '../../hooks/useFormController';
+import { FormStoreProvider } from '../../store/formStore';
+import { FieldDispatcher } from '../fields/FieldDispatcher';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { useToast } from '../../hooks/use-toast';
+import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
+import type { DocField, DocTypeMeta, Document } from '../../core/types';
+import type { FormControllerImpl } from '../../controllers/FormController';
 import { Save, RotateCcw, ArrowLeft, Settings, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export interface SingleDocTypeProps {
@@ -159,7 +159,7 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
                             <p className="text-sm text-muted-foreground">
                                 Configure system-wide singleton settings for {meta.name}
                                 {isDirty && (
-                                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium ml-2 text-xs">
+                                    <span className="inline-flex items-center gap-1 text-warning font-medium ml-2 text-xs">
                                         ● Unsaved changes
                                     </span>
                                 )}

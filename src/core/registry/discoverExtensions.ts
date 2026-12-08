@@ -10,9 +10,9 @@
 // mirrors the isolation philosophy already established in installExtension() and init.ts's
 // registration loop.
 
-import type { DefinedExtension } from '@/sdk';
-import { getFrappeClient } from '@/lib/api/client';
-import { loadRuntimeConfig } from '@/lib/api/config';
+import type { DefinedExtension } from '../../sdk';
+import { getFrappeClient } from '../../lib/api/client';
+import { loadRuntimeConfig } from '../../lib/api/config';
 import { installExtension } from './installExtension';
 
 export interface DiscoverExtensionsResult {

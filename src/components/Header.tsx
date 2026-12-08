@@ -1,11 +1,11 @@
 import React from 'react';
 import { Search, Bell, Settings, LogOut, Sun, Moon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { SidebarTrigger } from "@/components/ui/sidebar";
-import { useCommand } from '@/contexts/CommandContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { useShellConfig } from '@/hooks/useShellConfig';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from './ui/button';
+import { SidebarTrigger } from "./ui/sidebar";
+import { useCommand } from '../contexts/CommandContext';
+import { useAuth } from '../contexts/AuthContext';
+import { useShellConfig } from '../hooks/useShellConfig';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -13,8 +13,8 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { useUIStore } from '@/store/uiStore';
+} from './ui/dropdown-menu';
+import { useUIStore } from '../store/uiStore';
 
 export function Header() {
     const { toggle } = useCommand();
@@ -27,7 +27,7 @@ export function Header() {
             <div className="flex items-center gap-4">
                 <SidebarTrigger className="hover-elevate" />
                 <div className="h-6 w-[1px] bg-border hidden sm:block" />
-                <h1 className="text-sm font-bold tracking-tight bg-gradient-to-r from-primary to-blue-600 bg-clip-text text-transparent hidden sm:block">
+                <h1 className="text-sm font-bold tracking-tight bg-gradient-to-r from-primary to-info bg-clip-text text-transparent hidden sm:block">
                   {shell.brand?.name ?? 'Frappe Desk'}
                 </h1>
             </div>

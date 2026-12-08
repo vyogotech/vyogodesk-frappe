@@ -12,7 +12,7 @@
 // `@/lib/api/client` + `@/lib/query/*` and deleting its `@/lib/frappe` import — once nothing
 // imports this file, delete it.
 
-import type { DocTypeMeta } from '@/core/types';
+import type { DocTypeMeta } from '../core/types';
 import { buildApiError } from './api/errors';
 import { withCsrfHeader } from './api/csrf';
 import { createFrappeClient } from './api/client';

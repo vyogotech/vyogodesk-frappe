@@ -5,8 +5,8 @@
 // cmd= endpoint; calling /api/method/frappe.desk.reportview.export_query directly works
 // identically without the deprecation warning.
 
-import type { DocField, DocTypeMeta } from '@/core/types';
-import { getFrappeClient } from '@/lib/api/client';
+import type { DocField, DocTypeMeta } from '../core/types';
+import { getFrappeClient } from './api/client';
 
 const NON_EXPORTABLE_FIELDTYPES = new Set<DocField['fieldtype']>([
   'Section Break',

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Card, CardContent } from '../ui/card';
+import { Button } from '../ui/button';
+import { Checkbox } from '../ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Printer } from 'lucide-react';
-import { getFrappeApp } from '@/lib/frappe';
-import { useDocTypePrint } from '@/hooks/useRegistry';
-import { ExtensionErrorBoundary } from '@/core/registry/ExtensionErrorBoundary';
+import { getFrappeApp } from '../../lib/frappe';
+import { useDocTypePrint } from '../../hooks/useRegistry';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 
 interface PrintPreviewProps {
   doctype: string;

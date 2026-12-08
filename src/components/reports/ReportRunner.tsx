@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { getFrappeClient } from '@/lib/api/client';
-import { getReportFilterDefs, buildInitialFilterValues, type ReportFilter } from '@/lib/frappe/reportScript';
-import { formatDate } from '@/lib/format/formatDate';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Checkbox } from '../ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { Skeleton } from '../ui/skeleton';
+import { getFrappeClient } from '../../lib/api/client';
+import { getReportFilterDefs, buildInitialFilterValues, type ReportFilter } from '../../lib/frappe/reportScript';
+import { formatDate } from '../../lib/format/formatDate';
 import { Play, Filter, AlertCircle } from 'lucide-react';
 
 interface ReportRunnerProps {
@@ -267,7 +267,7 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
               {visibleFilters.map(renderFilter)}
             </div>
             {missingRequired.length > 0 && (
-              <p className="mt-3 text-xs text-amber-600 flex items-center gap-1.5">
+              <p className="mt-3 text-xs text-warning flex items-center gap-1.5">
                 <AlertCircle className="h-3.5 w-3.5" />
                 Required: {missingRequired.join(', ')}
               </p>

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Calendar } from '@/components/ui/calendar';
-import { getFrappeApp } from '@/lib/frappe';
-import { formatDate } from '@/lib/format/formatDate';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Calendar } from '../ui/calendar';
+import { getFrappeApp } from '../../lib/frappe';
+import { formatDate } from '../../lib/format/formatDate';
 import { Calendar as CalendarIcon, Filter } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 interface CalendarViewProps {
   doctype: string;

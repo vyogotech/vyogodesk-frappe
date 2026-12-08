@@ -8,7 +8,7 @@
 
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useWorkspaces, type Workspace } from '@/hooks/useWorkspaces';
+import { useWorkspaces, type Workspace } from './useWorkspaces';
 
 /**
  * Parsed from the pathname rather than useParams(), deliberately: the nav panes render in the

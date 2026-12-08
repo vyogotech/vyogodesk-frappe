@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { defineExtension } from '@/sdk';
+import { defineExtension } from '../../../sdk';
 import { installExtension } from '../installExtension';
 import { DocTypeRegistry } from '../DocTypeRegistry';
 import { NavRegistry } from '../NavRegistry';

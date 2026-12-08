@@ -6,8 +6,8 @@
 // dt/dn/method dispatch convention, which is why this client calls them as plain `client.call()`s
 // instead of needing a `run_doc_method` shim.
 
-import { getFrappeClient } from '@/lib/api/client';
-import type { Document } from '@/core/types';
+import { getFrappeClient } from './client';
+import type { Document } from '../../core/types';
 
 export type DataImportType = 'Insert New Records' | 'Update Existing Records' | 'Insert or Update Records';
 

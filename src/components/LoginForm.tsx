@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { useAuth } from '@/contexts/AuthContext';
-import { useShellConfig } from '@/hooks/useShellConfig';
-import { useToast } from '@/hooks/use-toast';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from './ui/card';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from './ui/form';
+import { useAuth } from '../contexts/AuthContext';
+import { useShellConfig } from '../hooks/useShellConfig';
+import { useToast } from '../hooks/use-toast';
 import { KeyRound, Mail, Loader2, ArrowRight } from 'lucide-react';
 
 function createLoginSchema(lockBackendUrl: boolean) {

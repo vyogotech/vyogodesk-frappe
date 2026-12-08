@@ -9,7 +9,7 @@
 //   2. Their ORDER — held only in the settings doc's own `fields` JSON
 //      ([{fieldname, label}, ...]), which is why we fetch it and reorder by it.
 
-import type { DocTypeMeta, DocField } from '@/core/types';
+import type { DocTypeMeta, DocField } from '../core/types';
 
 /** Fieldtypes that hold no displayable scalar value. Desk filters these via is_value_type(). */
 const NON_VALUE_FIELDTYPES = new Set<DocField['fieldtype']>([

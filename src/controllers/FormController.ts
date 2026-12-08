@@ -1,10 +1,10 @@
-import type { Document, DocTypeMeta, DocField, FormController as IFormController } from '@/core/types';
+import type { Document, DocTypeMeta, DocField, FormController as IFormController } from '../core/types';
 import type { StoreApi } from 'zustand';
-import type { FormState } from '@/store/formStore';
-import type { FrappeClient } from '@/lib/api/client';
-import { ScriptRegistry } from '@/core/registry/ScriptRegistry';
-import { EventBus } from '@/core/eventbus/EventBus';
-import { collectLayoutHiddenFields, evaluateFieldVisibility } from '@/lib/expr/dependsOn';
+import type { FormState } from '../store/formStore';
+import type { FrappeClient } from '../lib/api/client';
+import { ScriptRegistry } from '../core/registry/ScriptRegistry';
+import { EventBus } from '../core/eventbus/EventBus';
+import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
 
 export type DocstatusAction = 'Save' | 'Submit' | 'Cancel' | 'Update';
 

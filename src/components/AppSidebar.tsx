@@ -11,16 +11,16 @@ import {
   FileText
 } from "lucide-react"
 
-import { useWorkspaces } from '@/hooks/useWorkspaces'
-import { useCommand } from '@/contexts/CommandContext'
-import { useAuth } from '@/contexts/AuthContext'
-import { useShellConfig } from '@/hooks/useShellConfig'
-import { resolveLucideIcon } from '@/lib/icons'
+import { useWorkspaces } from '../hooks/useWorkspaces'
+import { useCommand } from '../contexts/CommandContext'
+import { useAuth } from '../contexts/AuthContext'
+import { useShellConfig } from '../hooks/useShellConfig'
+import { resolveLucideIcon } from '../lib/icons'
 
-import { NavDocuments } from "@/components/nav-documents"
-import { NavPanel } from "@/components/nav/NavPanel"
-import { NavSecondary } from "@/components/nav-secondary"
-import { NavUser } from "@/components/nav-user"
+import { NavDocuments } from "./nav-documents"
+import { NavPanel } from "./nav/NavPanel"
+import { NavSecondary } from "./nav-secondary"
+import { NavUser } from "./nav-user"
 import {
   Sidebar,
   SidebarContent,
@@ -29,7 +29,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@/components/ui/sidebar"
+} from "./ui/sidebar"
 import { Link } from "react-router-dom"
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {

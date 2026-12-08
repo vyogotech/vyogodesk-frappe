@@ -7,13 +7,13 @@
  * - Exposes global APIs for extension developers
  */
 
-import { registerDefaultFieldRenderers } from '@/views/fields/FieldRenderers';
-import { ExtensionRegistry } from '@/core/registry/ExtensionRegistry';
-import { DocTypeRegistry } from '@/core/registry/DocTypeRegistry';
-import { FieldRegistry } from '@/core/registry/FieldRegistry';
-import { ScriptRegistry, registerClientScript } from '@/core/registry/ScriptRegistry';
-import { EventBus } from '@/core/eventbus/EventBus';
-import DataImportForm from '@/views/forms/DataImportForm';
+import { registerDefaultFieldRenderers } from './views/fields/FieldRenderers';
+import { ExtensionRegistry } from './core/registry/ExtensionRegistry';
+import { DocTypeRegistry } from './core/registry/DocTypeRegistry';
+import { FieldRegistry } from './core/registry/FieldRegistry';
+import { ScriptRegistry, registerClientScript } from './core/registry/ScriptRegistry';
+import { EventBus } from './core/eventbus/EventBus';
+import DataImportForm from './views/forms/DataImportForm';
 
 let initialized = false;
 

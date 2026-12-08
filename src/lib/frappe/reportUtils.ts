@@ -10,7 +10,7 @@
  * we call the same backend APIs directly via our Frappe client.
  */
 
-import { getFrappeClient } from '@/lib/api/client';
+import { getFrappeClient } from '../api/client';
 
 // ---------------------------------------------------------------------------
 // Types

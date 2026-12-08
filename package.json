@@ -8,8 +8,16 @@
     "./sdk": "./src/sdk/index.ts",
     "./ui": "./src/ui.ts",
     "./styles.css": "./src/index.css",
-    "./tailwind-preset": "./tailwind.preset.ts",
-    "./vite": "./vite.preset.ts",
+    "./themes/*.css": "./src/themes/*.css",
+    "./themes/*": "./src/themes/*.css",
+    "./tailwind-preset": {
+      "types": "./tailwind.preset.d.ts",
+      "default": "./tailwind.preset.js"
+    },
+    "./vite": {
+      "types": "./vite.preset.d.ts",
+      "default": "./vite.preset.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -18,6 +26,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "lint:any-ratchet": "node scripts/check-any-ratchet.mjs",
+    "lint:colors": "node scripts/check-hardcoded-colors.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",

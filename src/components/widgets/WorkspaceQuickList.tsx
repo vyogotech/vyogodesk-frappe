@@ -1,6 +1,6 @@
 import React from 'react';
-import { QuickListWidget } from '@/components/widgets/QuickListWidget';
-import type { Workspace, WorkspaceWidget } from '@/hooks/useWorkspaces';
+import { QuickListWidget } from './QuickListWidget';
+import type { Workspace, WorkspaceWidget } from '../../hooks/useWorkspaces';
 
 interface WorkspaceQuickListProps {
   workspace: Workspace;

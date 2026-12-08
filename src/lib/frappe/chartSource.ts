@@ -17,8 +17,8 @@
 // small declaration written by the app author (same trust boundary as Client Scripts and
 // depends_on, which this codebase already evaluates), not user input.
 
-import { getFrappeClient } from '@/lib/api/client';
-import { getDefaultCompanyDefaults } from '@/lib/frappe/dynamicFilters';
+import { getFrappeClient } from '../api/client';
+import { getDefaultCompanyDefaults } from './dynamicFilters';
 
 export interface ChartSourceSettings {
   /** Dotted path of the whitelisted method that returns { labels, datasets }. */

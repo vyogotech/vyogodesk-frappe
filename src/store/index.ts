@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { Document, DocTypeMeta } from '@/core/types';
+import type { Document, DocTypeMeta } from '../core/types';
 
 // ============================================================================
 // Document Store - Manages document state and caching

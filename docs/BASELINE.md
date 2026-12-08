@@ -351,3 +351,30 @@ rather than trusting code applies to manual UI verification too, not just RPC sh
   instead) — stale/mismatched workspace fixture content in this Frappe instance, not a frontend
   bug. Typecheck, all 99 unit tests, and the lint-ratchet gate (`59`/`55`, unchanged) stayed green
   throughout.
+
+## Platform Extensibility, Library Packaging & Design Tokens (2026-12-08)
+
+- `npm run typecheck` (`tsconfig.app.json`) + `npx tsc -p tsconfig.node.json --noEmit`: **0 errors**.
+- `npm run lint:any-ratchet`: lowered from `59` / `55` to **`49` totalErrors / `48` noExplicitAny**
+  (cleaned `any` across `src/lib/frappe.ts`, `src/core/types/*.ts`, `CommandPalette.tsx`,
+  `LoginForm.tsx`, `FieldRegistry.ts`, `FormController.ts`, and `tailwind.config.ts`). Locked in
+  `scripts/check-any-ratchet.mjs`.
+- `npm run lint:colors`: **0 violations** (new CI gate `scripts/check-hardcoded-colors.mjs`,
+  allowlisting `PrintPreview.tsx` paper white/black; all 65 non-allowlisted hardcoded palette
+  classes outside `src/components/ui/**` migrated to semantic/status/indicator design tokens).
+- Unit & conformance tests (`npx vitest run`): **290 passing across 33 files** (up from 182 / 22),
+  adding full `ExtensionHost` conformance coverage, `ShellRegistry` `allowShell` security boundary
+  tests, `config.ts` (`backendUrl`/`lockBackendUrl`), `AuthContext.establishSession`, `createFrappeApp`,
+  design-token CSS completeness, indicator/StatusBadge, and hardcoded-color scanner tests.
+- Library & container verification: converted all 536 internal `@/` imports in `src/` to relative
+  paths and shipped `vite.preset.js` + `tailwind.preset.js` as plain ESM JS (with `.d.ts`) so
+  consumers installing `frappe-react-ui` as a package pass `tsc --noEmit` and `vite build` under
+  Node 22 (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` avoided). Added `examples/extension-starter`,
+  rootless `Containerfile` (Node 22 Alpine → `nginx-unprivileged` on `:8080`), `docs/extensions.md`,
+  and `docs/theming.md`.
+- CI (`.github/workflows/ci.yml`): upgraded Node 20 → 22 (required by `jsdom@30` / `undici@8`),
+  added `npm run lint:colors` + `npm run build`, added parallel `library-and-container` job
+  (`npm pack` consumer smoke test + `podman build`), and fixed E2E CORS setup (Frappe v16's 60s
+  in-memory `_cached_get_site_config` required triggering Werkzeug reload after editing
+  `site_config.json` / `common_site_config.json` and polling for `Access-Control-Allow-Origin`).
+

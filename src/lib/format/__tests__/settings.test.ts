@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createFrappeClient } from '@/lib/api/client';
+import { createFrappeClient } from '../../api/client';
 import {
   fetchSystemSettings,
   getCachedSystemSettings,
@@ -33,7 +33,7 @@ describe('System Settings formatting defaults', () => {
     });
     createFrappeClient('https://example.test');
     // @ts-expect-error test double, only `call` is exercised by fetchSystemSettings
-    vi.spyOn(await import('@/lib/api/client'), 'getFrappeClient').mockReturnValue({ call });
+    vi.spyOn(await import('../../api/client'), 'getFrappeClient').mockReturnValue({ call });
 
     const result = await fetchSystemSettings();
 
@@ -59,9 +59,9 @@ describe('System Settings formatting defaults', () => {
   it('falls back to defaults for missing/blank fields in the response', async () => {
     const call = vi.fn().mockResolvedValue({});
     createFrappeClient('https://example.test');
-    vi.spyOn(await import('@/lib/api/client'), 'getFrappeClient').mockReturnValue({
+    vi.spyOn(await import('../../api/client'), 'getFrappeClient').mockReturnValue({
       call,
-    } as unknown as ReturnType<typeof import('@/lib/api/client').getFrappeClient>);
+    } as unknown as ReturnType<typeof import('../../api/client').getFrappeClient>);
 
     const result = await fetchSystemSettings();
 

@@ -3,7 +3,7 @@
 // referentially stable snapshots between mutations.
 
 import type { ReactNode } from 'react';
-import type { FormController } from '@/core/types';
+import type { FormController } from '../types';
 import { createSubscribable } from './createSubscribable';
 
 export interface FormButton {
