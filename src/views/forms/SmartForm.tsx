@@ -5,13 +5,22 @@ import {
     useDocTypeDefaultView,
     useDocTypeForm,
     useFormButtons,
+    useFormSidebarComponent,
     useFormSlot,
 } from '../../hooks/useRegistry';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 import type { FormButton, FormSlotName } from '../../core/registry/FormRegistry';
 import { FieldDispatcher } from '../fields/FieldDispatcher';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '../../components/ui/sheet';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -21,7 +30,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../components/ui/accordion';
 import { Alert, AlertDescription } from '../../components/ui/alert';
-import { ChevronDown, Info, LayoutDashboard } from 'lucide-react';
+import { ChevronDown, Info, LayoutDashboard, Paperclip } from 'lucide-react';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -41,6 +50,7 @@ import { getFrappeClient } from '../../lib/api/client';
 import { createPromptNameField, requiresPromptName } from '../../lib/frappe/naming';
 import type { FormControllerImpl } from '../../controllers/FormController';
 import { SingleDocType } from '../single';
+import { DocInfoSidebar, type DocInfoSidebarTab } from '../../components/docinfo/DocInfoSidebar';
 
 /**
  * SmartForm - SMVC-based dynamic form component
@@ -133,10 +143,16 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const { toast } = useToast();
     const isNew = !name || name === 'new';
     const [loadError, setLoadError] = React.useState<string | null>(null);
+    const [detailsPanelOpen, setDetailsPanelOpen] = React.useState<boolean>(() => !onClose);
+    const [detailsSheetOpen, setDetailsSheetOpen] = React.useState<boolean>(false);
+    const [detailsTab, setDetailsTab] = React.useState<DocInfoSidebarTab>('attachments');
     const customButtons = useFormButtons(doctype);
     const beforeFieldsSlots = useFormSlot(doctype, 'before-fields');
     const afterFieldsSlots = useFormSlot(doctype, 'after-fields');
     const sidebarSlots = useFormSlot(doctype, 'sidebar');
+    const registeredSidebar = useFormSidebarComponent(doctype);
+    const SidebarComponent = registeredSidebar?.component ?? DocInfoSidebar;
+    const sidebarExtensionName = registeredSidebar?.extensionName ?? 'form-sidebar';
 
     const prefill = propPrefill ?? location.state?.prefill;
 
@@ -144,6 +160,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         frm,
         store,
         doc,
+        docinfo,
         meta,
         isLoading,
         isSaving,
@@ -152,6 +169,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         intro,
         saveDisabled,
         save,
+        refreshDocInfo,
         setValue,
     } = useFormController({
         doctype,
@@ -220,6 +238,23 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const canCancelDoc = !readOnly && isSubmittable && docstatus === 1;
     const canAmend = !readOnly && isSubmittable && docstatus === 2;
     const isEditable = !readOnly && docstatus === 0;
+    const attachmentCount = docinfo?.attachments?.length ?? 0;
+    const showInlineDocInfo = !isNew && !onClose && detailsPanelOpen;
+    const hasSidebar = sidebarSlots.length > 0 || showInlineDocInfo;
+
+    const handleToggleAttachments = () => {
+        if (onClose) {
+            setDetailsTab('attachments');
+            setDetailsSheetOpen(true);
+            return;
+        }
+        if (detailsPanelOpen && detailsTab === 'attachments') {
+            setDetailsPanelOpen(false);
+        } else {
+            setDetailsTab('attachments');
+            setDetailsPanelOpen(true);
+        }
+    };
 
     const visibleCustomButtons = frm
         ? customButtons.filter((button) => (button.condition ? button.condition(frm) : true))
@@ -306,6 +341,26 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                             {!isNew && (
                                 <Button variant="outline" size="sm" onClick={() => window.open(`/doctype/${doctype}/print/${name}`, '_blank')}>
                                     Print
+                                </Button>
+                            )}
+                            {!isNew && name && (
+                                <Button
+                                    type="button"
+                                    variant={(!onClose && detailsPanelOpen) || detailsSheetOpen ? 'secondary' : 'outline'}
+                                    size="sm"
+                                    onClick={handleToggleAttachments}
+                                    className="gap-1.5"
+                                >
+                                    <Paperclip className="size-3.5" />
+                                    <span>Attachments</span>
+                                    {attachmentCount > 0 && (
+                                        <Badge
+                                            variant="secondary"
+                                            className="ml-0.5 h-5 px-1.5 text-[11px] tabular-nums"
+                                        >
+                                            {attachmentCount}
+                                        </Badge>
+                                    )}
                                 </Button>
                             )}
                             {frm && ungroupedButtons.map((button, index) => (
@@ -422,8 +477,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                     )}
 
                     {/* Form */}
-                    <div className={sidebarSlots.length > 0 ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : undefined}>
-                        <div className={sidebarSlots.length > 0 ? 'lg:col-span-9' : undefined}>
+                    <div className={hasSidebar ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start' : undefined}>
+                        <div className="min-w-0">
                             <Card className="border-0 shadow-sm">
                                 <CardHeader className="space-y-1 pb-4">
                                     <CardTitle className="text-lg font-medium">
@@ -500,16 +555,59 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                 </CardContent>
                             </Card>
                         </div>
-                        {sidebarSlots.length > 0 && (
-                            <aside className="lg:col-span-3 space-y-4">
+                        {hasSidebar && (
+                            <aside className="min-w-0 space-y-4">
                                 {sidebarSlots.map((node, i) => (
                                     <ExtensionErrorBoundary key={`sidebar-${i}`} extensionName={doctype}>
                                         {node}
                                     </ExtensionErrorBoundary>
                                 ))}
+                                {showInlineDocInfo && name && (
+                                    <ExtensionErrorBoundary extensionName={sidebarExtensionName}>
+                                        <SidebarComponent
+                                            doctype={doctype}
+                                            name={doc.name || name}
+                                            docinfo={docinfo}
+                                            meta={meta}
+                                            docstatus={docstatus}
+                                            readOnly={readOnly}
+                                            activeTab={detailsTab}
+                                            onTabChange={setDetailsTab}
+                                            onRefresh={refreshDocInfo}
+                                        />
+                                    </ExtensionErrorBoundary>
+                                )}
                             </aside>
                         )}
                     </div>
+
+                    {/* Slide-over Activity & Attachments sheet for compact / split-view modal forms */}
+                    {onClose && !isNew && name && (
+                        <Sheet open={detailsSheetOpen} onOpenChange={setDetailsSheetOpen}>
+                            <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto p-0">
+                                <SheetHeader className="sr-only">
+                                    <SheetTitle>Activity &amp; Attachments</SheetTitle>
+                                    <SheetDescription>
+                                        Manage attachments, comments, and tags for {doctype} {doc.name || name}.
+                                    </SheetDescription>
+                                </SheetHeader>
+                                <ExtensionErrorBoundary extensionName={sidebarExtensionName}>
+                                    <SidebarComponent
+                                        doctype={doctype}
+                                        name={doc.name || name}
+                                        docinfo={docinfo}
+                                        meta={meta}
+                                        docstatus={docstatus}
+                                        readOnly={readOnly}
+                                        activeTab={detailsTab}
+                                        onTabChange={setDetailsTab}
+                                        onRefresh={refreshDocInfo}
+                                        className="w-full h-full border-0 rounded-none shadow-none"
+                                    />
+                                </ExtensionErrorBoundary>
+                            </SheetContent>
+                        </Sheet>
+                    )}
                 </div>
             </div>
         </FormStoreProvider>

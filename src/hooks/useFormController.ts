@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
-import type { Document, DocTypeMeta } from '../core/types';
+import type { Document, DocInfo, DocTypeMeta } from '../core/types';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { loadAndRunClientScripts } from '../lib/scripts';
 import { getFrappeClient } from '../lib/api/client';
@@ -33,6 +33,7 @@ interface UseFormControllerReturn {
      *  anything else rendered inside this form) reads/writes the SAME state as `frm` does. */
     store: StoreApi<FormState> | null;
     doc: Document | null;
+    docinfo: DocInfo | null;
     meta: DocTypeMeta | null;
     isLoading: boolean;
     isSaving: boolean;
@@ -43,6 +44,8 @@ interface UseFormControllerReturn {
     saveDisabled: boolean;
     save: (action?: DocstatusAction) => Promise<void>;
     reload: () => Promise<void>;
+    /** Reloads sidebar docinfo (attachments, comments, tags) without discarding unsaved form edits. */
+    refreshDocInfo: () => Promise<void>;
     getValue: <T = any>(fieldname: string) => T;
     setValue: (fieldname: string, value: any) => Promise<void>;
     setProperty: (fieldname: string, property: string, value: any) => void;
@@ -67,7 +70,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         () => createFormStore({ name: name ?? '', doctype, docstatus: 0 }),
         [doctype, name]
     );
-    const { draft, isDirty, errors, overrides, intro, saveDisabled } = useStore(store, (s) => s);
+    const { draft, isDirty, errors, overrides, intro, saveDisabled, docinfo } = useStore(store, (s) => s);
 
     useEffect(() => {
         let mounted = true;
@@ -96,6 +99,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                 const effectiveIsNew = isSingle ? false : isNew || Boolean(mappedDoc);
 
                 let initialDoc: Document;
+                let initialDocInfo: DocInfo | null = null;
                 if (mappedDoc) {
                     initialDoc = mappedDoc;
                 } else if (effectiveIsNew) {
@@ -111,12 +115,15 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                         initialDoc = { ...initialDoc, ...prefill };
                     }
                 } else {
-                    initialDoc = (await client.getDoc(doctype, effectiveName!)).doc;
+                    const loaded = await client.getDoc(doctype, effectiveName!);
+                    initialDoc = loaded.doc;
+                    initialDocInfo = loaded.docinfo ?? null;
                 }
 
                 if (!mounted) return;
 
                 store.getState().resetTo(initialDoc);
+                store.getState().setDocInfo(initialDocInfo);
                 const controller = createFormController(store, docMeta, effectiveIsNew, client);
                 if (isDeskRuntimeEnabled()) {
                     deskAdapter = createDeskFrmAdapter(controller, store);
@@ -183,6 +190,21 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         }
     }, [frm, onError]);
 
+    const refreshDocInfo = useCallback(async () => {
+        const effectiveName = meta?.issingle ? doctype : (draft?.name || name);
+        const effectiveIsNew = meta?.issingle
+            ? false
+            : !effectiveName || effectiveName === 'new' || effectiveName.startsWith('new-');
+        if (!doctype || !effectiveName || effectiveIsNew) return;
+        try {
+            const client = getFrappeClient();
+            const { docinfo: fresh } = await client.getDoc(doctype, effectiveName);
+            store.getState().setDocInfo(fresh ?? null);
+        } catch (error) {
+            console.error('[useFormController] Failed to refresh docinfo:', error);
+        }
+    }, [doctype, name, draft?.name, meta?.issingle, store]);
+
     // 4A: if someone else saves this document while it's open here, a clean form silently picks
     // up their change; a dirty form is left alone and just told — auto-overwriting in-progress
     // edits would be worse than doing nothing. See docs/BASELINE.md's "4A" note for the
@@ -224,6 +246,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         frm,
         store,
         doc: draft,
+        docinfo,
         meta,
         isLoading,
         isSaving,
@@ -234,6 +257,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         saveDisabled,
         save,
         reload,
+        refreshDocInfo,
         getValue,
         setValue,
         setProperty,

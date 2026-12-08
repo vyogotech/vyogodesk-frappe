@@ -4,14 +4,17 @@ import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { MemoryRouter, useRoutes } from 'react-router-dom';
 import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
+import { FormRegistry } from '../../core/registry/FormRegistry';
 import { RouteRegistry } from '../../core/registry/RouteRegistry';
 import { installExtension } from '../../core/registry/installExtension';
 import { defineExtension } from '../../sdk';
 import { useExtensionRoutes } from '../../hooks/useRegistry';
+import { DocInfoSidebar } from '../../components/docinfo/DocInfoSidebar';
 import { SingleDocType } from '../../views/single/SingleDocType';
 import { isExternalOrServerUrl } from '../../lib/frappe/sidebarItems';
 import {
   registerBuiltInDocTypeOverrides,
+  registerBuiltInFormComponents,
   registerBuiltInRoutes,
 } from '../registerBuiltInOverrides';
 
@@ -24,6 +27,7 @@ describe('Built-in component & route overrides', () => {
   afterEach(() => {
     cleanup();
     DocTypeRegistry.clear();
+    FormRegistry.clear();
     RouteRegistry.clear();
     vi.restoreAllMocks();
   });
@@ -86,5 +90,48 @@ describe('Built-in component & route overrides', () => {
       'Custom Override: System Health Report'
     );
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('/banking'));
+  });
+
+  it('resolves Attachments & Sidebar overrides with layered precedence (per-DocType -> global -> built-in)', async () => {
+    registerBuiltInFormComponents();
+
+    expect(FormRegistry.getAttachmentsComponent('Sales Invoice')?.extensionName).toBe('builtin');
+    expect(FormRegistry.getSidebarComponent('Sales Invoice')?.extensionName).toBe('builtin');
+
+    const GlobalAttachments: React.FC<{ doctype: string; name: string }> = ({ doctype, name }) => (
+      <div data-testid="global-attachments">Global DMS: {doctype}/{name}</div>
+    );
+    const InvoiceAttachments: React.FC<{ doctype: string; name: string }> = ({ doctype, name }) => (
+      <div data-testid="invoice-attachments">Invoice Vault: {doctype}/{name}</div>
+    );
+
+    const dmsExt = defineExtension({
+      name: 'acme-dms',
+      apiVersion: '1.0',
+      setup(host) {
+        host.forms.registerAttachments(GlobalAttachments);
+        host.forms.registerAttachmentsFor('Sales Invoice', InvoiceAttachments);
+      },
+    });
+
+    const res = await installExtension(dmsExt);
+    expect(res.ok).toBe(true);
+
+    // Sales Invoice gets the DocType-specific override
+    const { unmount } = render(
+      <MemoryRouter>
+        <DocInfoSidebar doctype="Sales Invoice" name="SINV-001" defaultTab="attachments" />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('invoice-attachments')).toHaveTextContent('Invoice Vault: Sales Invoice/SINV-001');
+    unmount();
+
+    // Purchase Order falls through to the global override
+    render(
+      <MemoryRouter>
+        <DocInfoSidebar doctype="Purchase Order" name="PO-001" defaultTab="attachments" />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('global-attachments')).toHaveTextContent('Global DMS: Purchase Order/PO-001');
   });
 });

@@ -7,13 +7,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '../../components/ui/sheet';
 import { useToast } from '../../hooks/use-toast';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
 import type { FormControllerImpl } from '../../controllers/FormController';
-import { Save, RotateCcw, ArrowLeft, Settings, AlertCircle, RefreshCw } from 'lucide-react';
-import { useDocTypeForm } from '../../hooks/useRegistry';
+import { Save, RotateCcw, ArrowLeft, Settings, AlertCircle, RefreshCw, Paperclip } from 'lucide-react';
+import { useDocTypeForm, useFormAttachmentsComponent } from '../../hooks/useRegistry';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
+import { DocumentAttachments } from '../../components/docinfo/DocumentAttachments';
 
 export interface SingleDocTypeProps {
     doctype?: string;
@@ -50,11 +58,16 @@ const DefaultSingleDocType: React.FC<{ doctype: string; onClose?: () => void }> 
     const navigate = useNavigate();
     const { toast } = useToast();
     const [loadError, setLoadError] = React.useState<string | null>(null);
+    const [attachmentsOpen, setAttachmentsOpen] = React.useState(false);
+    const registeredAttachments = useFormAttachmentsComponent(doctype);
+    const AttachmentsComponent = registeredAttachments?.component ?? DocumentAttachments;
+    const attachmentsExtensionName = registeredAttachments?.extensionName ?? 'attachments';
 
     const {
         frm,
         store,
         doc,
+        docinfo,
         meta,
         isLoading,
         isSaving,
@@ -62,6 +75,7 @@ const DefaultSingleDocType: React.FC<{ doctype: string; onClose?: () => void }> 
         errors,
         save,
         reload,
+        refreshDocInfo,
         setValue,
     } = useFormController({
         doctype,
@@ -208,6 +222,24 @@ const DefaultSingleDocType: React.FC<{ doctype: string; onClose?: () => void }> 
                                 </Button>
                             )}
 
+                            {!meta.is_virtual && (
+                                <Button
+                                    type="button"
+                                    variant={attachmentsOpen ? 'secondary' : 'outline'}
+                                    size="sm"
+                                    onClick={() => setAttachmentsOpen(true)}
+                                    className="gap-1.5"
+                                >
+                                    <Paperclip className="w-4 h-4" />
+                                    <span>Attachments</span>
+                                    {(docinfo?.attachments?.length ?? 0) > 0 && (
+                                        <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+                                            {docinfo?.attachments?.length}
+                                        </Badge>
+                                    )}
+                                </Button>
+                            )}
+
                             {isReadOnlySingle ? (
                                 <Button
                                     variant="outline"
@@ -309,6 +341,29 @@ const DefaultSingleDocType: React.FC<{ doctype: string; onClose?: () => void }> 
                             </form>
                         </CardContent>
                     </Card>
+
+                    {!meta.is_virtual && (
+                        <Sheet open={attachmentsOpen} onOpenChange={setAttachmentsOpen}>
+                            <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+                                <SheetHeader className="pb-4">
+                                    <SheetTitle>{meta.name} Attachments</SheetTitle>
+                                    <SheetDescription>
+                                        Upload, preview, and manage files attached to {meta.name}.
+                                    </SheetDescription>
+                                </SheetHeader>
+                                <ExtensionErrorBoundary extensionName={attachmentsExtensionName}>
+                                    <AttachmentsComponent
+                                        doctype={doctype}
+                                        name={doctype}
+                                        attachments={docinfo?.attachments}
+                                        meta={meta}
+                                        readOnly={isReadOnlySingle}
+                                        onRefresh={refreshDocInfo}
+                                    />
+                                </ExtensionErrorBoundary>
+                            </SheetContent>
+                        </Sheet>
+                    )}
                 </div>
             </div>
         </FormStoreProvider>

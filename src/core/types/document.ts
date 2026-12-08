@@ -116,6 +116,12 @@ export interface DocTypeMeta {
     /** Frappe's "User cannot create" flag (`in_create: 1` hides "New <DocType>" in list and link dropdowns). */
     in_create?: boolean | FrappeBool;
     track_changes?: boolean;
+    /** Maximum number of file attachments permitted on a record (`0` / unset = unlimited). */
+    max_attachments?: number;
+    /** When 1, newly uploaded document attachments default to public (`/files/...`) instead of private. */
+    make_attachments_public?: boolean | FrappeBool;
+    /** When 1, attached files on submitted documents cannot be deleted. */
+    protect_attached_files?: boolean | FrappeBool;
     /** Gates whether a Data Import can target this doctype at all — checked server-side too. */
     allow_import?: FrappeBool;
     /** Desk `QuickEntryForm`: 1 enables the compact Quick Entry modal when creating new records. */
@@ -157,6 +163,19 @@ export interface Document {
     [key: string]: unknown;
 }
 
+/** One row of `docinfo.attachments` returned by `frappe.desk.form.load.getdoc` (`File` DocType). */
+export interface DocAttachment {
+    name: string;
+    file_name?: string;
+    file_url?: string;
+    file_type?: string;
+    file_size?: number;
+    is_private?: FrappeBool | boolean;
+    attached_to_field?: string | null;
+    folder?: string;
+    [key: string]: unknown;
+}
+
 /**
  * `getdoc`'s sidebar payload. Shape verified against a live container (frappe 17.0.0-dev), not
  * assumed — see src/test/fixtures/frappe/getdoc-existing-response.json. Richer than the original
@@ -168,7 +187,7 @@ export interface DocInfo {
     comments?: Record<string, unknown>[];
     communications?: unknown[];
     versions?: unknown[];
-    attachments?: Record<string, unknown>[];
+    attachments?: DocAttachment[];
     assignments?: string[];
     /** Frappe emits a comma-separated STRING, not string[]. */
     tags?: string;
