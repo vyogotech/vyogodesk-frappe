@@ -15,6 +15,7 @@ import {
   type SidebarLinkNode,
 } from '../../lib/frappe/sidebarItems';
 import { getRuntimeConfig } from '../../lib/api/config';
+import { useExtensionRoutes } from '../../hooks/useRegistry';
 
 interface NavLinkRowProps {
   item: SidebarLinkNode;
@@ -31,7 +32,8 @@ interface NavLinkRowProps {
  */
 export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowProps) {
   const Icon = !subItem && item.icon ? resolveLucideIcon(item.icon, FileText) : null;
-  const isExternal = isExternalOrServerUrl(item);
+  const extensionRoutes = useExtensionRoutes();
+  const isExternal = isExternalOrServerUrl(item, extensionRoutes);
   const externalHref = item.route && isExternal
     ? resolveExternalHref(item.route, getRuntimeConfig().backendUrl)
     : undefined;

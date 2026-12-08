@@ -18,6 +18,8 @@
 // Manufacturing and Build each end with a top-level `child: 0` link (usually "Settings") sitting
 // after their last Section Break. The proximity rule wrongly swallows it into that group.
 
+import { RouteRegistry, type ExtensionRoute } from '../../core/registry/RouteRegistry';
+
 /** One row of the `Workspace Sidebar Item` child table (istable=1). */
 export interface SidebarItemRow {
   idx?: number;
@@ -161,30 +163,46 @@ function safeDecodePath(path: string): string {
 }
 
 /**
- * Relative Frappe URL-link targets that vyogodesk-frappe implements natively inside React Router
- * (e.g. ERPNext's `/banking` workspace -> native `BankingView`), so clicking them in the sidebar
- * stays inside Vyogo Desk instead of redirecting to Frappe's standalone server page.
+ * Checks whether a relative URL target (e.g. `/banking`, `/pos/checkout`) matches a route
+ * pattern registered in `RouteRegistry` (exact path, `:param` segment, or trailing `/*` splat).
  */
-const INTERNAL_APP_URL_PREFIXES = ['/banking'] as const;
+export function matchesRegisteredRoutePattern(route: string, registeredPath: string): boolean {
+  const current = safeDecodePath(route).toLowerCase();
+  const pattern = safeDecodePath(registeredPath).toLowerCase();
+  if (!current || !pattern || pattern === '*') return false;
 
-export function isInternalAppUrl(route: string): boolean {
-  const normalized = safeDecodePath(route).toLowerCase();
-  return INTERNAL_APP_URL_PREFIXES.some(
-    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
-  );
+  if (pattern.endsWith('/*')) {
+    const base = pattern.slice(0, -2);
+    return current === base || current.startsWith(`${base}/`);
+  }
+
+  if (pattern.includes(':')) {
+    const regexBody = pattern
+      .split('/')
+      .map((seg) =>
+        seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      )
+      .join('/');
+    return new RegExp(`^${regexBody}$`, 'i').test(current);
+  }
+
+  return current === pattern;
 }
 
 /**
  * Returns true when a sidebar link targets an external website OR a Frappe server-rendered
  * standalone web app/page (`link_type === "URL"`, e.g. `/desk` or external docs) that is NOT
- * handled natively by this SPA's router.
+ * registered in `RouteRegistry` (by built-in overrides or a downstream extension).
  */
 export function isExternalOrServerUrl(
-  item: Pick<SidebarLinkNode, 'route' | 'linkType'>
+  item: Pick<SidebarLinkNode, 'route' | 'linkType'>,
+  registeredRoutes: readonly Pick<ExtensionRoute, 'path'>[] = RouteRegistry.getRoutes()
 ): boolean {
   if (!item.route) return false;
   if (/^https?:\/\//i.test(item.route)) return true;
-  if (isInternalAppUrl(item.route)) return false;
+  if (registeredRoutes.some((r) => matchesRegisteredRoutePattern(item.route!, r.path))) {
+    return false;
+  }
   return item.linkType === 'URL';
 }
 

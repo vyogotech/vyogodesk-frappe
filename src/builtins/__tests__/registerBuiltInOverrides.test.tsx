@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import React from 'react';
+import { render, screen, cleanup } from '@testing-library/react';
+import { MemoryRouter, useRoutes } from 'react-router-dom';
+import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
+import { RouteRegistry } from '../../core/registry/RouteRegistry';
+import { installExtension } from '../../core/registry/installExtension';
+import { defineExtension } from '../../sdk';
+import { useExtensionRoutes } from '../../hooks/useRegistry';
+import { SingleDocType } from '../../views/single/SingleDocType';
+import { isExternalOrServerUrl } from '../../lib/frappe/sidebarItems';
+import {
+  registerBuiltInDocTypeOverrides,
+  registerBuiltInRoutes,
+} from '../registerBuiltInOverrides';
+
+function RegistryRoutesHarness() {
+  const routes = useExtensionRoutes();
+  return useRoutes(routes.map((r) => ({ path: r.path, element: r.element })));
+}
+
+describe('Built-in component & route overrides', () => {
+  afterEach(() => {
+    cleanup();
+    DocTypeRegistry.clear();
+    RouteRegistry.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('registers built-in DocType overrides and /banking routes via DocTypeRegistry and RouteRegistry', () => {
+    registerBuiltInDocTypeOverrides();
+    registerBuiltInRoutes();
+
+    expect(DocTypeRegistry.getForm('Data Import')).toBeDefined();
+    expect(DocTypeRegistry.getForm('System Health Report')).toBeDefined();
+    expect(DocTypeRegistry.getForm('Bank Reconciliation Tool')).toBeDefined();
+
+    const paths = RouteRegistry.getRoutes().map((r) => r.path);
+    expect(paths).toContain('/banking');
+    expect(paths).toContain('/banking/*');
+    expect(isExternalOrServerUrl({ route: '/banking', linkType: 'URL' })).toBe(false);
+    expect(isExternalOrServerUrl({ route: '/desk', linkType: 'URL' })).toBe(true);
+  });
+
+  it('allows a downstream extension to override built-in /banking route and SingleDocType form', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    registerBuiltInDocTypeOverrides();
+    registerBuiltInRoutes();
+
+    const CustomBankingPage: React.FC = () => (
+      <div data-testid="custom-ext-banking">Custom Extension Banking</div>
+    );
+    const CustomHealthForm: React.FC<{ doctype: string; name?: string }> = ({ doctype }) => (
+      <div data-testid="custom-ext-health">Custom Override: {doctype}</div>
+    );
+
+    const customExt = defineExtension({
+      name: 'acme-banking-override',
+      apiVersion: '1.0',
+      setup(host) {
+        host.routes.add({ path: '/banking', element: <CustomBankingPage /> });
+        host.doctypes.registerForm('System Health Report', CustomHealthForm);
+      },
+    });
+
+    const result = await installExtension(customExt);
+    expect(result.ok).toBe(true);
+
+    // Extension replaced built-in `/banking` route
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/banking']}>
+        <RegistryRoutesHarness />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('custom-ext-banking')).toHaveTextContent('Custom Extension Banking');
+    unmount();
+
+    // Extension replaced built-in `System Health Report` SingleDocType override
+    render(
+      <MemoryRouter initialEntries={['/doctype/System Health Report']}>
+        <SingleDocType doctype="System Health Report" />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('custom-ext-health')).toHaveTextContent(
+      'Custom Override: System Health Report'
+    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('/banking'));
+  });
+});

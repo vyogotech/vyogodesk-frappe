@@ -12,7 +12,8 @@ import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
 import type { FormControllerImpl } from '../../controllers/FormController';
 import { Save, RotateCcw, ArrowLeft, Settings, AlertCircle, RefreshCw } from 'lucide-react';
-import { SystemHealthReportView } from '../../components/views/SystemHealthReportView';
+import { useDocTypeForm } from '../../hooks/useRegistry';
+import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 
 export interface SingleDocTypeProps {
     doctype?: string;
@@ -29,9 +30,14 @@ export const SingleDocType: React.FC<SingleDocTypeProps> = ({
 }) => {
     const params = useParams<{ doctype: string }>();
     const doctype = propDoctype || params.doctype || '';
+    const CustomForm = useDocTypeForm(doctype);
 
-    if (doctype === 'System Health Report') {
-        return <SystemHealthReportView onClose={onClose} />;
+    if (CustomForm) {
+        return (
+            <ExtensionErrorBoundary extensionName={doctype}>
+                <CustomForm doctype={doctype} name={doctype} onClose={onClose} />
+            </ExtensionErrorBoundary>
+        );
     }
 
     return <DefaultSingleDocType doctype={doctype} onClose={onClose} />;
