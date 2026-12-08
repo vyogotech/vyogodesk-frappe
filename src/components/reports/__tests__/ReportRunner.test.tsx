@@ -239,4 +239,79 @@ describe('ReportRunner Link, Dynamic Link, MultiSelectList filters & clickable c
       );
     });
   });
+
+  it('never executes a newly selected report with stale filters from the previous report', async () => {
+    callMock.mockImplementation(async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'frappe.desk.query_report.get_script') {
+        if (args?.report_name === 'Report A') {
+          return {
+            script: `
+              frappe.query_reports["Report A"] = {
+                filters: [{ fieldname: "company", label: "Company", fieldtype: "Link", options: "Company", default: "vyogo tech" }]
+              };
+            `,
+          };
+        }
+        return {
+          script: `
+            frappe.query_reports["Production Planning Report"] = {
+              filters: [
+                { fieldname: "company", label: "Company", fieldtype: "Link", options: "Company", default: "vyogo tech" },
+                { fieldname: "based_on", label: "Based On", fieldtype: "Select", options: ["Sales Order", "Work Order"], default: "Sales Order" },
+                { fieldname: "order_by", label: "Order By", fieldtype: "Select", options: ["Delivery Date"], default: "Delivery Date" }
+              ]
+            };
+          `,
+        };
+      }
+      if (method === 'frappe.desk.query_report.run') {
+        if (args?.report_name === 'Production Planning Report' && !(args.filters as Record<string, unknown>)?.based_on) {
+          throw new Error("TypeError: expected string or bytes-like object, got 'NoneType'");
+        }
+        return { columns: [], result: [] };
+      }
+      return {};
+    });
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ReportRunner reportName="Report A" />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(callMock).toHaveBeenCalledWith(
+        'frappe.desk.query_report.run',
+        expect.objectContaining({ report_name: 'Report A' })
+      );
+    });
+
+    callMock.mockClear();
+
+    rerender(
+      <MemoryRouter>
+        <ReportRunner reportName="Production Planning Report" />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(callMock).toHaveBeenCalledWith(
+        'frappe.desk.query_report.run',
+        expect.objectContaining({
+          report_name: 'Production Planning Report',
+          filters: expect.objectContaining({
+            company: 'vyogo tech',
+            based_on: 'Sales Order',
+            order_by: 'Delivery Date',
+          }),
+        })
+      );
+    });
+
+    const pprCalls = callMock.mock.calls.filter(
+      ([method, args]) =>
+        method === 'frappe.desk.query_report.run' && args?.report_name === 'Production Planning Report'
+    );
+    expect(pprCalls).toHaveLength(1);
+  });
 });

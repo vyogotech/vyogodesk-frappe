@@ -449,43 +449,21 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
   const [rows, setRows] = useState<(Record<string, unknown> | unknown[])[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   const [showCheckOptions, setShowCheckOptions] = useState(false);
+
+  // Monotonic request token so slow responses from a previous report or filter run
+  // can never overwrite the current report's table or error state.
+  const runIdRef = useRef(0);
+  const latestFilterValuesRef = useRef(filterValues);
+  latestFilterValuesRef.current = filterValues;
 
   // Keep reportScript's `frappe.query_report.get_filter_value` synchronized with live filter state.
   setActiveReportFilters(filterValues);
 
-  useEffect(() => {
-    let cancelled = false;
-    setReady(false);
-    setError(null);
-    setShowCheckOptions(false);
-
-    getReportFilterDefs(reportName)
-      .then((defs) => {
-        if (cancelled) return;
-        setFilterDefs(defs);
-        const initial = buildInitialFilterValues(defs, searchParams);
-        setActiveReportFilters(initial);
-        setFilterValues(initial);
-      })
-      .catch(() => {
-        if (!cancelled) setFilterDefs([]);
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // searchParams intentionally omitted: seeds initial load only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reportName]);
-
   const runReport = useCallback(
-    async (values: Record<string, unknown>) => {
+    async (values: Record<string, unknown>, targetReport = reportName) => {
+      const runId = ++runIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -493,28 +471,67 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
           columns?: (ReportColumn | string)[];
           result?: (Record<string, unknown> | unknown[])[];
         }>('frappe.desk.query_report.run', {
-          report_name: reportName,
+          report_name: targetReport,
           filters: values,
           ignore_prepared_report: 1,
         });
 
+        if (runId !== runIdRef.current) return;
         setColumns(result?.columns ?? []);
         setRows(result?.result ?? []);
       } catch (err) {
-        console.error(`Failed to run report ${reportName}:`, err);
+        if (runId !== runIdRef.current) return;
+        console.error(`Failed to run report ${targetReport}:`, err);
         const rawMsg = err instanceof Error ? err.message : 'Failed to run report';
         setError(rawMsg.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
         setColumns([]);
         setRows([]);
       } finally {
-        setLoading(false);
+        if (runId === runIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [reportName]
   );
 
-  const latestFilterValuesRef = useRef(filterValues);
-  latestFilterValuesRef.current = filterValues;
+  useEffect(() => {
+    let cancelled = false;
+    // Invalidate any in-flight report run from the previous report immediately.
+    runIdRef.current += 1;
+    setLoading(true);
+    setError(null);
+    setColumns([]);
+    setRows([]);
+    setFilterDefs([]);
+    setFilterValues({});
+    latestFilterValuesRef.current = {};
+    setActiveReportFilters({});
+    setShowCheckOptions(false);
+
+    getReportFilterDefs(reportName)
+      .then((defs) => {
+        if (cancelled) return;
+        setFilterDefs(defs);
+        const initial = buildInitialFilterValues(defs, searchParams);
+        latestFilterValuesRef.current = initial;
+        setActiveReportFilters(initial);
+        setFilterValues(initial);
+        void runReport(initial, reportName);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFilterDefs([]);
+        void runReport({}, reportName);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // searchParams intentionally omitted: seeds initial load only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportName, runReport]);
+
   const runReportRef = useRef(runReport);
   runReportRef.current = runReport;
 
@@ -543,12 +560,6 @@ export const ReportRunner: React.FC<ReportRunnerProps> = ({ reportName }) => {
     });
     return () => setActiveReportBridge(null);
   }, [filterDefs]);
-
-  useEffect(() => {
-    if (ready) runReport(filterValues);
-    // Runs once filters are seeded; subsequent runs are explicit (Run Report).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, reportName]);
 
   const setFilter = (fieldname: string, value: unknown) => {
     const next = { ...latestFilterValuesRef.current, [fieldname]: value };
