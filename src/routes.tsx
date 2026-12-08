@@ -28,15 +28,16 @@ function withSuspense(element: ReactNode): ReactNode {
  * The authenticated app's route table, as a plain array (W0.12) so RouteRegistry (1C, Wave 1)
  * can become the actual source of this list without App.tsx changing shape again.
  *
- * CalendarView and KanbanView (src/components/views/) are intentionally not routed here — both
- * take per-doctype config (fieldToGroup, statuses) that doesn't have a source yet; wiring them
- * with guessed defaults would ship a wrong view rather than no view. That's Wave 4D's job
- * (alternate views), once SmartList has a real view-switcher to drive them from.
+ * `/doctype/:doctype/kanban` and `/doctype/:doctype/calendar` mount `SmartList` with
+ * `initialView` so Kanban and Calendar views share server-side filters, date ranges,
+ * submittable tabs, and the split-view Sheet with the standard List view.
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
   { path: '/workspace/:workspaceName', element: withSuspense(<WorkspaceView />) },
   { path: '/doctype/:doctype', element: withSuspense(<SmartList />) },
+  { path: '/doctype/:doctype/kanban', element: withSuspense(<SmartList initialView="kanban" />) },
+  { path: '/doctype/:doctype/calendar', element: withSuspense(<SmartList initialView="calendar" />) },
   { path: '/doctype/:doctype/print/:name', element: withSuspense(<PrintView />) },
   { path: '/doctype/:doctype/:name', element: withSuspense(<SmartForm />) },
   { path: '/reports/:reportName', element: withSuspense(<ReportView />) },

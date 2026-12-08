@@ -378,3 +378,22 @@ rather than trusting code applies to manual UI verification too, not just RPC sh
   in-memory `_cached_get_site_config` required triggering Werkzeug reload after editing
   `site_config.json` / `common_site_config.json` and polling for `Access-Control-Allow-Origin`).
 
+## DatePickers, Desk Field Renderers, List Filters & Calendar/Kanban Views (2026-12-08)
+
+- `npm run typecheck` (`tsconfig.app.json`) + `npx tsc -p tsconfig.node.json --noEmit`: **0 errors**.
+- `npm run lint:any-ratchet`: lowered from `49` / `48` to **`46` totalErrors / `45` noExplicitAny**
+  (eliminated remaining `any` casts in `FieldRenderers.tsx`, `CalendarView.tsx`, and `KanbanView.tsx`;
+  all new components and tests strictly typed). Locked in `scripts/check-any-ratchet.mjs`.
+- `npm run lint:colors`: **0 violations** (all new date pickers, fields, filters, Calendar, and
+  Kanban views exclusively use semantic design tokens and `StatusBadge`).
+- Unit & integration tests (`npx vitest run`): **352 passing across 39 files** (up from 291 / 33),
+  adding coverage for `DatePicker`/`DateTimePicker`/`DateRangePicker`, `AttachField`/`AttachImageField`/
+  `DurationField`/`TableMultiSelectField`/`CodeField`/`PhoneField`/`AutocompleteField`/`IconField`/
+  `ButtonField`/`HeadingField`/`ImageField`/`HtmlField`, `ListController` server-side filters
+  (`between`, `is`, persistence across pagination/refresh), `viewConfig` (Desk `Kanban Board` /
+  `Calendar View` resolution and field inference), `CalendarView`, `KanbanView`, and `SmartList`
+  List/Kanban/Calendar switcher + filter popover + submittable tabs.
+- Routed `/doctype/:doctype/kanban` and `/doctype/:doctype/calendar` (plus `?view=list|kanban|calendar`
+  sync on `/doctype/:doctype`) and exported all new UI primitives, views, and SDK view-config
+  helpers from `frappe-react-ui/ui` and `frappe-react-ui/sdk`.
+

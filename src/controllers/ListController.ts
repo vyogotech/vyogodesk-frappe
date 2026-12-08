@@ -1,10 +1,10 @@
-import type { Document, DocTypeMeta, FrappeFilter } from '../core/types';
+import type { Document, DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../core/types';
 import { EventBus } from '../core/eventbus/EventBus';
 import { getFrappeClient } from '../lib/api/client';
 
 export interface ListFilter {
     fieldname: string;
-    operator: '=' | '!=' | '>' | '<' | '>=' | '<=' | 'like' | 'not like' | 'in' | 'not in';
+    operator: FrappeFilterOperator;
     value: unknown;
 }
 
@@ -24,6 +24,7 @@ export interface ListState {
     hasMore: boolean;
     page: number;
     pageSize: number;
+    filters: ListFilter[];
     isLoading: boolean;
     error: string | null;
 }
@@ -38,6 +39,10 @@ export class ListController {
     private meta: DocTypeMeta | null = null;
     private state: ListState;
     private subscribers: Set<(state: ListState) => void> = new Set();
+    private currentFilters: ListFilter[] = [];
+    private currentOrderBy?: string;
+    private currentOrderDir?: 'asc' | 'desc';
+    private currentFields?: string[];
 
     constructor(doctype: string) {
         this.doctype = doctype;
@@ -47,6 +52,7 @@ export class ListController {
             hasMore: false,
             page: 1,
             pageSize: 20,
+            filters: [],
             isLoading: false,
             error: null,
         };
@@ -103,9 +109,29 @@ export class ListController {
     }
 
     async load(options: ListOptions = {}): Promise<void> {
-        const { page = 1, pageSize = 20, fields, filters, orderBy, orderDir } = options;
+        const {
+            page = 1,
+            pageSize = this.state.pageSize,
+            fields,
+            filters,
+            orderBy,
+            orderDir,
+        } = options;
 
-        this.setState({ isLoading: true, error: null });
+        if (filters !== undefined) {
+            this.currentFilters = [...filters];
+        }
+        if (orderBy !== undefined) {
+            this.currentOrderBy = orderBy;
+        }
+        if (orderDir !== undefined) {
+            this.currentOrderDir = orderDir;
+        }
+        if (fields !== undefined) {
+            this.currentFields = [...fields];
+        }
+
+        this.setState({ isLoading: true, error: null, filters: [...this.currentFilters] });
 
         try {
             const meta = await this.loadMeta();
@@ -114,18 +140,29 @@ export class ListController {
                     data: [],
                     total: 0,
                     hasMore: false,
+                    filters: [...this.currentFilters],
                     isLoading: false,
                 });
                 return;
             }
 
-            const frappeFilters: FrappeFilter[] | undefined = filters?.map((f) => [f.fieldname, f.operator, f.value]);
+            const frappeFilters: FrappeFilter[] | undefined =
+                this.currentFilters.length > 0
+                    ? this.currentFilters.map((f) => [f.fieldname, f.operator, f.value])
+                    : undefined;
+
+            const queryFields =
+                this.currentFields && this.currentFields.length > 0
+                    ? this.currentFields
+                    : this.defaultListFields();
 
             const { rows, totalCount, hasMore } = await getFrappeClient().getList<Document>({
                 doctype: this.doctype,
-                fields: fields || this.defaultListFields(),
+                fields: queryFields,
                 filters: frappeFilters,
-                orderBy: orderBy ? `${orderBy} ${orderDir || 'desc'}` : undefined,
+                orderBy: this.currentOrderBy
+                    ? `${this.currentOrderBy} ${this.currentOrderDir || 'desc'}`
+                    : undefined,
                 start: (page - 1) * pageSize,
                 pageLength: pageSize,
             });
@@ -136,6 +173,7 @@ export class ListController {
                 pageSize,
                 total: totalCount,
                 hasMore,
+                filters: [...this.currentFilters],
                 isLoading: false,
             });
         } catch (error) {
@@ -144,6 +182,20 @@ export class ListController {
                 isLoading: false,
             });
         }
+    }
+
+    async setFilters(filters: ListFilter[]): Promise<void> {
+        this.currentFilters = [...filters];
+        await this.load({ page: 1, pageSize: this.state.pageSize, filters: this.currentFilters });
+    }
+
+    async clearFilters(): Promise<void> {
+        this.currentFilters = [];
+        await this.load({ page: 1, pageSize: this.state.pageSize, filters: [] });
+    }
+
+    getFilters(): ListFilter[] {
+        return [...this.currentFilters];
     }
 
     async refresh(): Promise<void> {

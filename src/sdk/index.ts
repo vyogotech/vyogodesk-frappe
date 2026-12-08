@@ -29,6 +29,20 @@ export type {
 export type { ExtensionRoute } from '../core/registry/RouteRegistry';
 export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
 export type { ListBulkAction, ListRowAction } from '../core/registry/ListRegistry';
+export type { ListFilter } from '../controllers/ListController';
+export {
+  resolveKanbanConfig,
+  resolveCalendarConfig,
+  getFilterableFields,
+  getPrimaryDateFilterField,
+  type ListViewMode,
+  type KanbanConfig,
+  type KanbanColumnConfig,
+  type SavedKanbanBoard,
+  type CalendarConfig,
+  type CalendarDateFieldOption,
+  type SavedCalendarView,
+} from '../lib/views/viewConfig';
 export type { Command } from '../core/registry/CommandRegistry';
 export type {
   ClientScriptHooks,

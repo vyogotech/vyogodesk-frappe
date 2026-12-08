@@ -1,19 +1,30 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ListController, createListController, type ListState } from '../controllers/ListController';
+import {
+    ListController,
+    createListController,
+    type ListFilter,
+    type ListState,
+} from '../controllers/ListController';
 import type { DocTypeMeta } from '../core/types';
 
-interface UseListControllerOptions {
+export type { ListFilter } from '../controllers/ListController';
+
+export interface UseListControllerOptions {
     doctype: string;
     pageSize?: number;
     autoLoad?: boolean;
+    initialFilters?: ListFilter[];
 }
 
-interface UseListControllerReturn extends ListState {
+export interface UseListControllerReturn extends ListState {
     controller: ListController | null;
     meta: DocTypeMeta | null;
+    filters: ListFilter[];
     refresh: () => Promise<void>;
     goToPage: (page: number) => Promise<void>;
     setPageSize: (size: number) => Promise<void>;
+    setFilters: (filters: ListFilter[]) => Promise<void>;
+    clearFilters: () => Promise<void>;
     deleteItem: (name: string) => Promise<void>;
     deleteItems: (names: string[]) => Promise<void>;
 }
@@ -22,15 +33,19 @@ interface UseListControllerReturn extends ListState {
  * useListController — React hook for managing list views
  */
 export function useListController(options: UseListControllerOptions): UseListControllerReturn {
-    const { doctype, pageSize = 20, autoLoad = true } = options;
+    const { doctype, pageSize = 20, autoLoad = true, initialFilters } = options;
 
     const controllerRef = useRef<ListController | null>(null);
+    const initialFiltersRef = useRef<ListFilter[] | undefined>(initialFilters);
+    initialFiltersRef.current = initialFilters;
+
     const [state, setState] = useState<ListState>({
         data: [],
         total: null,
         hasMore: false,
         page: 1,
         pageSize,
+        filters: initialFilters ?? [],
         isLoading: false,
         error: null,
     });
@@ -38,25 +53,45 @@ export function useListController(options: UseListControllerOptions): UseListCon
 
     // Initialize controller
     useEffect(() => {
+        let cancelled = false;
         const controller = createListController(doctype);
         controllerRef.current = controller;
 
         // Subscribe to state changes
-        const unsubscribe = controller.subscribe(setState);
+        const unsubscribe = controller.subscribe((nextState) => {
+            if (!cancelled) setState(nextState);
+        });
 
         // Load meta and data
         const init = async () => {
-            const docMeta = await controller.loadMeta();
-            setMeta(docMeta);
+            try {
+                const docMeta = await controller.loadMeta();
+                if (cancelled) return;
+                setMeta(docMeta);
 
-            if (autoLoad && !docMeta?.issingle) {
-                await controller.load({ pageSize });
+                if (autoLoad && !docMeta?.issingle) {
+                    const seedFilters = initialFiltersRef.current;
+                    await controller.load(
+                        seedFilters !== undefined
+                            ? { pageSize, filters: seedFilters }
+                            : { pageSize }
+                    );
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    setState((prev) => ({
+                        ...prev,
+                        error: error instanceof Error ? error.message : 'Failed to load metadata',
+                        isLoading: false,
+                    }));
+                }
             }
         };
 
         init();
 
         return () => {
+            cancelled = true;
             unsubscribe();
         };
     }, [doctype, pageSize, autoLoad]);
@@ -71,6 +106,14 @@ export function useListController(options: UseListControllerOptions): UseListCon
 
     const setPageSizeFn = useCallback(async (size: number) => {
         await controllerRef.current?.setPageSize(size);
+    }, []);
+
+    const setFilters = useCallback(async (filters: ListFilter[]) => {
+        await controllerRef.current?.setFilters(filters);
+    }, []);
+
+    const clearFilters = useCallback(async () => {
+        await controllerRef.current?.clearFilters();
     }, []);
 
     const deleteItem = useCallback(async (name: string) => {
@@ -88,6 +131,8 @@ export function useListController(options: UseListControllerOptions): UseListCon
         refresh,
         goToPage,
         setPageSize: setPageSizeFn,
+        setFilters,
+        clearFilters,
         deleteItem,
         deleteItems,
     };

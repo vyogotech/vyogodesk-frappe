@@ -11,8 +11,8 @@
 | Import path | Purpose |
 | --- | --- |
 | `frappe-react-ui` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
-| `frappe-react-ui/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
-| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, and shared shadcn/ui primitives |
+| `frappe-react-ui/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `ListFilter`, view-config resolvers (`resolveKanbanConfig`, `resolveCalendarConfig`, `getFilterableFields`, `getPrimaryDateFilterField`), `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
+| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `CalendarView`, `KanbanView`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, date pickers (`DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`), `Popover`, and shared shadcn/ui primitives |
 | `frappe-react-ui/styles.css` | Base Tailwind directives and design tokens (`--primary`, `--success`/`--warning`/`--info`, `--indicator-*`, density, `--font-sans`, `.dark` tokens) — see [theming.md](./theming.md) |
 | `frappe-react-ui/themes/*.css` | Optional theme presets (`blue.css`, `compact.css`), imported after `styles.css` |
 | `frappe-react-ui/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
@@ -101,6 +101,7 @@ Inject links/slots or replace navigation panes (overrides resolve most-specific-
 ### `host.lists`
 - `addBulkAction(doctype, { label, onClick, condition? })` — Add a bulk action for selected row names in `SmartList`.
 - `addRowAction(doctype, { label, onClick })` — Add a per-row action in `SmartList`.
+- Built-in `SmartList` also provides a List / Kanban / Calendar view switcher (also reachable directly at `/doctype/:doctype/kanban` and `/doctype/:doctype/calendar`), shared server-side field & date-range filters (`DateRangePicker` + filter popover), and `All` / `Drafts` / `Submitted` / `Cancelled` tabs for submittable DocTypes.
 
 ### `host.commands`
 - `add({ label, onRun, group?, icon?, shortcut? })` — Add an entry to the `⌘K` Command Palette.

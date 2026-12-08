@@ -1,1 +1,1 @@
-export { default as SmartList } from './SmartList';
+export { default as SmartList, type SmartListProps } from './SmartList';

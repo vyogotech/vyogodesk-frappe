@@ -4,9 +4,11 @@
  */
 
 // SMVC & application views
-export { SmartList } from './views/lists';
+export { SmartList, type SmartListProps } from './views/lists';
 export { SmartForm } from './views/forms';
 export { SingleDocType } from './views/single/SingleDocType';
+export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
+export { KanbanView, type KanbanViewProps } from './components/views/KanbanView';
 export { PrintPreview } from './components/print/PrintPreview';
 export { ReportRunner } from './components/reports/ReportRunner';
 export { WorkspaceDashboard } from './components/WorkspaceDashboard';
@@ -77,6 +79,20 @@ export {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from './components/ui/dropdown-menu';
+export { Calendar, CalendarDayButton } from './components/ui/calendar';
+export {
+  DatePicker,
+  DateTimePicker,
+  DateRangePicker,
+  parseIsoDate,
+  formatIsoDate,
+  formatIsoDateTime,
+  extractTimePart,
+  type DatePickerProps,
+  type DateTimePickerProps,
+  type DateRangePickerProps,
+} from './components/ui/date-picker';
+export { Popover, PopoverTrigger, PopoverContent } from './components/ui/popover';
 export { Skeleton } from './components/ui/skeleton';
 export { Separator } from './components/ui/separator';
 export { Switch } from './components/ui/switch';
