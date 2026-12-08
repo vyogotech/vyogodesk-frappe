@@ -8,6 +8,7 @@ export type ActiveAiAssistantMode = Exclude<AiAssistantMode, 'hidden'>;
 
 const STORAGE_KEY_AI_MODE = 'frappe_ui_ai_mode';
 const STORAGE_KEY_AI_LAST_MODE = 'frappe_ui_ai_last_mode';
+const STORAGE_KEY_AI_MODEL = 'frappe_ui_ai_model';
 const STORAGE_KEY_WORKSPACE = 'frappe_ui_current_workspace';
 const STORAGE_KEY_THEME = 'frappe_ui_theme';
 
@@ -98,6 +99,28 @@ function persistAiState(mode: AiAssistantMode, lastActive: ActiveAiAssistantMode
   }
 }
 
+function readStoredAiModel(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(STORAGE_KEY_AI_MODEL) || null;
+  } catch {
+    return null;
+  }
+}
+
+function persistAiModel(model: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (model) {
+      window.localStorage.setItem(STORAGE_KEY_AI_MODEL, model);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY_AI_MODEL);
+    }
+  } catch {
+    // Ignore storage quota / privacy-mode errors.
+  }
+}
+
 interface UIState {
   sidebarCollapsed: boolean;
   currentWorkspace: string | null;
@@ -105,6 +128,7 @@ interface UIState {
   aiMode: AiAssistantMode;
   lastActiveAiMode: ActiveAiAssistantMode;
   aiModeUserSet: boolean;
+  aiModel: string | null;
   toasts: Array<{
     id: string;
     type: 'success' | 'error' | 'warning' | 'info';
@@ -119,6 +143,7 @@ interface UIActions {
   setCurrentWorkspace: (workspace: string | null) => void;
   setTheme: (theme: 'light' | 'dark' | 'system') => void;
   setAiMode: (mode: AiAssistantMode) => void;
+  setAiModel: (model: string | null) => void;
   toggleAiAssistant: (fallbackMode?: ActiveAiAssistantMode) => void;
   addToast: (toast: Omit<UIState['toasts'][0], 'id'>) => void;
   removeToast: (id: string) => void;
@@ -145,6 +170,7 @@ export const useUIStore = create<UIState & UIActions>()((set, get) => ({
   aiMode: initialAi.aiMode,
   lastActiveAiMode: initialAi.lastActiveAiMode,
   aiModeUserSet: initialAi.aiModeUserSet,
+  aiModel: readStoredAiModel(),
   toasts: [],
 
   toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
@@ -162,6 +188,11 @@ export const useUIStore = create<UIState & UIActions>()((set, get) => ({
     const nextLast = mode === 'hidden' ? get().lastActiveAiMode : mode;
     persistAiState(mode, nextLast);
     set({ aiMode: mode, lastActiveAiMode: nextLast, aiModeUserSet: true });
+  },
+
+  setAiModel: (model) => {
+    persistAiModel(model);
+    set({ aiModel: model });
   },
 
   toggleAiAssistant: (fallbackMode) => {

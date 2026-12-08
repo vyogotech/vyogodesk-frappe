@@ -3,6 +3,7 @@
 // skew — this is why module federation's shared-scope machinery isn't needed here, see A9/3C).
 
 import type { ComponentType, ReactNode } from 'react';
+import type { ReactCatalogComponent } from '@a2ui/react';
 import type { ClientScriptHooks, DocTypeComponents, FieldRenderer, FrappeFieldType } from '../types';
 import { DocTypeRegistry, type DefaultViewMode } from './DocTypeRegistry';
 import { FieldRegistry } from './FieldRegistry';
@@ -14,6 +15,12 @@ import { CommandRegistry, type Command } from './CommandRegistry';
 import { WidgetRegistry } from './WidgetRegistry';
 import { registerClientScript } from './ScriptRegistry';
 import { ShellRegistry, type ShellConfig } from './ShellRegistry';
+import {
+  AiRegistry,
+  type A2uiActionHandler,
+  type AIChatTransport,
+  type AIModelOption,
+} from './AiRegistry';
 
 export interface ExtensionHost {
   doctypes: {
@@ -48,6 +55,13 @@ export interface ExtensionHost {
   widgets: { register: <P>(type: string, component: ComponentType<P>) => void };
   scripts: { on: (doctype: string, hooks: ClientScriptHooks) => () => void };
   shell: { configure: (patch: Partial<ShellConfig>) => void };
+  /** A2UI generative UI assistant extensibility: custom catalog components, models, transports, and action listeners. */
+  ai: {
+    registerComponent: (component: ReactCatalogComponent) => () => void;
+    setTransport: (transport: AIChatTransport | null) => () => void;
+    setModels: (models: readonly AIModelOption[] | null) => () => void;
+    onAction: (handler: A2uiActionHandler) => () => void;
+  };
 }
 
 export interface ExtensionHostOptions {
@@ -106,6 +120,12 @@ export function createExtensionHost(
         }
         ShellRegistry.configure(patch);
       },
+    },
+    ai: {
+      registerComponent: (component) => AiRegistry.registerComponent(component),
+      setTransport: (transport) => AiRegistry.setTransport(transport),
+      setModels: (models) => AiRegistry.setModels(models),
+      onAction: (handler) => AiRegistry.onAction(handler),
     },
   };
 }

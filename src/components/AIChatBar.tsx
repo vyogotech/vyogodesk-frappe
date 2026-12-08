@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { Suspense, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import type { ActionPayload, ProcessableMessage } from '@a2ui/web_core';
 import {
   ArrowUp,
   Check,
@@ -9,10 +10,13 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
 import { AIChatService } from '../lib/ai/AIChatService';
+import { buildDocDraftA2uiMessages } from '../lib/ai/a2uiAdapters';
+import { AiRegistry, type AIChatResponse } from '../core/registry/AiRegistry';
 import { useShellConfig } from '../hooks/useShellConfig';
 import { useIsMobile } from '../hooks/use-mobile';
 import {
@@ -39,6 +43,9 @@ import {
 } from './ui/sheet';
 import { cn } from '../lib/utils';
 
+// Lazy-loaded so apps with `shell.aiChatBar: false` or hidden assistant pay zero A2UI bundle cost.
+const A2uiSurfaceRenderer = React.lazy(() => import('./ai/A2uiSurfaceRenderer'));
+
 export interface AIChatBarProps {
   /** Explicit placement mode; falls back to the persisted UI store mode when omitted. */
   mode?: ActiveAiAssistantMode;
@@ -47,7 +54,9 @@ export interface AIChatBarProps {
 interface AssistantEntry {
   id: string;
   prompt: string;
-  summary: string;
+  summary?: string;
+  surfaceId?: string;
+  a2uiMessages?: ProcessableMessage[];
   targetDocType?: string;
 }
 
@@ -125,10 +134,13 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
   const shell = useShellConfig();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [query, setQuery] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [entries, setEntries] = useState<AssistantEntry[]>([]);
+  const sessionIdRef = useRef<string | undefined>(undefined);
+  const entryCounterRef = useRef(0);
 
   const resolvedMode: ActiveAiAssistantMode | null =
     modeProp ?? (aiMode === 'hidden' ? null : aiMode);
@@ -139,20 +151,125 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
 
   const assistantTitle = shell.brand?.name ? `${shell.brand.name} AI` : 'AI Assistant';
 
+  const applyResponsePatch = (entryId: string, patch: Partial<AIChatResponse>) => {
+    if (patch.sessionId) {
+      sessionIdRef.current = patch.sessionId;
+    }
+    setEntries((prev) =>
+      prev.map((item) => {
+        if (item.id !== entryId) return item;
+        return {
+          ...item,
+          ...(patch.summary !== undefined ? { summary: patch.summary } : {}),
+          ...(patch.surfaceId !== undefined ? { surfaceId: patch.surfaceId } : {}),
+          ...(patch.a2uiMessages !== undefined ? { a2uiMessages: patch.a2uiMessages } : {}),
+          ...(patch.targetDocType !== undefined ? { targetDocType: patch.targetDocType } : {}),
+        };
+      })
+    );
+  };
+
+  const handleSurfaceAction = async (entryId: string, action: ActionPayload) => {
+    const transport = AiRegistry.getTransport();
+    if (!transport?.sendAction) return;
+
+    setIsProcessing(true);
+    try {
+      const response = await transport.sendAction(action, {
+        sessionId: sessionIdRef.current,
+        route: location.pathname,
+      });
+      if (!response) return;
+
+      if (response.sessionId) {
+        sessionIdRef.current = response.sessionId;
+      }
+
+      if (response.a2uiMessages?.length || response.summary) {
+        setEntries((prev) =>
+          prev.map((item) => {
+            if (item.id !== entryId) return item;
+            const mergedMessages = response.a2uiMessages?.length
+              ? [...(item.a2uiMessages ?? []), ...response.a2uiMessages]
+              : item.a2uiMessages;
+            return {
+              ...item,
+              ...(response.summary ? { summary: response.summary } : {}),
+              ...(mergedMessages ? { a2uiMessages: mergedMessages } : {}),
+            };
+          })
+        );
+      }
+
+      if (response.navigateTo) {
+        navigate(
+          response.navigateTo,
+          response.prefill ? { state: { prefill: response.prefill } } : undefined
+        );
+      }
+    } catch (error) {
+      console.error('AI action handling failed', error);
+      setEntries((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}-${entryCounterRef.current++}`,
+          prompt: action.name,
+          summary:
+            error instanceof Error ? error.message : 'Action could not be completed.',
+        },
+      ]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const submitQuery = async (rawPrompt: string) => {
     const trimmed = rawPrompt.trim();
     if (!trimmed || isProcessing) return;
 
+    const entryId = `${Date.now()}-${entryCounterRef.current++}`;
     setIsProcessing(true);
+
     try {
+      const transport = AiRegistry.getTransport();
+
+      if (transport) {
+        setQuery('');
+        setEntries((prev) => [...prev, { id: entryId, prompt: trimmed }]);
+
+        const response = await transport.sendPrompt(
+          trimmed,
+          { sessionId: sessionIdRef.current, route: location.pathname },
+          (chunk) => applyResponsePatch(entryId, chunk)
+        );
+
+        applyResponsePatch(entryId, response);
+
+        if (response.navigateTo) {
+          navigate(
+            response.navigateTo,
+            response.prefill ? { state: { prefill: response.prefill } } : undefined
+          );
+        } else if (response.a2uiMessages?.length && resolvedMode !== 'panel') {
+          setAiMode('panel');
+        }
+        return;
+      }
+
+      // Default built-in path: parses DocType draft and renders an interactive A2UI preview surface.
       const { targetDocType, prefill } = await AIChatService.parseQueryToDoc(trimmed);
+      const surfaceId = `draft-${entryId}`;
+      const a2uiMessages = buildDocDraftA2uiMessages(surfaceId, targetDocType, prefill, trimmed);
+
       setQuery('');
       setEntries((prev) => [
         ...prev,
         {
-          id: `${Date.now()}-${prev.length}`,
+          id: entryId,
           prompt: trimmed,
           summary: `Opened new ${targetDocType} form with extracted fields.`,
+          surfaceId,
+          a2uiMessages,
           targetDocType,
         },
       ]);
@@ -161,14 +278,27 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
       });
     } catch (error) {
       console.error('AI Parsing failed', error);
-      setEntries((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}-${prev.length}`,
-          prompt: trimmed,
-          summary: 'Could not interpret that request. Try specifying a DocType name.',
-        },
-      ]);
+      const fallbackSummary =
+        error instanceof Error && AiRegistry.getTransport()
+          ? error.message
+          : 'Could not interpret that request. Try specifying a DocType name.';
+
+      setEntries((prev) => {
+        const exists = prev.some((item) => item.id === entryId);
+        if (exists) {
+          return prev.map((item) =>
+            item.id === entryId ? { ...item, summary: fallbackSummary } : item
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: entryId,
+            prompt: trimmed,
+            summary: fallbackSummary,
+          },
+        ];
+      });
     } finally {
       setIsProcessing(false);
     }
@@ -262,6 +392,22 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
             <span className="truncate text-sm font-semibold">{assistantTitle}</span>
           </div>
           <div className="flex items-center gap-1">
+            {entries.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Clear AI conversation"
+                title="Clear conversation"
+                onClick={() => {
+                  setEntries([]);
+                  sessionIdRef.current = undefined;
+                }}
+                className="size-7 text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="size-3.5" />
+              </Button>
+            )}
             <AiDockMenu currentMode="panel" onSelectMode={setAiMode} />
             <Button
               type="button"
@@ -308,16 +454,38 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
               </div>
             </div>
           ) : (
-            entries.map((entry) => (
-              <div key={entry.id} className="flex flex-col gap-1.5">
-                <div className="ml-auto max-w-[85%] rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground">
-                  {entry.prompt}
+            entries.map((entry) => {
+              const hasA2ui = Boolean(entry.a2uiMessages && entry.a2uiMessages.length > 0);
+              return (
+                <div key={entry.id} className="flex flex-col gap-2">
+                  <div className="ml-auto max-w-[85%] rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground">
+                    {entry.prompt}
+                  </div>
+                  {entry.summary && (
+                    <div className="mr-auto max-w-[90%] rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground">
+                      {entry.summary}
+                    </div>
+                  )}
+                  {hasA2ui && entry.a2uiMessages && (
+                    <div className="w-full">
+                      <Suspense
+                        fallback={
+                          <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                            Rendering interactive surface…
+                          </div>
+                        }
+                      >
+                        <A2uiSurfaceRenderer
+                          messages={entry.a2uiMessages}
+                          surfaceId={entry.surfaceId}
+                          onAction={(action) => handleSurfaceAction(entry.id, action)}
+                        />
+                      </Suspense>
+                    </div>
+                  )}
                 </div>
-                <div className="mr-auto max-w-[90%] rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground">
-                  {entry.summary}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

@@ -304,6 +304,22 @@ export function getReportFilterDefs(reportName: string): Promise<ReportFilter[]>
       const fn = new Function(...names, res.script);
       fn(...values);
     } catch (error) {
+      // If a live `erpnext` helper threw during static filter extraction (e.g. `add_dimensions`),
+      // retry once with the clean sandboxed scope so the report's filter list still loads.
+      if (liveFrappe) {
+        try {
+          const fallback = buildScope(ctx, scopeState);
+          // eslint-disable-next-line @typescript-eslint/no-implied-eval
+          const retryFn = new Function(...fallback.names, res.script);
+          retryFn(...fallback.values);
+          const fallbackRegistered = fallback.queryReports[reportName]?.filters;
+          if (Array.isArray(fallbackRegistered) && fallbackRegistered.length > 0) {
+            return fallbackRegistered.filter((f) => f && f.fieldname);
+          }
+        } catch {
+          // Fall through to warning below
+        }
+      }
       console.warn(`[reportScript] Could not evaluate the script for "${reportName}".`, error);
       return [];
     } finally {

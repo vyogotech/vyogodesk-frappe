@@ -102,6 +102,17 @@ export interface DocTypeMeta {
     issingle?: boolean | FrappeBool;
     /** True/1 when the DocType is a Virtual DocType (backed by controller hooks rather than a SQL table). */
     is_virtual?: boolean | FrappeBool;
+    /** Desk hides Save/Menu toolbar when 1 (e.g. read-only report singles like System Health Report). */
+    hide_toolbar?: boolean | FrappeBool;
+    /** DocType permission rows returned by `getdoctype` / `DocType` metadata. */
+    permissions?: {
+        role?: string;
+        read?: FrappeBool | boolean;
+        write?: FrappeBool | boolean;
+        create?: FrappeBool | boolean;
+        delete?: FrappeBool | boolean;
+        print?: FrappeBool | boolean;
+    }[];
     /** Frappe's "User cannot create" flag (`in_create: 1` hides "New <DocType>" in list and link dropdowns). */
     in_create?: boolean | FrappeBool;
     track_changes?: boolean;

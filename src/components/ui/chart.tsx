@@ -282,20 +282,20 @@ const ChartLegendContent = React.forwardRef<
       <div
         ref={ref}
         className={cn(
-          "flex items-center justify-center gap-4",
+          "flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5",
           verticalAlign === "top" ? "pb-3" : "pt-3",
           className
         )}
       >
         {payload
           .filter((item) => item.type !== "none")
-          .map((item) => {
+          .map((item, idx) => {
             const key = `${nameKey || item.dataKey || "value"}`
             const itemConfig = getPayloadConfigFromPayload(config, item, key)
 
             return (
               <div
-                key={item.value}
+                key={`${String(item.value)}-${idx}`}
                 className={cn(
                   "flex items-center gap-1.5 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:text-muted-foreground"
                 )}

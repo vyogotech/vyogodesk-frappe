@@ -155,6 +155,10 @@ const SmartList: React.FC<SmartListProps> = ({ doctype: doctypeProp, initialView
         );
     }
 
+    if (doctype === 'System Health Report') {
+        return <SingleDocType doctype={doctype} />;
+    }
+
     return (
         <DefaultList
             key={doctype}
@@ -921,13 +925,27 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         if (isSingleError) {
             return <SingleDocType doctype={doctype} />;
         }
+        const isMissingBackgroundTask =
+            doctype === 'Background Task' && /not found/i.test(error);
         return (
             <div className="p-6">
                 <Card>
-                    <CardContent className="pt-6 text-center">
-                        <p className="text-destructive mb-2">Error loading {doctype} list</p>
-                        <p className="text-sm text-muted-foreground mb-4">{error}</p>
-                        <Button onClick={refresh}>Retry</Button>
+                    <CardContent className="pt-6 text-center space-y-3">
+                        <p className="text-destructive font-medium">Error loading {doctype} list</p>
+                        <p className="text-sm text-muted-foreground">{error}</p>
+                        {isMissingBackgroundTask && (
+                            <p className="text-xs text-muted-foreground">
+                                This bench uses <span className="font-mono">RQ Job</span> for background tasks.
+                            </p>
+                        )}
+                        <div className="flex items-center justify-center gap-2 pt-1">
+                            <Button variant="outline" onClick={refresh}>Retry</Button>
+                            {isMissingBackgroundTask && (
+                                <Button onClick={() => navigate('/doctype/RQ%20Job')}>
+                                    Open RQ Job
+                                </Button>
+                            )}
+                        </div>
                     </CardContent>
                 </Card>
             </div>

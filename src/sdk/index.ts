@@ -54,6 +54,26 @@ export {
   type SavedCalendarView,
 } from '../lib/views/viewConfig';
 export type { Command } from '../core/registry/CommandRegistry';
+export {
+  AiRegistry,
+  type A2uiActionHandler,
+  type AIChatPromptContext,
+  type AIChatResponse,
+  type AIChatTransport,
+} from '../core/registry/AiRegistry';
+export {
+  FRAPPE_A2UI_CATALOG_ID,
+  BASIC_A2UI_V1_CATALOG_ID,
+  BASIC_A2UI_V09_CATALOG_ID,
+  buildDocDraftA2uiMessages,
+  parseA2uiJsonl,
+  isA2uiMessage,
+  adaptFrappeSseEventToA2ui,
+  createFrappeAiSseTransport,
+  type FrappeSseEvent,
+  type FrappeAiSseTransportOptions,
+  type KeyValueDisplayItem,
+} from '../lib/ai/a2uiAdapters';
 export type {
   ClientScriptHooks,
   DocField,
