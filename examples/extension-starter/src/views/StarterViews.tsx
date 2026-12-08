@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { useAuth, useList } from 'frappe-react-ui/sdk';
+import { useAuth, useList } from 'vyogodesk-frappe/sdk';
 import {
   Badge,
   Card,
@@ -14,7 +14,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from 'frappe-react-ui/ui';
+} from 'vyogodesk-frappe/ui';
 
 interface TaskRow {
   name: string;

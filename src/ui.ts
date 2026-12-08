@@ -1,5 +1,5 @@
 /**
- * `frappe-react-ui/ui` — reusable SMVC views and shared UI primitives for extensions
+ * `vyogodesk-frappe/ui` — reusable SMVC views and shared UI primitives for extensions
  * and custom DocType views.
  */
 
@@ -24,6 +24,10 @@ export {
 } from './components/views/SystemHealthReportView';
 export { ExtensionErrorBoundary } from './core/registry/ExtensionErrorBoundary';
 export { AIChatBar, type AIChatBarProps } from './components/AIChatBar';
+export {
+  AiPromptComposer,
+  type AiPromptComposerProps,
+} from './components/ai/AiPromptComposer';
 export {
   A2uiSurfaceRenderer,
   type A2uiSurfaceRendererProps,

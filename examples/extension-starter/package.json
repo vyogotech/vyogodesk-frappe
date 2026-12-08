@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "frappe-react-ui": "github:vyogotech/frappe-react-ui#main",
+    "vyogodesk-frappe": "github:vyogotech/vyogodesk-frappe#main",
     "lucide-react": "^0.462.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

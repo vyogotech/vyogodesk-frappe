@@ -1,6 +1,6 @@
 /*
- * frappe-react-ui theme preset: compact density (always on).
- * Usage: import 'frappe-react-ui/styles.css'; import 'frappe-react-ui/themes/compact.css';
+ * vyogodesk-frappe theme preset: compact density (always on).
+ * Usage: import 'vyogodesk-frappe/styles.css'; import 'vyogodesk-frappe/themes/compact.css';
  * For a switchable density use shell.theme.density or <html data-density="compact"> instead.
  */
 :root {

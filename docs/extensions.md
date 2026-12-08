@@ -1,6 +1,6 @@
-# Extending `frappe-react-ui`
+# Extending `vyogodesk-frappe`
 
-`frappe-react-ui` can be deployed standalone as a general-purpose Frappe Desk UI or consumed as a library dependency by downstream vertical applications (customer portals, operations consoles, branded suites) without forking core code.
+`vyogodesk-frappe` can be deployed standalone as a general-purpose Frappe Desk UI or consumed as a library dependency by downstream vertical applications (customer portals, operations consoles, branded suites) without forking core code.
 
 ---
 
@@ -10,13 +10,13 @@
 
 | Import path | Purpose |
 | --- | --- |
-| `frappe-react-ui` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
-| `frappe-react-ui/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `ListFilter`, view-config resolvers (`resolveKanbanConfig`, `resolveCalendarConfig`, `getFilterableFields`, `getPrimaryDateFilterField`), `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
-| `frappe-react-ui/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `CalendarView`, `KanbanView`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, date pickers (`DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`), `Popover`, and shared shadcn/ui primitives |
-| `frappe-react-ui/styles.css` | Base Tailwind directives and design tokens (`--primary`, `--success`/`--warning`/`--info`, `--indicator-*`, density, `--font-sans`, `.dark` tokens) — see [theming.md](./theming.md) |
-| `frappe-react-ui/themes/*.css` | Optional theme presets (`blue.css`, `compact.css`), imported after `styles.css` |
-| `frappe-react-ui/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
-| `frappe-react-ui/vite` | `createFrappeViteConfig` for consumer `vite.config.ts` (plain ESM JS so Node can load it from `node_modules`) |
+| `vyogodesk-frappe` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
+| `vyogodesk-frappe/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `ListFilter`, view-config resolvers (`resolveKanbanConfig`, `resolveCalendarConfig`, `getFilterableFields`, `getPrimaryDateFilterField`), `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
+| `vyogodesk-frappe/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `CalendarView`, `KanbanView`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, date pickers (`DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`), `Popover`, and shared shadcn/ui primitives |
+| `vyogodesk-frappe/styles.css` | Base Tailwind directives and design tokens (`--primary`, `--success`/`--warning`/`--info`, `--indicator-*`, density, `--font-sans`, `.dark` tokens) — see [theming.md](./theming.md) |
+| `vyogodesk-frappe/themes/*.css` | Optional theme presets (`blue.css`, `compact.css`), imported after `styles.css` |
+| `vyogodesk-frappe/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
+| `vyogodesk-frappe/vite` | `createFrappeViteConfig` for consumer `vite.config.ts` (plain ESM JS so Node can load it from `node_modules`) |
 
 See [`examples/extension-starter/`](../examples/extension-starter/) for a complete minimal downstream project.
 
@@ -28,7 +28,7 @@ Call `createFrappeApp` in your application's `src/main.tsx`:
 
 ```ts
 import './index.css';
-import { createFrappeApp } from 'frappe-react-ui';
+import { createFrappeApp } from 'vyogodesk-frappe';
 import { myExtension } from './extension';
 
 void createFrappeApp({
@@ -53,7 +53,7 @@ void createFrappeApp({
 Every extension exports a definition created with `defineExtension`:
 
 ```ts
-import { defineExtension, type ExtensionHost } from 'frappe-react-ui/sdk';
+import { defineExtension, type ExtensionHost } from 'vyogodesk-frappe/sdk';
 
 export const myExtension = defineExtension({
   name: 'my-extension',
@@ -141,7 +141,7 @@ See [theming.md](./theming.md) for the full token reference, presets, and dark m
 
 ## Security Boundary: `allowShell` (Bundled vs. Runtime Extensions)
 
-`frappe-react-ui` supports two extension trust levels:
+`vyogodesk-frappe` supports two extension trust levels:
 
 1. **Bundled extensions** (`createFrappeApp({ extensions })` / `installBundledExtensions`) are compiled into your deployment bundle and installed with `allowShell: true`. They may call `host.shell.configure(...)` to customize branding, theme variables, navigation layout, and `LoginComponent`.
 2. **Runtime extensions** (`discoverAndInstallExtensions` / `installExtension` loaded dynamically from Frappe bench assets after login) are installed with `allowShell: false` (default). Calls to `host.shell.configure(...)` from runtime extensions are ignored with a console warning so untrusted or dynamic bench apps cannot hijack the login screen, branding, or theme.
@@ -155,7 +155,7 @@ When supplying a custom `LoginComponent` via `host.shell.configure({ LoginCompon
 For OAuth/OIDC, OTP, magic-link, or custom token-exchange backends that set the Frappe `sid` session cookie via a custom endpoint, use `establishSession(exchange)`:
 
 ```tsx
-import { useAuth, getFrappeClient } from 'frappe-react-ui/sdk';
+import { useAuth, getFrappeClient } from 'vyogodesk-frappe/sdk';
 
 export function CustomOAuthLogin() {
   const { establishSession } = useAuth();
@@ -193,7 +193,7 @@ When `lockBackendUrl: true`:
 
 ### Same-Origin Deployment Behind Kong / Reverse Proxy
 
-When the UI and Frappe backend are served under the **same origin** (for example, behind Kong, Nginx, or Traefik routing `/api`, `/assets`, `/files`, and `/socket.io` to Frappe and `/` to the `frappe-react-ui` container):
+When the UI and Frappe backend are served under the **same origin** (for example, behind Kong, Nginx, or Traefik routing `/api`, `/assets`, `/files`, and `/socket.io` to Frappe and `/` to the `vyogodesk-frappe` container):
 
 - Set `BACKEND_URL=""` (empty string)
 - Set `LOCK_BACKEND_URL=true`
@@ -208,14 +208,14 @@ Always use `podman` (never `docker`).
 
 ### Base Desk Containerfile
 
-From the `frappe-react-ui` repository root:
+From the `vyogodesk-frappe` repository root:
 
 ```sh
-podman build -f Containerfile -t frappe-react-ui:latest .
+podman build -f Containerfile -t vyogodesk-frappe:latest .
 podman run --rm -p 8080:8080 \
   -e BACKEND_URL="https://erp.acme.com" \
   -e LOCK_BACKEND_URL="true" \
-  frappe-react-ui:latest
+  vyogodesk-frappe:latest
 ```
 
 ### Downstream Extension Starter Containerfile

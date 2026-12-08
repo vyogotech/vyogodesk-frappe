@@ -1,4 +1,4 @@
-// Shared Vite preset for frappe-react-ui and downstream extension apps.
+// Shared Vite preset for vyogodesk-frappe and downstream extension apps.
 //
 // Shipped as plain ESM JavaScript (types in vite.preset.d.ts) because Vite loads a consumer's
 // vite.config.ts through Node, and Node refuses to strip TypeScript types from files under
@@ -45,7 +45,7 @@ function manualChunks(id) {
 }
 
 /**
- * Build a standard Vite configuration for frappe-react-ui and downstream extension apps.
+ * Build a standard Vite configuration for vyogodesk-frappe and downstream extension apps.
  * @param {import('./vite.preset').CreateFrappeViteConfigOptions} [options]
  * @returns {import('vite').UserConfig}
  */
@@ -87,8 +87,8 @@ export function createFrappeViteConfig(options = {}) {
       },
       dedupe: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
     },
-    // frappe-react-ui ships TypeScript source; let Vite compile it rather than pre-bundling.
-    ...(isExternalConsumer ? { optimizeDeps: { exclude: ['frappe-react-ui'] } } : {}),
+    // vyogodesk-frappe ships TypeScript source; let Vite compile it rather than pre-bundling.
+    ...(isExternalConsumer ? { optimizeDeps: { exclude: ['vyogodesk-frappe'] } } : {}),
     build: {
       rollupOptions: {
         output: { manualChunks },

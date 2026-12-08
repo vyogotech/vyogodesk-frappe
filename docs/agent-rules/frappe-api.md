@@ -1,4 +1,4 @@
-# Frappe API patterns for frappe-react-ui
+# Frappe API patterns for vyogodesk-frappe
 
 This project talks to a real Frappe/ERPNext backend. The patterns below exist because the
 original hand-rolled client (`src/lib/frappe.ts`) got each of these wrong in ways that only

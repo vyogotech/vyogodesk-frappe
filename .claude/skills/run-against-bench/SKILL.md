@@ -1,6 +1,6 @@
 ---
 name: run-against-bench
-description: How to boot a real Frappe/ERPNext backend locally to test frappe-react-ui against — the vyogo SNE image, its default site and credentials, and how to point the Vite dev server at it. Use whenever asked to run, test, or screenshot this app, or to verify a fix against a live bench rather than just reading the code.
+description: How to boot a real Frappe/ERPNext backend locally to test vyogodesk-frappe against — the vyogo SNE image, its default site and credentials, and how to point the Vite dev server at it. Use whenever asked to run, test, or screenshot this app, or to verify a fix against a live bench rather than just reading the code.
 ---
 
 # Running against a live bench

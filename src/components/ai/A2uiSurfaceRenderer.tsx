@@ -109,7 +109,7 @@ function handleBuiltinFrappeAction(action: ActionPayload, navigate: SafeNavigato
 }
 
 /**
- * Renders Google A2UI (v0.8 / v0.9 / v1.0) declarative JSON surfaces using `frappe-react-ui`'s
+ * Renders Google A2UI (v0.8 / v0.9 / v1.0) declarative JSON surfaces using `vyogodesk-frappe`'s
  * shadcn/design-token component catalog, Frappe domain components, and any extension-registered
  * components from `AiRegistry`.
  */

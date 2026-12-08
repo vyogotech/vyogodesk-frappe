@@ -1,4 +1,4 @@
-// Shared Tailwind CSS preset for frappe-react-ui and downstream extension apps.
+// Shared Tailwind CSS preset for vyogodesk-frappe and downstream extension apps.
 // Plain ESM JavaScript (types in tailwind.preset.d.ts) so it loads from node_modules without a
 // TypeScript loader. Includes shadcn CSS-variable colour tokens, sidebar palette, radius scale,
 // accordion animations, and tailwindcss-animate. Design tokens (status tones, Frappe indicator

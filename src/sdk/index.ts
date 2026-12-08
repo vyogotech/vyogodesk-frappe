@@ -1,5 +1,5 @@
 /**
- * `frappe-react-ui/sdk` — the extension-author SDK surface.
+ * `vyogodesk-frappe/sdk` — the extension-author SDK surface.
  *
  * Extensions declare their integration via `defineExtension({ name, apiVersion, setup })`
  * and receive an `ExtensionHost` instance, typed registry interfaces, auth/client helpers,
@@ -56,10 +56,16 @@ export {
 export type { Command } from '../core/registry/CommandRegistry';
 export {
   AiRegistry,
+  DEFAULT_AI_MODELS,
   type A2uiActionHandler,
+  type AIAttachment,
+  type AIChatHistoryTurn,
   type AIChatPromptContext,
   type AIChatResponse,
   type AIChatTransport,
+  type AIModelOption,
+  type AIPageContext,
+  type AISessionSummary,
 } from '../core/registry/AiRegistry';
 export {
   FRAPPE_A2UI_CATALOG_ID,
@@ -69,6 +75,7 @@ export {
   parseA2uiJsonl,
   isA2uiMessage,
   adaptFrappeSseEventToA2ui,
+  parsePageContextFromRoute,
   createFrappeAiSseTransport,
   type FrappeSseEvent,
   type FrappeAiSseTransportOptions,

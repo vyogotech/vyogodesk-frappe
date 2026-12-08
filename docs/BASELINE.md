@@ -368,7 +368,7 @@ rather than trusting code applies to manual UI verification too, not just RPC sh
   design-token CSS completeness, indicator/StatusBadge, and hardcoded-color scanner tests.
 - Library & container verification: converted all 536 internal `@/` imports in `src/` to relative
   paths and shipped `vite.preset.js` + `tailwind.preset.js` as plain ESM JS (with `.d.ts`) so
-  consumers installing `frappe-react-ui` as a package pass `tsc --noEmit` and `vite build` under
+  consumers installing `vyogodesk-frappe` as a package pass `tsc --noEmit` and `vite build` under
   Node 22 (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` avoided). Added `examples/extension-starter`,
   rootless `Containerfile` (Node 22 Alpine → `nginx-unprivileged` on `:8080`), `docs/extensions.md`,
   and `docs/theming.md`.
@@ -395,5 +395,5 @@ rather than trusting code applies to manual UI verification too, not just RPC sh
   List/Kanban/Calendar switcher + filter popover + submittable tabs.
 - Routed `/doctype/:doctype/kanban` and `/doctype/:doctype/calendar` (plus `?view=list|kanban|calendar`
   sync on `/doctype/:doctype`) and exported all new UI primitives, views, and SDK view-config
-  helpers from `frappe-react-ui/ui` and `frappe-react-ui/sdk`.
+  helpers from `vyogodesk-frappe/ui` and `vyogodesk-frappe/sdk`.
 
