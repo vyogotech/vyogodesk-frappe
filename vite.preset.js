@@ -46,6 +46,7 @@ function manualChunks(id) {
 
 const VYOGO_SPA_PREFIXES = new Set([
   '',
+  'my-day',
   'desktop',
   'dashboard',
   'workspace',

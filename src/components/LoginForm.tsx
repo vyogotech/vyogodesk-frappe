@@ -151,10 +151,18 @@ const LoginForm: React.FC = () => {
     }
 
     const controller = new AbortController();
+    const rawCurrentPath =
+      typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
+    const normalizedPath =
+      typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/login'
+        ? new URLSearchParams(window.location.search).get('redirect-to') || '/'
+        : rawCurrentPath || '/';
     const sameOriginRedirect =
       typeof window !== 'undefined' &&
-      (!debouncedLookupUrl || debouncedLookupUrl.replace(/\/$/, '') === window.location.origin)
-        ? `${window.location.pathname}${window.location.search}` || '/'
+      (!debouncedLookupUrl || debouncedLookupUrl.replace(/\/$/, '') === window.location.origin) &&
+      normalizedPath.startsWith('/') &&
+      !normalizedPath.startsWith('//')
+        ? normalizedPath
         : '/';
 
     void fetchLoginOptions({

@@ -4,6 +4,7 @@ import { getFrappeApp } from "../lib/frappe";
 
 const INTERNAL_SPA_PREFIXES = new Set([
   "",
+  "my-day",
   "desktop",
   "dashboard",
   "workspace",
