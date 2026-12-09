@@ -170,7 +170,11 @@ export const A2uiSurfaceRenderer: React.FC<A2uiSurfaceRendererProps> = ({
       version: '1.0',
       reportErrorsOnly: true,
       errorHandler: (err) => {
-        onErrorRef.current?.(err);
+        if (onErrorRef.current) {
+          onErrorRef.current(err);
+        } else {
+          console.warn('[A2uiSurfaceRenderer] A2UI error:', err);
+        }
       },
     });
     activeProcessor = processor;

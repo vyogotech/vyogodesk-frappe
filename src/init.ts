@@ -16,6 +16,7 @@ import { RouteRegistry } from './core/registry/RouteRegistry';
 import { ScriptRegistry, registerClientScript } from './core/registry/ScriptRegistry';
 import { EventBus } from './core/eventbus/EventBus';
 import {
+    registerBuiltInApprovalSources,
     registerBuiltInDocTypeOverrides,
     registerBuiltInFormComponents,
     registerBuiltInRoutes,
@@ -50,6 +51,7 @@ const registrations: Registration[] = [
     { name: 'builtin-doctype-overrides', register: registerBuiltInDocTypeOverrides },
     { name: 'builtin-form-components', register: registerBuiltInFormComponents },
     { name: 'builtin-routes', register: registerBuiltInRoutes },
+    { name: 'builtin-approvals', register: registerBuiltInApprovalSources },
 ];
 
 /**
@@ -86,7 +88,7 @@ export function initializeFramework(): void {
 
     // Expose APIs globally for extension developers (similar to frappe)
     if (typeof window !== 'undefined') {
-        (window as any).frappeCanvas = {
+        (window as unknown as Record<string, unknown>).frappeCanvas = {
             // Registries
             ExtensionRegistry,
             DocTypeRegistry,

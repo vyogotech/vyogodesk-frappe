@@ -21,12 +21,12 @@ import { CommandRegistry, type Command } from './CommandRegistry';
 import { WidgetRegistry } from './WidgetRegistry';
 import { registerClientScript } from './ScriptRegistry';
 import { ShellRegistry, type ShellConfig } from './ShellRegistry';
+import { AiRegistry, type A2uiActionHandler, type AIChatTransport, type AIModelOption } from './AiRegistry';
 import {
-  AiRegistry,
-  type A2uiActionHandler,
-  type AIChatTransport,
-  type AIModelOption,
-} from './AiRegistry';
+  ApprovalRegistry,
+  type ApprovalSource,
+  type DocTypeApprovalRule,
+} from './ApprovalRegistry';
 
 export interface ExtensionHost {
   doctypes: {
@@ -71,6 +71,11 @@ export interface ExtensionHost {
     setTransport: (transport: AIChatTransport | null) => () => void;
     setModels: (models: readonly AIModelOption[] | null) => () => void;
     onAction: (handler: A2uiActionHandler) => () => void;
+  };
+  /** Personal Dashboard approval sources & declarative approver rules. */
+  approvals: {
+    registerSource: (source: ApprovalSource) => () => void;
+    registerDocType: (rule: DocTypeApprovalRule) => () => void;
   };
 }
 
@@ -142,6 +147,10 @@ export function createExtensionHost(
       setTransport: (transport) => AiRegistry.setTransport(transport),
       setModels: (models) => AiRegistry.setModels(models),
       onAction: (handler) => AiRegistry.onAction(handler),
+    },
+    approvals: {
+      registerSource: (source) => ApprovalRegistry.registerSource(source),
+      registerDocType: (rule) => ApprovalRegistry.registerDocType(rule),
     },
   };
 }

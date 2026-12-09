@@ -42,7 +42,13 @@ import {
     AlertDialogTrigger,
 } from '../../components/ui/alert-dialog';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../../components/ui/sheet';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from '../../components/ui/sheet';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import {
     Select,
@@ -1031,7 +1037,10 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                 <div className="flex items-baseline gap-2.5">
                     <h2 className="text-2xl font-semibold tracking-tight">{doctype}</h2>
                     {total !== null && (
-                        <Badge variant="secondary" className="font-normal tabular-nums text-muted-foreground">
+                        <Badge
+                            variant="secondary"
+                            className="font-medium tabular-nums text-muted-foreground"
+                        >
                             {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
                         </Badge>
                     )}
@@ -1136,7 +1145,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                                         className={cn(
                                             'h-full gap-1.5 rounded-sm px-2.5 text-xs font-medium',
                                             isActive
-                                                ? 'bg-background text-foreground shadow-sm hover:bg-background'
+                                                ? 'bg-background text-primary shadow-sm hover:bg-background'
                                                 : 'text-muted-foreground hover:bg-transparent hover:text-foreground'
                                         )}
                                     >
@@ -1319,7 +1328,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                     </div>
 
                     {/* Standard shadcn Data Table */}
-                    <div className="overflow-hidden rounded-lg border bg-card">
+                    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
                         <Table>
                             <TableHeader className="bg-muted/50">
                                 <TableRow className="hover:bg-muted/50">
@@ -1499,8 +1508,8 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                                                         >
                                                             {Array.isArray(customStatusIndicator) && customStatusIndicator[0] ? (
                                                                 <StatusBadge
-                                                                    color={normalizeIndicatorColor(customStatusIndicator[1])}
-                                                                    className="gap-1.5"
+                                                                    indicator={normalizeIndicatorColor(customStatusIndicator[1])}
+                                                                    className="gap-1.5 font-medium"
                                                                 >
                                                                     <span
                                                                         className="size-1.5 rounded-full bg-current"
@@ -1521,8 +1530,8 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                                                             if (Array.isArray(customIndicator) && customIndicator[0]) {
                                                                 return (
                                                                     <StatusBadge
-                                                                        color={normalizeIndicatorColor(customIndicator[1])}
-                                                                        className="gap-1.5"
+                                                                        indicator={normalizeIndicatorColor(customIndicator[1])}
+                                                                        className="gap-1.5 font-medium"
                                                                     >
                                                                         <span
                                                                             className="size-1.5 rounded-full bg-current"
@@ -1707,11 +1716,19 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
 
             {/* Split View Sheet for Forms */}
             <Sheet open={isSheetOpen} onOpenChange={(open) => !open && setSelectedDocName(null)}>
-                <SheetContent side="right" className="w-full sm:max-w-[800px] p-0 overflow-y-auto">
-                    <SheetHeader className="px-6 py-4 border-b sticky top-0 bg-background z-10">
-                        <SheetTitle className="text-xl">
+                <SheetContent
+                    side="right"
+                    className="w-full sm:max-w-[800px] p-0 overflow-y-auto [&>button]:hidden"
+                >
+                    <SheetHeader className="sr-only">
+                        <SheetTitle>
                             {selectedDocName === 'new' ? `New ${doctype}` : selectedDocName}
                         </SheetTitle>
+                        <SheetDescription>
+                            {selectedDocName === 'new'
+                                ? `Create a new ${doctype} record`
+                                : `View or edit ${doctype} ${selectedDocName ?? ''}`}
+                        </SheetDescription>
                     </SheetHeader>
                     <div className="h-full">
                         {selectedDocName && (
@@ -1793,7 +1810,7 @@ function renderCellContent(
         );
         if (stateMatch?.color) {
             return (
-                <StatusBadge color={normalizeIndicatorColor(stateMatch.color)} className="gap-1.5">
+                <StatusBadge indicator={normalizeIndicatorColor(stateMatch.color)} className="gap-1.5 font-medium">
                     <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                     <span>{text}</span>
                 </StatusBadge>
@@ -1801,7 +1818,7 @@ function renderCellContent(
         }
         const tone = DEFAULT_STATUS_TONES[text.toLowerCase()] ?? 'neutral';
         return (
-            <StatusBadge tone={tone} className="gap-1.5">
+            <StatusBadge tone={tone} className="gap-1.5 font-medium">
                 <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                 <span>{text}</span>
             </StatusBadge>

@@ -214,6 +214,265 @@ export function buildDocDraftA2uiMessages(
 }
 
 /**
+ * Converts a single `frappe-ai-agent` `content_block` payload (`table`, `kpi`, `status_list`,
+ * `chart`, document card, or native A2UI envelope) into A2UI v1.0 messages.
+ */
+export function adaptContentBlockToA2ui(
+  block: Record<string, unknown>,
+  surfaceId: string
+): ProcessableMessage[] {
+  if (isA2uiMessage(block)) {
+    return [block];
+  }
+  if (Array.isArray(block.a2ui)) {
+    return block.a2ui.filter(isA2uiMessage);
+  }
+  if (Array.isArray(block.messages)) {
+    return block.messages.filter(isA2uiMessage);
+  }
+
+  // TableBlock: { type: 'table', title, columns, rows }
+  if (block.type === 'table' && Array.isArray(block.columns) && Array.isArray(block.rows)) {
+    return [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          catalogId: FRAPPE_A2UI_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: 'root',
+              component: 'FrappeDataTable',
+              ...(typeof block.title === 'string' && block.title.trim()
+                ? { title: { '@path': '/title' } }
+                : {}),
+              columns: { '@path': '/columns' },
+              rows: { '@path': '/rows' },
+            },
+          ],
+        },
+      },
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId,
+          path: '/',
+          value: {
+            ...(typeof block.title === 'string' && block.title.trim() ? { title: block.title } : {}),
+            columns: block.columns,
+            rows: block.rows,
+          },
+        },
+      },
+    ];
+  }
+
+  // KPIBlock: { type: 'kpi', metrics: [...] }
+  if (block.type === 'kpi' && Array.isArray(block.metrics)) {
+    return [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          catalogId: FRAPPE_A2UI_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: 'root',
+              component: 'FrappeKpiGrid',
+              metrics: { '@path': '/metrics' },
+            },
+          ],
+        },
+      },
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId,
+          path: '/',
+          value: {
+            metrics: block.metrics,
+          },
+        },
+      },
+    ];
+  }
+
+  // StatusListBlock: { type: 'status_list', title, items: [...] }
+  if (block.type === 'status_list' && Array.isArray(block.items)) {
+    return [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          catalogId: FRAPPE_A2UI_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: 'root',
+              component: 'FrappeStatusList',
+              ...(typeof block.title === 'string' && block.title.trim()
+                ? { title: { '@path': '/title' } }
+                : {}),
+              items: { '@path': '/items' },
+            },
+          ],
+        },
+      },
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId,
+          path: '/',
+          value: {
+            ...(typeof block.title === 'string' && block.title.trim() ? { title: block.title } : {}),
+            items: block.items,
+          },
+        },
+      },
+    ];
+  }
+
+  // ChartBlock: { type: 'chart', chart_type, title, data: { labels, datasets }, options? }
+  if (block.type === 'chart' && block.data && typeof block.data === 'object') {
+    const chartData = block.data as Record<string, unknown>;
+    const chartOptions =
+      block.options && typeof block.options === 'object'
+        ? (block.options as Record<string, unknown>)
+        : {};
+    return [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          catalogId: FRAPPE_A2UI_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: 'root',
+              component: 'FrappeChartCard',
+              ...(typeof block.title === 'string' && block.title.trim()
+                ? { title: { '@path': '/title' } }
+                : {}),
+              ...(typeof block.chart_type === 'string'
+                ? { chartType: { '@path': '/chartType' } }
+                : {}),
+              labels: { '@path': '/labels' },
+              datasets: { '@path': '/datasets' },
+              ...(typeof chartOptions.format === 'string'
+                ? { format: { '@path': '/format' } }
+                : {}),
+              ...(typeof chartOptions.currency === 'string'
+                ? { currency: { '@path': '/currency' } }
+                : {}),
+            },
+          ],
+        },
+      },
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId,
+          path: '/',
+          value: {
+            ...(typeof block.title === 'string' && block.title.trim() ? { title: block.title } : {}),
+            ...(typeof block.chart_type === 'string' ? { chartType: block.chart_type } : {}),
+            labels: Array.isArray(chartData.labels) ? chartData.labels : [],
+            datasets: Array.isArray(chartData.datasets) ? chartData.datasets : [],
+            ...(typeof chartOptions.format === 'string' ? { format: chartOptions.format } : {}),
+            ...(typeof chartOptions.currency === 'string'
+              ? { currency: chartOptions.currency }
+              : {}),
+          },
+        },
+      },
+    ];
+  }
+
+  // Structured document card block: { doctype, name, title?, status?, indicator? }
+  if (typeof block.doctype === 'string' && typeof block.name === 'string') {
+    const title =
+      typeof block.title === 'string' && block.title.trim() ? block.title : block.name;
+    const status = typeof block.status === 'string' ? block.status : undefined;
+    const indicator = typeof block.indicator === 'string' ? block.indicator : undefined;
+    const subtitle = typeof block.subtitle === 'string' ? block.subtitle : undefined;
+    return [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId,
+          catalogId: FRAPPE_A2UI_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId,
+          components: [
+            {
+              id: 'root',
+              component: 'FrappeDocCard',
+              doctype: { '@path': '/doctype' },
+              docname: { '@path': '/docname' },
+              title: { '@path': '/title' },
+              ...(status ? { status: { '@path': '/status' } } : {}),
+              ...(indicator ? { indicator: { '@path': '/indicator' } } : {}),
+              ...(subtitle ? { subtitle: { '@path': '/subtitle' } } : {}),
+              onOpen: {
+                event: {
+                  name: 'frappe.open_doc',
+                  context: {
+                    doctype: { '@path': '/doctype' },
+                    name: { '@path': '/docname' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId,
+          path: '/',
+          value: {
+            doctype: block.doctype,
+            docname: block.name,
+            title,
+            ...(status ? { status } : {}),
+            ...(indicator ? { indicator } : {}),
+            ...(subtitle ? { subtitle } : {}),
+          },
+        },
+      },
+    ];
+  }
+  return [];
+}
+
+/**
  * Adapts a `frappe-ai-agent` SSE event (`content_block` or `tool_confirm`) into A2UI v1.0
  * messages so existing Frappe agent backends render natively through `@a2ui/react`.
  */
@@ -222,77 +481,7 @@ export function adaptFrappeSseEventToA2ui(
   surfaceId: string
 ): ProcessableMessage[] {
   if (event.type === 'content_block') {
-    const block = event.block;
-    if (isA2uiMessage(block)) {
-      return [block];
-    }
-    if (Array.isArray(block.a2ui)) {
-      return block.a2ui.filter(isA2uiMessage);
-    }
-    if (Array.isArray(block.messages)) {
-      return block.messages.filter(isA2uiMessage);
-    }
-
-    // Structured document card block: { doctype, name, title?, status?, indicator? }
-    if (typeof block.doctype === 'string' && typeof block.name === 'string') {
-      const title =
-        typeof block.title === 'string' && block.title.trim() ? block.title : block.name;
-      const status = typeof block.status === 'string' ? block.status : undefined;
-      const indicator = typeof block.indicator === 'string' ? block.indicator : undefined;
-      const subtitle = typeof block.subtitle === 'string' ? block.subtitle : undefined;
-      return [
-        {
-          version: '1.0',
-          createSurface: {
-            surfaceId,
-            catalogId: FRAPPE_A2UI_CATALOG_ID,
-          },
-        },
-        {
-          version: '1.0',
-          updateComponents: {
-            surfaceId,
-            components: [
-              {
-                id: 'root',
-                component: 'FrappeDocCard',
-                doctype: { '@path': '/doctype' },
-                docname: { '@path': '/docname' },
-                title: { '@path': '/title' },
-                ...(status ? { status: { '@path': '/status' } } : {}),
-                ...(indicator ? { indicator: { '@path': '/indicator' } } : {}),
-                ...(subtitle ? { subtitle: { '@path': '/subtitle' } } : {}),
-                onOpen: {
-                  event: {
-                    name: 'frappe.open_doc',
-                    context: {
-                      doctype: { '@path': '/doctype' },
-                      name: { '@path': '/docname' },
-                    },
-                  },
-                },
-              },
-            ],
-          },
-        },
-        {
-          version: '1.0',
-          updateDataModel: {
-            surfaceId,
-            path: '/',
-            value: {
-              doctype: block.doctype,
-              docname: block.name,
-              title,
-              ...(status ? { status } : {}),
-              ...(indicator ? { indicator } : {}),
-              ...(subtitle ? { subtitle } : {}),
-            },
-          },
-        },
-      ];
-    }
-    return [];
+    return adaptContentBlockToA2ui(event.block, surfaceId);
   }
 
   if (event.type === 'tool_confirm') {
@@ -362,6 +551,7 @@ export function adaptFrappeSseEventToA2ui(
                   context: {
                     id: { '@path': '/confirmId' },
                     name: { '@path': '/toolName' },
+                    tool: { '@path': '/toolName' },
                     approved: false,
                   },
                 },
@@ -384,6 +574,7 @@ export function adaptFrappeSseEventToA2ui(
                   context: {
                     id: { '@path': '/confirmId' },
                     name: { '@path': '/toolName' },
+                    tool: { '@path': '/toolName' },
                     approved: true,
                     arguments: { '@path': '/rawArguments' },
                   },
@@ -454,7 +645,7 @@ export function parsePageContextFromRoute(pathname: string): AIPageContext {
   return { route: pathname };
 }
 
-function serializeAttachmentsForTransport(
+export function serializeAttachmentsForTransport(
   attachments?: readonly AIAttachment[]
 ): Array<{ name: string; mime_type: string; size: number; file_url?: string; file_name?: string }> | undefined {
   if (!attachments?.length) return undefined;
@@ -482,7 +673,7 @@ export interface FrappeAiSseTransportOptions {
   credentials?: RequestCredentials;
 }
 
-function isFrappeSseEvent(value: unknown): value is FrappeSseEvent {
+export function isFrappeSseEvent(value: unknown): value is FrappeSseEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const type = (value as { type?: unknown }).type;
   return (
@@ -521,23 +712,40 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
     let summary = '';
     let sessionId: string | undefined;
     const a2uiMessages: ProcessableMessage[] = [];
-    let surfaceId: string | undefined;
+    const surfaceIds = new Set<string>();
+    let blockIndex = 0;
+
+    const resolveSurfaceIdForResponse = (): string | undefined =>
+      surfaceIds.size === 1 ? Array.from(surfaceIds)[0] : undefined;
 
     const handleParsedPayload = (payload: unknown) => {
       if (isA2uiMessage(payload)) {
         a2uiMessages.push(payload);
-        if (!surfaceId && 'createSurface' in payload && payload.createSurface) {
-          surfaceId = payload.createSurface.surfaceId;
+        if ('createSurface' in payload && payload.createSurface) {
+          surfaceIds.add(payload.createSurface.surfaceId);
         }
-        onChunk?.({ summary, a2uiMessages: [...a2uiMessages], surfaceId: surfaceId ?? fallbackSurfaceId });
+        onChunk?.({
+          summary,
+          a2uiMessages: [...a2uiMessages],
+          surfaceId: resolveSurfaceIdForResponse(),
+        });
         return;
       }
 
       if (Array.isArray(payload)) {
         const valid = payload.filter(isA2uiMessage);
         if (valid.length > 0) {
+          for (const msg of valid) {
+            if ('createSurface' in msg && msg.createSurface) {
+              surfaceIds.add(msg.createSurface.surfaceId);
+            }
+          }
           a2uiMessages.push(...valid);
-          onChunk?.({ summary, a2uiMessages: [...a2uiMessages], surfaceId: surfaceId ?? fallbackSurfaceId });
+          onChunk?.({
+            summary,
+            a2uiMessages: [...a2uiMessages],
+            surfaceId: resolveSurfaceIdForResponse(),
+          });
         }
         return;
       }
@@ -549,11 +757,23 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
           summary += payload.text;
           onChunk?.({ summary, sessionId });
         } else if (payload.type === 'content_block' || payload.type === 'tool_confirm') {
-          const adapted = adaptFrappeSseEventToA2ui(payload, surfaceId ?? fallbackSurfaceId);
+          const nextSurfaceId =
+            blockIndex === 0 ? fallbackSurfaceId : `${fallbackSurfaceId}-b${blockIndex}`;
+          blockIndex += 1;
+          const adapted = adaptFrappeSseEventToA2ui(payload, nextSurfaceId);
           if (adapted.length > 0) {
-            surfaceId = surfaceId ?? fallbackSurfaceId;
+            for (const msg of adapted) {
+              if ('createSurface' in msg && msg.createSurface) {
+                surfaceIds.add(msg.createSurface.surfaceId);
+              }
+            }
             a2uiMessages.push(...adapted);
-            onChunk?.({ summary, a2uiMessages: [...a2uiMessages], surfaceId, sessionId });
+            onChunk?.({
+              summary,
+              a2uiMessages: [...a2uiMessages],
+              surfaceId: resolveSurfaceIdForResponse(),
+              sessionId,
+            });
           }
         } else if (payload.type === 'error') {
           throw new Error(payload.message);
@@ -565,7 +785,7 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
         const obj = payload as Record<string, unknown>;
         if (typeof obj.summary === 'string') summary = obj.summary;
         if (typeof obj.sessionId === 'string') sessionId = obj.sessionId;
-        if (typeof obj.surfaceId === 'string') surfaceId = obj.surfaceId;
+        if (typeof obj.surfaceId === 'string') surfaceIds.add(obj.surfaceId);
         if (Array.isArray(obj.a2uiMessages)) {
           a2uiMessages.push(...obj.a2uiMessages.filter(isA2uiMessage));
         } else if (Array.isArray(obj.messages)) {
@@ -589,7 +809,7 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
       }
       return {
         summary: summary || undefined,
-        surfaceId: a2uiMessages.length > 0 ? (surfaceId ?? fallbackSurfaceId) : undefined,
+        surfaceId: a2uiMessages.length > 0 ? resolveSurfaceIdForResponse() : undefined,
         a2uiMessages: a2uiMessages.length > 0 ? a2uiMessages : undefined,
         sessionId,
       };
@@ -628,7 +848,7 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
 
     return {
       summary: summary || undefined,
-      surfaceId: a2uiMessages.length > 0 ? (surfaceId ?? fallbackSurfaceId) : undefined,
+      surfaceId: a2uiMessages.length > 0 ? resolveSurfaceIdForResponse() : undefined,
       a2uiMessages: a2uiMessages.length > 0 ? a2uiMessages : undefined,
       sessionId,
     };
@@ -640,15 +860,26 @@ export function createFrappeAiSseTransport(options: FrappeAiSseTransportOptions)
       context?: AIChatPromptContext,
       onChunk?: (chunk: Partial<AIChatResponse>) => void
     ): Promise<AIChatResponse> {
+      const pageContextPayload = context?.pageContext
+        ? {
+            ...(context.pageContext.route ? { route: context.pageContext.route } : {}),
+            ...(context.pageContext.doctype ? { doctype: context.pageContext.doctype } : {}),
+            ...(context.pageContext.docname ? { docname: context.pageContext.docname } : {}),
+          }
+        : context?.route
+          ? { route: context.route }
+          : undefined;
       const res = await fetch(options.endpoint, {
         method: 'POST',
         credentials: options.credentials ?? 'include',
         headers: await resolveHeaders(),
         signal: context?.signal,
         body: JSON.stringify({
+          message: prompt,
           prompt,
           session_id: context?.sessionId,
           route: context?.route,
+          context: pageContextPayload,
           model: context?.model,
           attachments: serializeAttachmentsForTransport(context?.attachments),
           page_context: context?.pageContext,

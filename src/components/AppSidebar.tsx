@@ -1,10 +1,11 @@
 import * as React from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
   Check,
   ChevronsUpDown,
   FileText,
   GalleryVerticalEnd,
+  Home,
   LayoutGrid,
   Search,
 } from "lucide-react"
@@ -34,6 +35,7 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -54,6 +56,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { toggle: toggleCommandPalette } = useCommand()
   const { isMobile } = useSidebar()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
 
   const effectiveAiMode = resolveEffectiveAiMode(shell.aiChatBar, aiMode, aiModeUserSet)
 
@@ -95,7 +98,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                   >
                     {shell.brand?.logo ?? (
-                      <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                      <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                         <ActiveWorkspaceIcon className="size-4" />
                       </div>
                     )}
@@ -116,6 +119,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   side={isMobile ? "bottom" : "right"}
                   sideOffset={4}
                 >
+                  {shell.personalDashboard !== false && (
+                    <DropdownMenuItem
+                      onClick={() => navigate("/my-day")}
+                      className="gap-2 p-2 font-medium"
+                    >
+                      <div className="flex size-6 items-center justify-center rounded-sm border bg-background">
+                        <Home className="size-4 shrink-0" />
+                      </div>
+                      <span className="flex-1 truncate">My Day</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={() => navigate("/desktop")}
                     className="gap-2 p-2 font-medium"
@@ -157,7 +171,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <SidebarMenuButton size="lg" asChild>
                 <Link to="/">
                   {shell.brand?.logo ?? (
-                    <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                    <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                       <GalleryVerticalEnd className="size-4" />
                     </div>
                   )}
@@ -179,6 +193,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
 
       <SidebarContent>
+        {shell.personalDashboard !== false && (
+          <SidebarGroup className="pb-0">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === "/my-day"}
+                  tooltip="My Day"
+                >
+                  <Link to="/my-day">
+                    <Home className="size-4" />
+                    <span>My Day</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
         <NavPanel />
         {!isLoading && shell.showWorkspaceExtras !== false && (
           <NavSecondary items={navSecondary} className="mt-auto" />

@@ -11,4 +11,17 @@ export const qk = {
   docinfo: (dt: string, n: string) => ['docinfo', dt, n] as const,
   list: (dt: string, p: GetListArgs) => ['list', dt, p] as const,
   linkSearch: (dt: string, txt: string) => ['linkSearch', dt, txt] as const,
+  personalTodos: (user: string) => ['personalDashboard', 'todos', user] as const,
+  personalApprovals: (user?: string) =>
+    user
+      ? (['personalDashboard', 'approvals', user] as const)
+      : (['personalDashboard', 'approvals'] as const),
+  personalCommunications: (unreadOnly: boolean) =>
+    ['personalDashboard', 'communications', unreadOnly] as const,
+  personalNotifications: (limit: number) =>
+    ['personalDashboard', 'notifications', limit] as const,
+  personalEvents: (monthStart: string, monthEnd: string) =>
+    ['personalDashboard', 'events', monthStart, monthEnd] as const,
+  workflowTransitions: (doctype: string, name: string) =>
+    ['personalDashboard', 'workflowTransitions', doctype, name] as const,
 };

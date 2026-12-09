@@ -127,17 +127,17 @@ export interface AIChatTransport {
 /** Default model options displayed when neither host nor transport provides a custom list. */
 export const DEFAULT_AI_MODELS: readonly AIModelOption[] = Object.freeze([
   {
-    id: 'qwen3.5:9b',
-    label: 'Qwen 3.5 9B',
-    provider: 'Local / Ollama',
-    description: 'Default on-prem Frappe AI model',
+    id: 'vyogo-coder-25B',
+    label: 'vyogo-coder-25B',
+    provider: 'Vyogo AI',
+    description: 'Default on-prem Frappe & ERPNext model',
     supportsAttachments: true,
   },
   {
     id: 'gemini-2.5-pro',
     label: 'Gemini 2.5 Pro',
     provider: 'Google',
-    description: 'Best for multi-step reasoning & A2UI layouts',
+    description: 'Multi-step reasoning & A2UI layouts',
     supportsAttachments: true,
   },
   {

@@ -56,14 +56,14 @@ export interface AiPromptComposerProps {
 const ACCEPTED_FILE_TYPES =
   '.pdf,.png,.jpg,.jpeg,.webp,.gif,.csv,.xlsx,.xls,.txt,.md,.json,.doc,.docx';
 
-export function formatAttachmentSize(bytes: number): string {
+function formatAttachmentSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatPageContextLabel(ctx?: AIPageContext | null): string | null {
+function formatPageContextLabel(ctx?: AIPageContext | null): string | null {
   if (!ctx) return null;
   if (ctx.doctype && ctx.docname) return `${ctx.doctype} · ${ctx.docname}`;
   if (ctx.doctype) return ctx.doctype;
@@ -201,7 +201,7 @@ const AttachmentChipBar: React.FC<AttachmentChipBarProps> = ({
               'flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]',
               isError
                 ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                : 'border-border bg-muted/40 text-foreground'
+                : 'border-primary/20 bg-primary/[0.06] text-foreground'
             )}
           >
             {att.previewUrl && !isError ? (
@@ -211,11 +211,11 @@ const AttachmentChipBar: React.FC<AttachmentChipBarProps> = ({
                 className="size-4 shrink-0 rounded-sm object-cover"
               />
             ) : isUploading ? (
-              <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
             ) : isError ? (
               <AlertCircle className="size-3.5 shrink-0 text-destructive" />
             ) : (
-              <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+              <Icon className="size-3.5 shrink-0 text-primary" />
             )}
             <span className="max-w-[140px] truncate font-medium">{att.name}</span>
             {att.size > 0 && (
@@ -409,7 +409,7 @@ export const AiPromptComposer: React.FC<AiPromptComposerProps> = ({
             onKeyDown={handleKeyDown}
             disabled={isProcessing}
             placeholder={placeholder}
-            className="h-9 min-w-0 flex-1 bg-transparent px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-50"
+            className="h-9 min-w-0 flex-1 bg-transparent px-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none disabled:opacity-50"
           />
           {supportsAttachments && (
             <Button
@@ -468,7 +468,7 @@ export const AiPromptComposer: React.FC<AiPromptComposerProps> = ({
           onKeyDown={handleKeyDown}
           disabled={isProcessing}
           placeholder={placeholder}
-          className="h-7 min-w-0 w-full bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-50"
+          className="h-7 min-w-0 w-full bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none disabled:opacity-50"
         />
         <div className="flex items-center justify-between gap-1">
           <div className="flex min-w-0 items-center gap-0.5">
@@ -510,7 +510,7 @@ export const AiPromptComposer: React.FC<AiPromptComposerProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        'flex flex-col gap-2 rounded-lg border bg-background p-2.5 focus-within:ring-1 focus-within:ring-ring transition-colors',
+        'flex flex-col gap-2 rounded-lg border bg-background p-2.5 shadow-sm focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/15 transition-all',
         isDraggingFiles && 'ring-2 ring-primary/50 bg-accent/30'
       )}
     >
@@ -534,8 +534,10 @@ export const AiPromptComposer: React.FC<AiPromptComposerProps> = ({
                 <Badge
                   variant={includePageContext ? 'secondary' : 'outline'}
                   className={cn(
-                    'max-w-full gap-1 px-2 py-0.5 text-[11px] font-normal cursor-pointer',
-                    !includePageContext && 'opacity-60 line-through'
+                    'max-w-full gap-1 px-2 py-0.5 text-[11px] font-medium cursor-pointer transition-colors',
+                    includePageContext
+                      ? 'border border-primary/20 bg-primary/10 text-primary hover:bg-primary/15'
+                      : 'opacity-60 line-through'
                   )}
                 >
                   <FileText className="size-3 shrink-0 text-primary" />
@@ -562,7 +564,7 @@ export const AiPromptComposer: React.FC<AiPromptComposerProps> = ({
         onKeyDown={handleKeyDown}
         disabled={isProcessing}
         placeholder={placeholder}
-        className="min-w-0 w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none disabled:opacity-50"
+        className="min-w-0 w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none focus:outline-none focus-visible:outline-none disabled:opacity-50"
       />
 
       <div className="flex items-center justify-between gap-2 pt-0.5">

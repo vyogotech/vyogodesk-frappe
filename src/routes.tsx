@@ -4,6 +4,7 @@ import { HomeRedirect } from './components/HomeRedirect';
 import NotFound from './pages/NotFound';
 
 const WorkspaceView = lazy(() => import('./components/WorkspaceView'));
+const PersonalDashboard = lazy(() => import('./components/views/PersonalDashboard'));
 const DesktopView = lazy(() => import('./components/views/DesktopView'));
 const DashboardView = lazy(() => import('./components/views/DashboardView'));
 const SmartList = lazy(() => import('./views/lists/SmartList'));
@@ -36,6 +37,7 @@ function withSuspense(element: ReactNode): ReactNode {
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
+  { path: '/my-day', element: withSuspense(<PersonalDashboard />) },
   { path: '/desktop', element: withSuspense(<DesktopView />) },
   { path: '/dashboard', element: withSuspense(<DashboardView />) },
   { path: '/dashboard/:dashboardName', element: withSuspense(<DashboardView />) },

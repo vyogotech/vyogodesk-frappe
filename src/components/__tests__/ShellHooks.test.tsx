@@ -116,7 +116,19 @@ describe('Phase 2 Shell Hooks Integration', () => {
     expect(await screen.findByTestId('custom-home')).toBeInTheDocument();
   });
 
-  it('HomeRedirect falls back to default workspace redirect when shell.homeRoute is unset', async () => {
+  it('HomeRedirect defaults to /my-day when shell.homeRoute is unset and falls back to workspace when personalDashboard is false', async () => {
+    const first = render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/my-day" element={<div data-testid="my-day-page">My Day</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('my-day-page')).toBeInTheDocument();
+    first.unmount();
+
+    ShellRegistry.configure({ personalDashboard: false });
     mockUseWorkspaces.mockReturnValue({
       workspaces: [{ name: 'Accounting', label: 'Accounting', shortcuts: [], widgets: [], links: [], cards: [], quickLists: [], sidebarTree: [] }],
       isLoading: false,

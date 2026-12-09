@@ -137,31 +137,34 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
 
   return (
     <Card className={className || 'w-full h-full border border-border rounded-lg shadow-sm'}>
-      <CardHeader className="p-4 border-b">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+      <CardHeader className="p-4 border-b bg-muted/40">
+        <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded bg-primary/10 text-primary">
+            <Paperclip className="size-3" />
+          </span>
           <span>Activity &amp; Attachments</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <Tabs value={currentTab} onValueChange={handleTabChange} className="w-full">
-          <TabsList className="grid w-full grid-cols-3 h-auto rounded-none border-b bg-transparent p-0">
+          <TabsList className="grid w-full grid-cols-3 h-auto rounded-none border-b bg-muted/20 p-0">
             <TabsTrigger
               value="attachments"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary py-2 px-1.5 text-xs"
+              className="rounded-none border-b-2 border-transparent py-2.5 px-1 text-xs text-muted-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-none"
             >
               <Paperclip className="h-3.5 w-3.5 mr-1 shrink-0" />
               <span className="truncate">Files ({docinfo?.attachments?.length || 0})</span>
             </TabsTrigger>
             <TabsTrigger
               value="comments"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary py-2 px-1.5 text-xs"
+              className="rounded-none border-b-2 border-transparent py-2.5 px-1 text-xs text-muted-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-none"
             >
               <MessageSquare className="h-3.5 w-3.5 mr-1 shrink-0" />
               <span className="truncate">Comments ({docinfo?.comments?.length || 0})</span>
             </TabsTrigger>
             <TabsTrigger
               value="details"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary py-2 px-1.5 text-xs"
+              className="rounded-none border-b-2 border-transparent py-2.5 px-1 text-xs text-muted-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-none"
             >
               <Tag className="h-3.5 w-3.5 mr-1 shrink-0" />
               <span className="truncate">Tags</span>
@@ -205,11 +208,11 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
               {(docinfo?.comments || []).map((comment: Record<string, unknown>, idx: number) => (
                 <div
                   key={String(comment.name || idx)}
-                  className="p-3 bg-muted/40 rounded-lg text-xs space-y-1"
+                  className="p-3 border border-border/70 bg-muted/35 rounded-lg text-xs space-y-1"
                 >
                   <div className="flex justify-between font-semibold text-foreground">
-                    <span>{String(comment.comment_email || 'User')}</span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-primary">{String(comment.comment_email || 'User')}</span>
+                    <span className="text-[10px] font-normal text-muted-foreground">
                       {comment.creation ? formatDate(comment.creation) : ''}
                     </span>
                   </div>
@@ -227,19 +230,23 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
           <TabsContent value="details" className="p-4 space-y-6 m-0">
             {/* Tags section */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold flex items-center gap-1.5">
-                <Tag className="h-3.5 w-3.5 text-muted-foreground" /> Tags
+              <label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+                <Tag className="h-3.5 w-3.5 text-primary" /> Tags
               </label>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {tagsList.map((tag) => (
-                  <Badge key={tag} variant="secondary" className="gap-1 pr-1 text-xs">
+                  <Badge
+                    key={tag}
+                    variant="secondary"
+                    className="gap-1 border border-primary/20 bg-primary/10 pr-1 text-xs text-primary"
+                  >
                     <span>{tag}</span>
                     {!readOnly && (
                       <button
                         type="button"
                         onClick={() => void handleRemoveTag(tag)}
                         aria-label={`Remove tag ${tag}`}
-                        className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                        className="rounded-full p-0.5 hover:bg-primary/20"
                       >
                         <X className="size-2.5" />
                       </button>
@@ -267,13 +274,17 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
 
             {/* Assignments section */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold flex items-center gap-1.5">
-                <UserPlus className="h-3.5 w-3.5 text-muted-foreground" /> Assigned To
+              <label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+                <UserPlus className="h-3.5 w-3.5 text-primary" /> Assigned To
               </label>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {(docinfo?.assignments || []).map((assignee: string, idx: number) => (
-                  <div key={idx} className="text-xs p-2 bg-muted/30 rounded-md">
-                    {assignee}
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2 rounded-md border border-border/70 bg-muted/35 px-2.5 py-1.5 text-xs text-foreground"
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                    <span className="truncate">{assignee}</span>
                   </div>
                 ))}
                 {!docinfo?.assignments?.length && (

@@ -16,10 +16,10 @@ test.describe('login -> read -> write (same-site cross-origin)', () => {
     await page.getByPlaceholder('••••••••').fill('admin');
     await page.getByRole('button', { name: /sign in/i }).click();
 
-    // Authenticated shell should replace the login form and HomeRedirect should navigate to a
-    // real workspace from the bench. Don't assert on the sign-in button disappearing — its own
-    // label changes to "Authenticating..." the instant isLoading flips.
-    await expect(page).toHaveURL(/\/workspace\//, { timeout: 15_000 });
+    // Authenticated shell should replace the login form and HomeRedirect should navigate to the
+    // Personal Dashboard (/my-day) by default. Don't assert on the sign-in button disappearing —
+    // its own label changes to "Authenticating..." the instant isLoading flips.
+    await expect(page).toHaveURL(/\/my-day/, { timeout: 15_000 });
     await expect(page.getByRole('button', { name: /search documents/i })).toBeVisible({ timeout: 15_000 });
 
     // --- read: a real list of users, not fabricated data ---

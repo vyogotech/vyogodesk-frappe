@@ -12,7 +12,6 @@ import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBounda
 import type { FormButton, FormSlotName } from '../../core/registry/FormRegistry';
 import { FieldDispatcher } from '../fields/FieldDispatcher';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
     Sheet,
@@ -25,12 +24,24 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../../components/ui/accordion';
 import { Alert, AlertDescription } from '../../components/ui/alert';
-import { ChevronDown, Info, LayoutDashboard, Paperclip } from 'lucide-react';
+import {
+    ArrowLeft,
+    ChevronDown,
+    ExternalLink,
+    Info,
+    LayoutDashboard,
+    MoreHorizontal,
+    Paperclip,
+    Printer,
+    Trash2,
+    X,
+} from 'lucide-react';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -52,6 +63,9 @@ import { createPromptNameField, requiresPromptName } from '../../lib/frappe/nami
 import type { FormControllerImpl } from '../../controllers/FormController';
 import { SingleDocType } from '../single';
 import { DocInfoSidebar, type DocInfoSidebarTab } from '../../components/docinfo/DocInfoSidebar';
+import { StatusBadge } from '../../components/StatusBadge';
+import { docstatusTone, indicatorClasses, normalizeIndicatorColor } from '../../lib/indicator';
+import { cn } from '../../lib/utils';
 
 /**
  * SmartForm - SMVC-based dynamic form component
@@ -147,6 +161,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const [detailsPanelOpen, setDetailsPanelOpen] = React.useState<boolean>(() => !onClose);
     const [detailsSheetOpen, setDetailsSheetOpen] = React.useState<boolean>(false);
     const [detailsTab, setDetailsTab] = React.useState<DocInfoSidebarTab>('attachments');
+    const [deleteDialogOpen, setDeleteDialogOpen] = React.useState<boolean>(false);
     const customButtons = useFormButtons(doctype);
     const beforeFieldsSlots = useFormSlot(doctype, 'before-fields');
     const afterFieldsSlots = useFormSlot(doctype, 'after-fields');
@@ -197,7 +212,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     });
 
     if (isLoading) {
-        return <FormSkeleton />;
+        return <FormSkeleton embedded={Boolean(onClose)} onClose={onClose} />;
     }
 
     if (meta && meta.issingle) {
@@ -212,8 +227,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                         <div className="text-center text-destructive">
                             <p className="font-semibold text-lg mb-2">Failed to load form</p>
                             {loadError && <p className="text-muted-foreground mb-4">{loadError}</p>}
-                            <Button onClick={() => navigate(-1)} className="mt-4">
-                                Go Back
+                            <Button onClick={() => (onClose ? onClose() : navigate(-1))} className="mt-4">
+                                {onClose ? 'Close' : 'Go Back'}
                             </Button>
                         </div>
                     </CardContent>
@@ -292,7 +307,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
             await getFrappeClient().deleteDoc(doctype, name!);
             EventBus.emit('doc:deleted', { doctype, name: name! });
             toast({ title: 'Deleted', description: `${doctype} ${name} has been deleted.` });
-            navigate(`/doctype/${doctype}`);
+            if (onClose) onClose();
+            else navigate(`/doctype/${doctype}`);
         } catch (error) {
             const msg = error instanceof Error ? error.message : 'Failed to delete';
             toast({ title: 'Error', description: msg, variant: 'destructive' });
@@ -303,6 +319,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         try {
             const amended = { ...doc, name: '', docstatus: 0 as const, amended_from: doc.name, __islocal: 1 as const };
             const { doc: newDoc } = await getFrappeClient().saveDoc(amended, 'Save');
+            EventBus.emit('doc:saved', { doctype, name: newDoc.name, doc: newDoc });
             toast({ title: 'Amended', description: `Created ${newDoc.name} from ${doc.name}.` });
             navigate(`/doctype/${doctype}/${newDoc.name}`);
         } catch (error) {
@@ -311,60 +328,94 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         }
     };
 
+    const isSheetMode = Boolean(onClose);
+    const showCardHeader = !isSheetMode && !isNew;
+    const canDelete = !readOnly && !isNew && !canAmend;
+    const canOpenFullView = Boolean(onClose && !isNew);
+    const canShowDashboard = doctype === 'Dashboard' && !isNew && Boolean(name);
+    const showOverflowMenu = canOpenFullView || canShowDashboard || canDelete;
+
     return (
         <FormStoreProvider value={store!}>
-            <div className="min-h-screen bg-background">
-                <div className="container max-w-7xl mx-auto p-6 space-y-6">
-                    {/* Header */}
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                        <div className="space-y-1">
-                            <h1 className="text-2xl font-semibold tracking-tight">
-                                {isNew ? `New ${doctype}` : `Edit ${doctype}`}
-                            </h1>
-                            <p className="text-sm text-muted-foreground">
-                                {isNew ? `Create a new ${doctype.toLowerCase()} record` : `Modify ${doctype.toLowerCase()} details`}
-                                {isDirty && <span className="text-warning ml-2">(unsaved changes)</span>}
-                                {isSubmittable && !isNew && (
-                                    <span className="ml-2 font-medium">
-                                        {docstatus === 0 ? '· Draft' : docstatus === 1 ? '· Submitted' : '· Cancelled'}
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Button variant="outline" size="sm" onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}>
-                                {onClose ? 'Close' : '← Back to List'}
-                            </Button>
-                            {onClose && !isNew && (
-                                <Button variant="outline" size="sm" onClick={() => window.open(`/doctype/${doctype}/${name}`, '_blank')}>
-                                    Open Full View
-                                </Button>
-                            )}
-                            {!isNew && (
-                                <Button variant="outline" size="sm" onClick={() => window.open(`/doctype/${doctype}/print/${name}`, '_blank')}>
-                                    Print
-                                </Button>
-                            )}
-                            {!isNew && name && (
+            <div className={isSheetMode ? 'bg-background' : 'min-h-screen bg-background'}>
+                <div className={isSheetMode ? 'space-y-0' : 'container max-w-7xl mx-auto p-6 space-y-6'}>
+                    {/* Header — Desk-style toolbar: identity on left, compact utilities + `•••` menu + primary action on right */}
+                    <div
+                        className={cn(
+                            'flex items-start sm:items-center justify-between gap-4',
+                            isSheetMode &&
+                                'sticky top-0 z-10 border-b bg-background/95 px-6 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/85'
+                        )}
+                    >
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            {!isSheetMode && (
                                 <Button
                                     type="button"
-                                    variant={(!onClose && detailsPanelOpen) || detailsSheetOpen ? 'secondary' : 'outline'}
-                                    size="sm"
-                                    onClick={handleToggleAttachments}
-                                    className="gap-1.5"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 shrink-0 -ml-1 text-muted-foreground hover:text-foreground"
+                                    onClick={() => navigate(`/doctype/${doctype}`)}
+                                    aria-label="Back to List"
+                                    title="Back to List"
                                 >
-                                    <Paperclip className="size-3.5" />
-                                    <span>Attachments</span>
-                                    {attachmentCount > 0 && (
-                                        <Badge
-                                            variant="secondary"
-                                            className="ml-0.5 h-5 px-1.5 text-[11px] tabular-nums"
-                                        >
-                                            {attachmentCount}
-                                        </Badge>
-                                    )}
+                                    <ArrowLeft className="size-4" />
                                 </Button>
                             )}
+                            <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <h1
+                                        className={cn(
+                                            'font-semibold tracking-tight truncate',
+                                            isSheetMode ? 'text-xl' : 'text-2xl'
+                                        )}
+                                    >
+                                        {isNew
+                                            ? `New ${doctype}`
+                                            : isSheetMode
+                                              ? (doc.name || name || doctype)
+                                              : `Edit ${doctype}`}
+                                    </h1>
+                                    {!isNew && (() => {
+                                        const rawStatus = typeof doc.status === 'string' && doc.status.trim() ? doc.status.trim() : null;
+                                        const stateMatch = rawStatus
+                                            ? meta.states?.find((s) => s.title.toLowerCase() === rawStatus.toLowerCase() && s.color)
+                                            : undefined;
+                                        if (rawStatus && stateMatch?.color) {
+                                            return (
+                                                <StatusBadge indicator={normalizeIndicatorColor(stateMatch.color)} className="gap-1.5 font-medium">
+                                                    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                                                    <span>{rawStatus}</span>
+                                                </StatusBadge>
+                                            );
+                                        }
+                                        if (isSubmittable) {
+                                            return (
+                                                <StatusBadge tone={docstatusTone(docstatus)} className="gap-1.5 font-medium">
+                                                    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                                                    <span>{docstatus === 0 ? 'Draft' : docstatus === 1 ? 'Submitted' : 'Cancelled'}</span>
+                                                </StatusBadge>
+                                            );
+                                        }
+                                        return null;
+                                    })()}
+                                    {isDirty && (
+                                        <StatusBadge tone="warning" className="gap-1 font-medium">
+                                            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                                            <span>Unsaved</span>
+                                        </StatusBadge>
+                                    )}
+                                </div>
+                                <p className="text-sm text-muted-foreground truncate">
+                                    {isNew
+                                        ? `Create a new ${doctype.toLowerCase()} record`
+                                        : isSheetMode
+                                          ? doctype
+                                          : `Modify ${doctype.toLowerCase()} details`}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5 shrink-0 flex-wrap">
                             {frm && ungroupedButtons.map((button, index) => (
                                 <Button
                                     key={`ext-btn-${button.label}-${index}`}
@@ -395,25 +446,85 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                             ))}
-                            {doctype === 'Dashboard' && !isNew && name && (
+                            {!isNew && name && (
+                                <Button
+                                    type="button"
+                                    variant={(!onClose && detailsPanelOpen) || detailsSheetOpen ? 'secondary' : 'outline'}
+                                    size={attachmentCount > 0 ? 'sm' : 'icon'}
+                                    onClick={handleToggleAttachments}
+                                    aria-label="Attachments"
+                                    title="Attachments"
+                                    className={cn(
+                                        attachmentCount > 0 ? 'h-8 px-2.5 gap-1.5' : 'h-8 w-8',
+                                        ((!onClose && detailsPanelOpen) || detailsSheetOpen) &&
+                                            'border border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                                    )}
+                                >
+                                    <Paperclip className="size-3.5" />
+                                    {attachmentCount > 0 && (
+                                        <span className="text-xs font-medium tabular-nums">{attachmentCount}</span>
+                                    )}
+                                </Button>
+                            )}
+                            {!isNew && (
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    size="sm"
-                                    onClick={() => navigate(`/dashboard/${encodeURIComponent(name)}`)}
-                                    className="gap-1.5"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    onClick={() => window.open(`/doctype/${doctype}/print/${name}`, '_blank')}
+                                    aria-label="Print"
+                                    title="Print"
                                 >
-                                    <LayoutDashboard className="size-3.5" />
-                                    Show Dashboard
+                                    <Printer className="size-3.5" />
                                 </Button>
                             )}
-                            {!readOnly && !isNew && !canAmend && (
-                                <AlertDialog>
-                                    <AlertDialogTrigger asChild>
-                                        <Button variant="outline" size="sm" disabled={isSaving}>
-                                            Delete
+                            {showOverflowMenu && (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="icon"
+                                            className="h-8 w-8"
+                                            aria-label="More actions"
+                                            title="More actions"
+                                        >
+                                            <MoreHorizontal className="size-4" />
                                         </Button>
-                                    </AlertDialogTrigger>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-48">
+                                        {canOpenFullView && (
+                                            <DropdownMenuItem
+                                                onSelect={() => window.open(`/doctype/${doctype}/${name}`, '_blank')}
+                                            >
+                                                <ExternalLink className="mr-2 size-4" />
+                                                <span>Open Full View</span>
+                                            </DropdownMenuItem>
+                                        )}
+                                        {canShowDashboard && (
+                                            <DropdownMenuItem
+                                                onSelect={() => navigate(`/dashboard/${encodeURIComponent(name!)}`)}
+                                            >
+                                                <LayoutDashboard className="mr-2 size-4" />
+                                                <span>Show Dashboard</span>
+                                            </DropdownMenuItem>
+                                        )}
+                                        {canDelete && (canOpenFullView || canShowDashboard) && <DropdownMenuSeparator />}
+                                        {canDelete && (
+                                            <DropdownMenuItem
+                                                onSelect={() => setDeleteDialogOpen(true)}
+                                                className="text-destructive focus:text-destructive"
+                                            >
+                                                <Trash2 className="mr-2 size-4" />
+                                                <span>Delete</span>
+                                            </DropdownMenuItem>
+                                        )}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            )}
+                            {canDelete && (
+                                <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
                                     <AlertDialogContent>
                                         <AlertDialogHeader>
                                             <AlertDialogTitle>Delete {doctype} {name}?</AlertDialogTitle>
@@ -455,42 +566,69 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                 </AlertDialog>
                             )}
                             {isEditable && (
-                                <Button size="sm" onClick={handleSubmit} disabled={isSaving || saveDisabled}>
+                                <Button
+                                    size="sm"
+                                    variant={canSubmit && !isDirty ? 'outline' : 'default'}
+                                    onClick={handleSubmit}
+                                    disabled={isSaving || saveDisabled}
+                                >
                                     {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
                                 </Button>
                             )}
                             {canSubmit && (
-                                <Button onClick={handleSubmitDoc} variant="default" size="sm">
+                                <Button
+                                    onClick={handleSubmitDoc}
+                                    variant={isDirty ? 'outline' : 'default'}
+                                    size="sm"
+                                >
                                     Submit
+                                </Button>
+                            )}
+                            {onClose && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                    onClick={onClose}
+                                    aria-label="Close"
+                                    title="Close"
+                                >
+                                    <X className="size-4" />
                                 </Button>
                             )}
                         </div>
                     </div>
 
-                    {/* Optional Desk frm.set_intro() / dashboard.set_headline() banner */}
-                    {intro?.message && (
-                        <Alert
-                            variant={intro.color === 'red' || intro.color === 'error' ? 'destructive' : 'default'}
-                            className="bg-muted/40"
-                        >
-                            <Info className="size-4" />
-                            <AlertDescription>{intro.message}</AlertDescription>
-                        </Alert>
-                    )}
+                    <div className={isSheetMode ? 'p-6 space-y-6' : 'space-y-6'}>
+                        {/* Optional Desk frm.set_intro() / dashboard.set_headline() banner */}
+                        {intro?.message && (
+                            <Alert
+                                variant={intro.color === 'red' || intro.color === 'error' ? 'destructive' : 'default'}
+                                className={cn(
+                                    intro.color ? indicatorClasses(intro.color) : 'border-primary/20 bg-primary/[0.06] text-foreground'
+                                )}
+                            >
+                                <Info className="size-4" />
+                                <AlertDescription>{intro.message}</AlertDescription>
+                            </Alert>
+                        )}
 
-                    {/* Form */}
-                    <div className={hasSidebar ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start' : undefined}>
-                        <div className="min-w-0">
-                            <Card className="border-0 shadow-sm">
-                                <CardHeader className="space-y-1 pb-4">
-                                    <CardTitle className="text-lg font-medium">
-                                        {isNew ? `New ${doctype}` : name}
-                                    </CardTitle>
-                                    <CardDescription className="text-sm">
-                                        {isNew ? 'Fill in the details below' : 'Update the fields you want to modify'}
-                                    </CardDescription>
-                                </CardHeader>
-                                <CardContent className="pt-0">
+                        {/* Form */}
+                        <div className={hasSidebar ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_310px] gap-6 items-start' : undefined}>
+                            <div className="min-w-0">
+                                <Card className="border shadow-sm">
+                                    {showCardHeader && (
+                                        <CardHeader className="space-y-1 pb-4">
+                                            <CardTitle className="text-lg font-medium">
+                                                {name}
+                                            </CardTitle>
+                                            <CardDescription className="text-sm">
+                                                Update the fields you want to modify
+                                            </CardDescription>
+                                        </CardHeader>
+                                    )}
+                                    <CardContent className={showCardHeader ? 'pt-0' : 'pt-6'}>
                                     <form onSubmit={handleSubmit} className="space-y-6">
                                         {beforeFieldsSlots.length > 0 && (
                                             <div className="space-y-4">
@@ -610,6 +748,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                             </SheetContent>
                         </Sheet>
                     )}
+                    </div>
                 </div>
             </div>
         </FormStoreProvider>
@@ -682,7 +821,7 @@ const TabbedSections: React.FC<FieldContext & { tabs: FormTab[] }> = ({ tabs, ..
                     <TabsTrigger
                         key={tab.key}
                         value={tab.key}
-                        className="shrink-0 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2.5"
+                        className="shrink-0 rounded-none border-b-2 border-transparent px-4 py-2.5 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                         {tab.label}
                     </TabsTrigger>
@@ -905,20 +1044,36 @@ function groupFieldsByStructure(fields: DocField[], doc: Document) {
 // Loading Skeleton
 // ============================================================================
 
-const FormSkeleton: React.FC = () => (
-    <div className="min-h-screen bg-background">
-        <div className="container w-full max-w-4xl mx-auto p-6">
+interface FormSkeletonProps {
+    embedded?: boolean;
+    onClose?: () => void;
+}
+
+const FormSkeleton: React.FC<FormSkeletonProps> = ({ embedded = false, onClose }) => (
+    <div className={embedded ? 'bg-background' : 'min-h-screen bg-background'}>
+        <div className={embedded ? 'p-6' : 'container w-full max-w-4xl mx-auto p-6'}>
             <div className="animate-pulse space-y-6">
-                <div className="space-y-2">
-                    <div className="h-8 bg-muted rounded w-1/4" />
-                    <div className="h-4 bg-muted rounded w-1/2" />
-                </div>
-                <Card className="border-0 shadow-sm">
-                    <CardHeader>
-                        <div className="h-6 bg-muted rounded w-1/3" />
+                <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 space-y-2">
+                        <div className="h-7 bg-muted rounded w-1/3" />
                         <div className="h-4 bg-muted rounded w-1/2" />
-                    </CardHeader>
-                    <CardContent>
+                    </div>
+                    {onClose && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                            onClick={onClose}
+                            aria-label="Close"
+                            title="Close"
+                        >
+                            <X className="size-4" />
+                        </Button>
+                    )}
+                </div>
+                <Card className="border shadow-sm">
+                    <CardContent className="pt-6">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                             {[...Array(6)].map((_, i) => (
                                 <div key={i} className="space-y-2">
