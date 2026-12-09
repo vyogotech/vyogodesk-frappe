@@ -149,6 +149,41 @@ describe('Phase 2 Shell Hooks Integration', () => {
     expect(await screen.findByTestId('workspace-accounting')).toBeInTheDocument();
   });
 
+  it('HomeRedirect handles /login post-auth redirect and safe redirect-to query params', async () => {
+    const plain = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Routes>
+          <Route path="/login" element={<HomeRedirect />} />
+          <Route path="/my-day" element={<div data-testid="my-day-from-login">My Day</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('my-day-from-login')).toBeInTheDocument();
+    plain.unmount();
+
+    const withRedirect = render(
+      <MemoryRouter initialEntries={['/login?redirect-to=%2Fdoctype%2FToDo']}>
+        <Routes>
+          <Route path="/login" element={<HomeRedirect />} />
+          <Route path="/doctype/ToDo" element={<div data-testid="todo-target">ToDo List</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('todo-target')).toBeInTheDocument();
+    withRedirect.unmount();
+
+    // Protocol-relative external redirect must be rejected and fall back to /my-day
+    render(
+      <MemoryRouter initialEntries={['/login?redirect-to=%2F%2Fevil.example%2Fphish']}>
+        <Routes>
+          <Route path="/login" element={<HomeRedirect />} />
+          <Route path="/my-day" element={<div data-testid="safe-fallback">My Day</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('safe-fallback')).toBeInTheDocument();
+  });
+
   it('LoginForm hides Instance URL when lockBackendUrl is true and preserves placeholders when false', async () => {
     const user = userEvent.setup();
 

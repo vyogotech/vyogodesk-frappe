@@ -37,6 +37,7 @@ function withSuspense(element: ReactNode): ReactNode {
  */
 export const routes: RouteObject[] = [
   { path: '/', element: <HomeRedirect /> },
+  { path: '/login', element: <HomeRedirect /> },
   { path: '/my-day', element: withSuspense(<PersonalDashboard />) },
   { path: '/desktop', element: withSuspense(<DesktopView />) },
   { path: '/dashboard', element: withSuspense(<DashboardView />) },

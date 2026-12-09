@@ -1,7 +1,17 @@
 import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspaces } from '../hooks/useWorkspaces';
 import { useShellConfig } from '../hooks/useShellConfig';
+
+function getSafeRedirectTarget(search: string): string | undefined {
+  const raw = new URLSearchParams(search).get('redirect-to')?.trim();
+  if (!raw) return undefined;
+  // Allow only same-origin relative paths; reject protocol-relative URLs and `/login` loops.
+  if (!raw.startsWith('/') || raw.startsWith('//')) return undefined;
+  const pathname = raw.split(/[?#]/)[0]?.replace(/\/+$/, '') || '/';
+  if (pathname === '/' || pathname === '/login') return undefined;
+  return raw;
+}
 
 const WorkspaceHomeRedirect: React.FC = () => {
   const { workspaces, isLoading } = useWorkspaces();
@@ -31,9 +41,13 @@ const WorkspaceHomeRedirect: React.FC = () => {
 export const HomeRedirect: React.FC = () => {
   const shell = useShellConfig();
   const navigate = useNavigate();
+  const location = useLocation();
 
+  const redirectTarget = getSafeRedirectTarget(location.search);
   const targetRoute =
-    shell.homeRoute ?? (shell.personalDashboard !== false ? '/my-day' : undefined);
+    redirectTarget ??
+    shell.homeRoute ??
+    (shell.personalDashboard !== false ? '/my-day' : undefined);
 
   useEffect(() => {
     if (targetRoute) {
