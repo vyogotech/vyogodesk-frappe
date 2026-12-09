@@ -29,6 +29,7 @@ import { FieldDispatcher } from '../views/fields/FieldDispatcher';
 import {
   deskDialogStore,
   deskMultiSelectStore,
+  normalizeMultiSelectSetters,
   type DeskDialogSnapshot,
   type DeskMultiSelectDialogSnapshot,
 } from '../lib/deskRuntime';
@@ -185,18 +186,27 @@ interface ChildSelectionRow {
 const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapshot }> = ({ snapshot }) => {
   const { id, options, open } = snapshot;
   const doctype = options.doctype;
-  const setterKeys = useMemo(() => Object.keys(options.setters ?? {}), [options.setters]);
-  const readOnlySetters = useMemo(
-    () => new Set(options.read_only_setters ?? []),
-    [options.read_only_setters],
+  const setterDefs = useMemo(
+    () => normalizeMultiSelectSetters(options.setters, options.read_only_setters),
+    [options.setters, options.read_only_setters],
   );
+  const setterKeys = useMemo(() => setterDefs.map((s) => s.fieldname), [setterDefs]);
+  const setterLabelByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of setterDefs) {
+      if (s.label) map.set(s.fieldname, s.label);
+    }
+    return map;
+  }, [setterDefs]);
 
   const [meta, setMeta] = useState<DocTypeMeta | null>(null);
   const [searchText, setSearchText] = useState('');
   const [setterValues, setSetterValues] = useState<Record<string, unknown>>(() => {
     const init: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(options.setters ?? {})) {
-      if (v !== undefined && v !== null) init[k] = v;
+    for (const s of setterDefs) {
+      if (s.defaultValue !== undefined && s.defaultValue !== null) {
+        init[s.fieldname] = s.defaultValue;
+      }
     }
     return init;
   });
@@ -289,14 +299,15 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
       const querySpec = options.get_query?.();
       const filters: FrappeFilter[] = normalizeQueryFilters(querySpec?.filters);
 
-      for (const key of setterKeys) {
+      for (const setter of setterDefs) {
+        const key = setter.fieldname;
         const val = setterValues[key];
         if (val === undefined || val === null || String(val).trim() === '') continue;
         // Avoid duplicating an already-present equality filter on the same field
         const existingIdx = filters.findIndex((f) => f[0] === key && f[1] === '=');
-        const df = fieldByName.get(key);
+        const fieldtype = setter.fieldtype ?? fieldByName.get(key)?.fieldtype;
         const filterTuple: FrappeFilter =
-          df?.fieldtype === 'Data'
+          fieldtype === 'Data'
             ? [key, 'like', `%${String(val).trim()}%`]
             : [key, '=', val];
         if (existingIdx >= 0) {
@@ -304,6 +315,29 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
         } else {
           filters.push(filterTuple);
         }
+      }
+
+      if (querySpec?.query) {
+        // Mirror Frappe MultiSelectDialog.perform_search for custom Python query methods
+        const widgetFilters = filters.map(([f, op, v]) => [doctype, f, op, v]);
+        const rawResults = await getFrappeClient().call<Record<string, unknown>[]>(
+          'frappe.desk.search.search_widget',
+          {
+            doctype,
+            txt: searchText.trim(),
+            query: querySpec.query,
+            filters: JSON.stringify(widgetFilters),
+            filter_fields: JSON.stringify(setterKeys),
+            page_length: pageLength + 1,
+            query_filters_as_dict: 1,
+            as_dict: 1,
+          },
+        );
+        const list = Array.isArray(rawResults) ? rawResults : [];
+        const more = list.length > pageLength;
+        setRows(more ? list.slice(0, pageLength) : list);
+        setHasMore(more);
+        return;
       }
 
       if (searchText.trim()) {
@@ -330,7 +364,7 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
     } finally {
       setLoading(false);
     }
-  }, [doctype, options, setterKeys, setterValues, searchText, displayColumns, fieldByName, pageLength]);
+  }, [doctype, options, setterDefs, setterKeys, setterValues, searchText, displayColumns, fieldByName, pageLength]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -412,7 +446,7 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
   };
 
   const handleConfirm = () => {
-    const extraArgs: Record<string, unknown> = { ...dataValues };
+    const extraArgs: Record<string, unknown> = { ...setterValues, ...dataValues };
     if (selectChildrenMode) {
       const selectedRows = childRows.filter((r) => selectedChildNames.has(r.childName));
       const parentNames = Array.from(new Set(selectedRows.map((r) => r.parentName)));
@@ -480,7 +514,11 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setSearchText(next);
+                      deskMultiSelectStore.updateSearchTerm(id, next);
+                    }}
                     placeholder={`Search by ${doctype} ID...`}
                     aria-label={`Search ${doctype}`}
                     className="h-9 pl-8 text-sm"
@@ -488,13 +526,24 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
                 </div>
               </div>
 
-              {setterKeys.map((key) => {
-                const df = fieldByName.get(key);
-                const isReadOnly = readOnlySetters.has(key);
-                const labelText = df?.label || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-                const fieldDef: DocField = df
-                  ? { ...df, reqd: false, read_only: isReadOnly }
-                  : { fieldname: key, label: labelText, fieldtype: 'Data', read_only: isReadOnly };
+              {setterDefs.map((setter) => {
+                const key = setter.fieldname;
+                const metaDf = fieldByName.get(key);
+                const isReadOnly = setter.readOnly;
+                const fallbackLabel = key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+                const fieldDef: DocField = setter.fromArray
+                  ? {
+                      ...(metaDf ?? {}),
+                      fieldname: key,
+                      label: setter.label || metaDf?.label || fallbackLabel,
+                      fieldtype: (setter.fieldtype || metaDf?.fieldtype || 'Data') as DocField['fieldtype'],
+                      options: setter.options ?? metaDf?.options,
+                      reqd: false,
+                      read_only: isReadOnly,
+                    }
+                  : metaDf
+                    ? { ...metaDf, reqd: false, read_only: isReadOnly }
+                    : { fieldname: key, label: fallbackLabel, fieldtype: 'Data', read_only: isReadOnly };
                 return (
                   <div key={key} className="min-w-0">
                     <FieldDispatcher
@@ -505,7 +554,13 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
                       disabled={isReadOnly}
                       onChange={(val) => {
                         filterFormStore.getState().setValue(key, val);
-                        setSetterValues((prev) => ({ ...prev, [key]: val }));
+                        setSetterValues((prev) => {
+                          const next = { ...prev, [key]: val };
+                          deskMultiSelectStore.updateSetterValues(id, next);
+                          return next;
+                        });
+                        setter.change?.();
+                        setter.onchange?.();
                       }}
                     />
                   </div>
@@ -603,7 +658,9 @@ const SingleMultiSelectDialog: React.FC<{ snapshot: DeskMultiSelectDialogSnapsho
                       <TableHead>ID</TableHead>
                       {displayColumns.map((col) => (
                         <TableHead key={col}>
-                          {fieldByName.get(col)?.label || col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                          {setterLabelByName.get(col) ||
+                            fieldByName.get(col)?.label ||
+                            col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
                         </TableHead>
                       ))}
                     </TableRow>

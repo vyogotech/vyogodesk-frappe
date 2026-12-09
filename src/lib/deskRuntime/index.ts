@@ -53,8 +53,11 @@ export {
 export {
   createDeskMultiSelectDialog,
   deskMultiSelectStore,
+  normalizeMultiSelectSetters,
   type DeskMultiSelectDialogInstance,
   type DeskMultiSelectDialogOptions,
   type DeskMultiSelectDialogSnapshot,
+  type DeskMultiSelectSetterDef,
+  type NormalizedMultiSelectSetter,
 } from './multiSelectDialogBridge';
 export { createDeskFrmAdapter, type DeskFrmAdapter } from './frmAdapter';
