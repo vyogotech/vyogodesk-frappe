@@ -38,6 +38,7 @@ describe('Built-in component & route overrides', () => {
 
     expect(DocTypeRegistry.getForm('Data Import')).toBeDefined();
     expect(DocTypeRegistry.getForm('System Health Report')).toBeDefined();
+    expect(DocTypeRegistry.getForm('System Console')).toBeDefined();
     expect(DocTypeRegistry.getForm('Bank Reconciliation Tool')).toBeDefined();
 
     const paths = RouteRegistry.getRoutes().map((r) => r.path);
@@ -58,6 +59,9 @@ describe('Built-in component & route overrides', () => {
     const CustomHealthForm: React.FC<{ doctype: string; name?: string }> = ({ doctype }) => (
       <div data-testid="custom-ext-health">Custom Override: {doctype}</div>
     );
+    const CustomConsoleForm: React.FC<{ doctype: string; name?: string }> = ({ doctype }) => (
+      <div data-testid="custom-ext-console">Custom Override: {doctype}</div>
+    );
 
     const customExt = defineExtension({
       name: 'acme-banking-override',
@@ -65,6 +69,7 @@ describe('Built-in component & route overrides', () => {
       setup(host) {
         host.routes.add({ path: '/banking', element: <CustomBankingPage /> });
         host.doctypes.registerForm('System Health Report', CustomHealthForm);
+        host.doctypes.registerForm('System Console', CustomConsoleForm);
       },
     });
 
@@ -81,13 +86,24 @@ describe('Built-in component & route overrides', () => {
     unmount();
 
     // Extension replaced built-in `System Health Report` SingleDocType override
-    render(
+    const { unmount: unmountHealth } = render(
       <MemoryRouter initialEntries={['/doctype/System Health Report']}>
         <SingleDocType doctype="System Health Report" />
       </MemoryRouter>
     );
     expect(screen.getByTestId('custom-ext-health')).toHaveTextContent(
       'Custom Override: System Health Report'
+    );
+    unmountHealth();
+
+    // Extension replaced built-in `System Console` SingleDocType override
+    render(
+      <MemoryRouter initialEntries={['/doctype/System Console']}>
+        <SingleDocType doctype="System Console" />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('custom-ext-console')).toHaveTextContent(
+      'Custom Override: System Console'
     );
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('/banking'));
   });
