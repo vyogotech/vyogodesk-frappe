@@ -390,17 +390,25 @@ export function createNewDocument(doctype: string, meta: DocTypeMeta): Document 
             if (linkDefault !== undefined) {
                 doc[field.fieldname] = linkDefault;
             }
-        } else if (
-            field.fieldtype === 'Select' &&
-            typeof field.options === 'string' &&
-            !['[Select]', 'Loading...'].includes(field.options.trim())
-        ) {
+        } else if (field.fieldtype === 'Select' && field.options) {
             // Mirrors Desk create_new.js:107-114: auto-selects the first option when non-empty
             // (crucial for `naming_series` whose options start with the default series; optional
             // selects with a leading blank line remain unset because firstOption === '').
-            const firstOption = field.options.split('\n')[0]?.trim() ?? '';
-            if (firstOption) {
-                doc[field.fieldname] = firstOption;
+            const rawOptions = field.options as unknown;
+            if (typeof rawOptions === 'string' && !['[Select]', 'Loading...'].includes(rawOptions.trim())) {
+                const firstOption = rawOptions.split('\n')[0]?.trim() ?? '';
+                if (firstOption) {
+                    doc[field.fieldname] = firstOption;
+                }
+            } else if (Array.isArray(rawOptions) && rawOptions.length > 0) {
+                const first = rawOptions[0];
+                const firstOption =
+                    typeof first === 'object' && first !== null && 'value' in first
+                        ? String((first as { value?: unknown }).value ?? '').trim()
+                        : String(first ?? '').trim();
+                if (firstOption && !['[Select]', 'Loading...'].includes(firstOption)) {
+                    doc[field.fieldname] = firstOption;
+                }
             }
         }
     }
