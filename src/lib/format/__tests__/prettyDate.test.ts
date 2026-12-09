@@ -29,6 +29,8 @@ describe('prettyDate', () => {
   });
 
   it('handles same-day buckets', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
     expect(prettyDate(agoBy(10_000))).toBe('just now');
     expect(prettyDate(agoBy(90 * 1000))).toBe('1 minute ago');
     expect(prettyDate(agoBy(30 * MIN))).toBe('30 minutes ago');
@@ -55,10 +57,15 @@ describe('prettyDate', () => {
   });
 
   it('renders nothing for future dates, matching Desk', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
     expect(prettyDate(frappeStamp(new Date(Date.now() + 2 * DAY)))).toBe('');
   });
 
   it('supports the compact form used where space is tight', () => {
+    // Pin midday so subtracting 5 hours never crosses midnight on UTC CI runners.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 20, 12, 0, 0));
     expect(prettyDate(agoBy(10_000), true)).toBe('now');
     expect(prettyDate(agoBy(30 * MIN), true)).toBe('30 m');
     expect(prettyDate(agoBy(5 * HOUR), true)).toBe('5 h');

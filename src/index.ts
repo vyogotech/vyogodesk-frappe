@@ -41,5 +41,16 @@ export async function createFrappeApp(options: CreateFrappeAppOptions = {}): Pro
   );
 }
 
+/** Unmounts a mounted `<FrappeApp />` React root (useful for test cleanup or embedded hosts). */
+export function unmountFrappeApp(rootElement?: HTMLElement | null): void {
+  const target = rootElement ?? (typeof document !== 'undefined' ? document.getElementById('root') : null);
+  if (!target) return;
+  const root = rootsByElement.get(target);
+  if (root) {
+    root.unmount();
+    rootsByElement.delete(target);
+  }
+}
+
 export { FrappeApp, bootstrapFrappeApp, type BootstrapOptions };
 export type { DefinedExtension, ExtensionHost, RuntimeConfig };
