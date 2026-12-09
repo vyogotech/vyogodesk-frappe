@@ -1,7 +1,19 @@
-import React from 'react';
+import React, { useContext, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Search, LogOut, Sun, Moon, Sparkles, LayoutGrid, User as UserIcon } from 'lucide-react';
+import { QueryClientContext } from '@tanstack/react-query';
+import {
+  Bell,
+  CheckCheck,
+  Search,
+  LogOut,
+  Sun,
+  Moon,
+  Sparkles,
+  LayoutGrid,
+  User as UserIcon,
+} from 'lucide-react';
 import { Button } from './ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Separator } from './ui/separator';
 import { SidebarTrigger } from './ui/sidebar';
 import {
@@ -27,6 +39,12 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { resolveEffectiveAiMode, useUIStore } from '../store/uiStore';
+import {
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useNotifications,
+} from '../lib/query/personalDashboardHooks';
+import { prettyDate } from '../lib/format/prettyDate';
 
 function getUserInitials(name?: string): string {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean);
@@ -36,6 +54,10 @@ function getUserInitials(name?: string): string {
 }
 
 function getBreadcrumbTrail(pathname: string): { label: string; to?: string }[] {
+  if (pathname === '/my-day') {
+    return [{ label: 'My Day' }];
+  }
+
   if (pathname === '/desktop') {
     return [{ label: 'Desktop' }];
   }
@@ -88,6 +110,118 @@ function getBreadcrumbTrail(pathname: string): { label: string; to?: string }[] 
   return [];
 }
 
+const NotificationBellInner: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { data: notifications = [] } = useNotifications(10);
+  const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllNotificationsRead();
+
+  const unreadCount = notifications.filter((n) => Number(n.read) === 0).length;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Notifications"
+          title="Notifications"
+          className="relative size-8 text-muted-foreground hover:text-foreground"
+        >
+          <Bell className="size-4" />
+          {unreadCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-0">
+        <div className="flex items-center justify-between border-b px-3 py-2.5">
+          <span className="text-xs font-semibold text-foreground">Notifications</span>
+          {unreadCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-[11px] gap-1"
+              onClick={() => void markAllRead.mutateAsync()}
+            >
+              <CheckCheck className="size-3" />
+              <span>Mark all read</span>
+            </Button>
+          )}
+        </div>
+        <div className="max-h-72 overflow-y-auto divide-y divide-border/60">
+          {notifications.length === 0 ? (
+            <p className="p-4 text-center text-xs text-muted-foreground">No notifications yet.</p>
+          ) : (
+            notifications.map((notif) => {
+              const isUnread = Number(notif.read) === 0;
+              return (
+                <button
+                  key={notif.name}
+                  type="button"
+                  onClick={() => {
+                    if (isUnread) void markRead.mutateAsync(notif.name).catch(() => {});
+                    setOpen(false);
+                    if (notif.document_type && notif.document_name) {
+                      navigate(
+                        `/doctype/${encodeURIComponent(notif.document_type)}/${encodeURIComponent(notif.document_name)}`
+                      );
+                    } else if (notif.link && notif.link.startsWith('/')) {
+                      navigate(notif.link);
+                    } else {
+                      navigate('/my-day');
+                    }
+                  }}
+                  className="w-full text-left flex items-start gap-2.5 px-3 py-2.5 hover:bg-muted/50 transition-colors"
+                >
+                  <span
+                    className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
+                      isUnread ? 'bg-primary' : 'bg-transparent'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-xs text-foreground line-clamp-2">{notif.plainSubject}</p>
+                    {notif.creation && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {prettyDate(notif.creation, true)}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+        <div className="border-t px-3 py-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-full h-7 text-xs"
+            onClick={() => {
+              setOpen(false);
+              navigate('/my-day');
+            }}
+          >
+            Open My Day
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const NotificationBell: React.FC = () => {
+  const queryClient = useContext(QueryClientContext);
+  if (!queryClient) return null;
+  return <NotificationBellInner />;
+};
+
 export function Header() {
   const { toggle } = useCommand();
   const { user, logout } = useAuth();
@@ -117,7 +251,7 @@ export function Header() {
   const initials = getUserInitials(displayName);
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background px-4 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12">
       <div className="flex min-w-0 items-center gap-2">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-2 h-4" />
@@ -174,11 +308,17 @@ export function Header() {
           size="icon"
           aria-label="Desktop Apps"
           title="Desktop Apps"
-          className="size-8 text-muted-foreground hover:text-foreground"
+          className={
+            pathname === '/desktop'
+              ? 'size-8 bg-primary/10 text-primary hover:bg-primary/15'
+              : 'size-8 text-muted-foreground hover:text-foreground'
+          }
           onClick={() => navigate('/desktop')}
         >
           <LayoutGrid className="size-4" />
         </Button>
+
+        {shell.personalDashboard !== false && <NotificationBell />}
 
         {aiEnabled && (
           <Button
@@ -188,10 +328,14 @@ export function Header() {
             aria-label="Toggle AI Assistant"
             aria-pressed={aiActive}
             title={aiActive ? 'Hide AI Assistant (⌘J)' : 'Show AI Assistant (⌘J)'}
-            className="size-8 text-muted-foreground hover:text-foreground"
+            className={
+              aiActive
+                ? 'size-8 border border-primary/20 bg-primary/10 text-primary hover:bg-primary/15'
+                : 'size-8 text-muted-foreground hover:text-primary'
+            }
             onClick={() => toggleAiAssistant?.(defaultActiveAiMode)}
           >
-            <Sparkles className={aiActive ? 'size-4 text-primary' : 'size-4'} />
+            <Sparkles className="size-4" />
           </Button>
         )}
 
@@ -218,9 +362,11 @@ export function Header() {
               aria-label="User menu"
               className="relative size-8 rounded-full p-0"
             >
-              <Avatar className="size-8">
+              <Avatar className="size-8 ring-1 ring-primary/20">
                 <AvatarImage src={user?.user_image} alt={displayName} />
-                <AvatarFallback className="text-xs font-medium">{initials}</AvatarFallback>
+                <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                  {initials}
+                </AvatarFallback>
               </Avatar>
             </Button>
           </DropdownMenuTrigger>

@@ -163,19 +163,21 @@ describe('A2uiSurfaceRenderer & Shadcn/Frappe A2UI Catalog', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <Routes>
-          <Route
-            path="*"
-            element={
-              <>
-                <LocationProbe />
-                <A2uiSurfaceRenderer messages={messages} />
-              </>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
+      <React.StrictMode>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route
+              path="*"
+              element={
+                <>
+                  <LocationProbe />
+                  <A2uiSurfaceRenderer messages={messages} surfaceId="draft-1" />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </React.StrictMode>
     );
 
     expect(await screen.findByText('New Sales Invoice')).toBeInTheDocument();

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { z } from 'zod';
 import {
   createComponentImplementation,
+  useA2uiSurface,
   type ReactCatalogComponent,
 } from '@a2ui/react';
 import { Catalog, type ResolvedChildRef } from '@a2ui/web_core';
@@ -20,13 +21,31 @@ import {
   TextFieldApi,
 } from '@a2ui/web_core/catalogs/basic/v1';
 import { basicCatalog as basicCatalogV09 } from '@a2ui/web_core/v0_9/basic_catalog';
-import { ArrowUpRight, FileText, Sparkles } from 'lucide-react';
+import {
+  ArrowUpDown,
+  ArrowUpRight,
+  BarChart3,
+  FileText,
+  Minus,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Separator } from '../../components/ui/separator';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Textarea } from '../../components/ui/textarea';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -380,8 +399,10 @@ export const FrappeDocCardComponent = createComponentImplementation(
     return (
       <Card className="p-3 shadow-sm bg-card text-card-foreground space-y-2">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2 min-w-0 flex-1">
-            <FileText className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <FileText className="size-4" />
+            </div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 {props.doctype}
@@ -439,8 +460,10 @@ export const FrappeDraftPreviewComponent = createComponentImplementation(
     return (
       <Card className="p-3 shadow-sm bg-card text-card-foreground space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Sparkles className="size-3.5 shrink-0 text-primary" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <Sparkles className="size-3" />
+            </div>
             <span className="truncate text-xs font-semibold text-foreground">
               New {props.doctype}
             </span>
@@ -485,11 +508,581 @@ export const FrappeDraftPreviewComponent = createComponentImplementation(
   }
 );
 
+interface DataTableColumn {
+  key: string;
+  label: string;
+  format?: string;
+}
+
+interface DataTableRoute {
+  doctype: string;
+  name: string;
+}
+
+interface DataTableRowItem {
+  values: Record<string, unknown>;
+  route?: DataTableRoute;
+}
+
+interface KpiMetricItem {
+  label: string;
+  value: string | number;
+  format?: string;
+  trend?: 'up' | 'down' | 'flat';
+  trendValue?: string;
+}
+
+interface StatusListEntry {
+  label: string;
+  status: string;
+  color?: string;
+  route?: DataTableRoute;
+}
+
+interface ChartDatasetEntry {
+  name: string;
+  values: ReadonlyArray<number | null>;
+}
+
+function parseDocRoute(raw: unknown): DataTableRoute | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const rec = raw as Record<string, unknown>;
+  const doctype = typeof rec.doctype === 'string' ? rec.doctype.trim() : '';
+  const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+  return doctype && name ? { doctype, name } : undefined;
+}
+
+function formatMetricOrCellValue(value: unknown, format?: string, currency?: string): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (format === 'percent') {
+      return `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+    }
+    if (format === 'currency') {
+      if (currency && /^[A-Z]{3}$/i.test(currency)) {
+        try {
+          return new Intl.NumberFormat(undefined, {
+            style: 'currency',
+            currency: currency.toUpperCase(),
+            maximumFractionDigits: 2,
+          }).format(value);
+        } catch {
+          // Fall through to plain formatted number
+        }
+      }
+      return value.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    }
+    if (format === 'number') {
+      return value.toLocaleString();
+    }
+    return value.toLocaleString();
+  }
+  return String(value);
+}
+
+function normalizeTableColumns(raw: unknown): DataTableColumn[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DataTableColumn[] = [];
+  for (const col of raw) {
+    if (!col || typeof col !== 'object') continue;
+    const rec = col as Record<string, unknown>;
+    const key = typeof rec.key === 'string' ? rec.key : '';
+    const label = typeof rec.label === 'string' && rec.label ? rec.label : key;
+    if (!key) continue;
+    out.push({
+      key,
+      label,
+      format: typeof rec.format === 'string' ? rec.format : undefined,
+    });
+  }
+  return out;
+}
+
+function normalizeTableRows(raw: unknown): DataTableRowItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DataTableRowItem[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue;
+    const rec = row as Record<string, unknown>;
+    const values =
+      rec.values && typeof rec.values === 'object' && !Array.isArray(rec.values)
+        ? (rec.values as Record<string, unknown>)
+        : rec;
+    out.push({
+      values,
+      route: parseDocRoute(rec.route),
+    });
+  }
+  return out;
+}
+
+export const FrappeDataTableApi = {
+  name: 'FrappeDataTable',
+  schema: z.object({
+    title: CommonSchemas.DynamicString.optional(),
+    columns: CommonSchemas.DynamicValue,
+    rows: CommonSchemas.DynamicValue,
+  }),
+};
+
+export const FrappeDataTableComponent = createComponentImplementation(
+  FrappeDataTableApi,
+  ({ props }) => {
+    const surface = useA2uiSurface();
+    const columns = useMemo(() => normalizeTableColumns(props.columns), [props.columns]);
+    const rows = useMemo(() => normalizeTableRows(props.rows), [props.rows]);
+    const [sortKey, setSortKey] = useState<string | null>(null);
+    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+    const sortedRows = useMemo(() => {
+      if (!sortKey) return rows;
+      return [...rows].sort((a, b) => {
+        const av = a.values[sortKey];
+        const bv = b.values[sortKey];
+        if (av === bv) return 0;
+        if (av === null || av === undefined) return 1;
+        if (bv === null || bv === undefined) return -1;
+        if (typeof av === 'number' && typeof bv === 'number') {
+          return sortDir === 'asc' ? av - bv : bv - av;
+        }
+        const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true });
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+    }, [rows, sortKey, sortDir]);
+
+    const toggleSort = (key: string) => {
+      if (sortKey === key) {
+        setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      } else {
+        setSortKey(key);
+        setSortDir('asc');
+      }
+    };
+
+    const handleOpenRow = (route: DataTableRoute) => {
+      if (!surface) return;
+      void surface.dispatchAction(
+        {
+          event: {
+            name: 'frappe.open_doc',
+            context: { doctype: route.doctype, name: route.name },
+          },
+        },
+        'frappe-data-table'
+      );
+    };
+
+    return (
+      <Card
+        data-testid="a2ui-frappe-table"
+        className="flex flex-col gap-2 overflow-hidden bg-card p-3 text-card-foreground shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-2">
+          {props.title && <p className="truncate text-xs font-semibold text-foreground">{props.title}</p>}
+          <Badge variant="secondary" className="shrink-0 text-[10px] font-normal">
+            {rows.length} {rows.length === 1 ? 'row' : 'rows'}
+          </Badge>
+        </div>
+        {columns.length === 0 || rows.length === 0 ? (
+          <p className="py-2 text-xs text-muted-foreground">No records found.</p>
+        ) : (
+          <div className="max-h-64 overflow-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {columns.map((col) => (
+                    <TableHead key={col.key} className="h-8 px-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col.key)}
+                        className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <span>{col.label}</span>
+                        <ArrowUpDown className="size-3 shrink-0 opacity-60" />
+                      </button>
+                    </TableHead>
+                  ))}
+                  {rows.some((r) => r.route) && <TableHead className="h-8 w-8 px-1" />}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedRows.map((row, rowIdx) => (
+                  <TableRow
+                    key={row.route ? `${row.route.doctype}:${row.route.name}:${rowIdx}` : `row-${rowIdx}`}
+                    className={row.route ? 'cursor-pointer' : undefined}
+                    onClick={row.route ? () => handleOpenRow(row.route!) : undefined}
+                  >
+                    {columns.map((col) => {
+                      const numeric =
+                        col.format === 'currency' ||
+                        col.format === 'number' ||
+                        col.format === 'percent';
+                      return (
+                        <TableCell
+                          key={col.key}
+                          className={cn(
+                            'max-w-[160px] truncate px-2 py-1.5 text-xs',
+                            numeric && 'text-right tabular-nums'
+                          )}
+                        >
+                          {formatMetricOrCellValue(row.values[col.key], col.format)}
+                        </TableCell>
+                      );
+                    })}
+                    {rows.some((r) => r.route) && (
+                      <TableCell className="px-1 py-1.5 text-right">
+                        {row.route && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Open ${row.route.doctype} ${row.route.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenRow(row.route!);
+                            }}
+                            className="size-6 text-muted-foreground hover:text-foreground"
+                          >
+                            <ArrowUpRight className="size-3.5" />
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </Card>
+    );
+  }
+);
+
+function normalizeKpiMetrics(raw: unknown): KpiMetricItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: KpiMetricItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const label = typeof rec.label === 'string' ? rec.label : '';
+    const value =
+      typeof rec.value === 'number' || typeof rec.value === 'string' ? rec.value : '';
+    if (!label && value === '') continue;
+    const trend =
+      rec.trend === 'up' || rec.trend === 'down' || rec.trend === 'flat' ? rec.trend : undefined;
+    const trendValue =
+      typeof rec.trend_value === 'string'
+        ? rec.trend_value
+        : typeof rec.trendValue === 'string'
+          ? rec.trendValue
+          : undefined;
+    out.push({
+      label,
+      value,
+      format: typeof rec.format === 'string' ? rec.format : undefined,
+      trend,
+      trendValue,
+    });
+  }
+  return out;
+}
+
+export const FrappeKpiGridApi = {
+  name: 'FrappeKpiGrid',
+  schema: z.object({
+    metrics: CommonSchemas.DynamicValue,
+  }),
+};
+
+export const FrappeKpiGridComponent = createComponentImplementation(
+  FrappeKpiGridApi,
+  ({ props }) => {
+    const metrics = normalizeKpiMetrics(props.metrics);
+    if (metrics.length === 0) return null;
+
+    return (
+      <div
+        data-testid="a2ui-frappe-kpi-grid"
+        className={cn(
+          'grid gap-2',
+          metrics.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+        )}
+      >
+        {metrics.map((metric, idx) => (
+          <Card
+            key={`${metric.label}-${idx}`}
+            className="flex flex-col gap-1 bg-card p-2.5 text-card-foreground shadow-sm"
+          >
+            <span className="truncate text-[11px] font-medium text-muted-foreground">
+              {metric.label}
+            </span>
+            <span className="truncate text-base font-semibold tabular-nums text-foreground">
+              {formatMetricOrCellValue(metric.value, metric.format)}
+            </span>
+            {(metric.trend || metric.trendValue) && (
+              <div className="flex items-center gap-1 pt-0.5">
+                <StatusBadge
+                  tone={
+                    metric.trend === 'up'
+                      ? 'success'
+                      : metric.trend === 'down'
+                        ? 'danger'
+                        : 'neutral'
+                  }
+                  className="gap-1 px-1.5 py-0 text-[10px]"
+                >
+                  {metric.trend === 'up' && <TrendingUp className="size-2.5" />}
+                  {metric.trend === 'down' && <TrendingDown className="size-2.5" />}
+                  {metric.trend === 'flat' && <Minus className="size-2.5" />}
+                  <span>{metric.trendValue ?? metric.trend}</span>
+                </StatusBadge>
+              </div>
+            )}
+          </Card>
+        ))}
+      </div>
+    );
+  }
+);
+
+function normalizeStatusItems(raw: unknown): StatusListEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StatusListEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const label = typeof rec.label === 'string' ? rec.label : '';
+    const status = typeof rec.status === 'string' ? rec.status : '';
+    if (!label && !status) continue;
+    out.push({
+      label,
+      status,
+      color: typeof rec.color === 'string' ? rec.color : undefined,
+      route: parseDocRoute(rec.route),
+    });
+  }
+  return out;
+}
+
+export const FrappeStatusListApi = {
+  name: 'FrappeStatusList',
+  schema: z.object({
+    title: CommonSchemas.DynamicString.optional(),
+    items: CommonSchemas.DynamicValue,
+  }),
+};
+
+export const FrappeStatusListComponent = createComponentImplementation(
+  FrappeStatusListApi,
+  ({ props }) => {
+    const surface = useA2uiSurface();
+    const items = normalizeStatusItems(props.items);
+    if (items.length === 0) return null;
+
+    const handleOpen = (route: DataTableRoute) => {
+      if (!surface) return;
+      void surface.dispatchAction(
+        {
+          event: {
+            name: 'frappe.open_doc',
+            context: { doctype: route.doctype, name: route.name },
+          },
+        },
+        'frappe-status-list'
+      );
+    };
+
+    return (
+      <Card
+        data-testid="a2ui-frappe-status-list"
+        className="flex flex-col gap-2 bg-card p-3 text-card-foreground shadow-sm"
+      >
+        {props.title && <p className="truncate text-xs font-semibold text-foreground">{props.title}</p>}
+        <ul className="flex flex-col divide-y divide-border">
+          {items.map((item, idx) => (
+            <li
+              key={`${item.label}-${idx}`}
+              className="flex items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0"
+            >
+              {item.route ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpen(item.route!)}
+                  className="inline-flex min-w-0 flex-1 items-center gap-1 truncate text-left text-xs font-medium text-foreground hover:text-primary"
+                >
+                  <span className="truncate">{item.label}</span>
+                  <ArrowUpRight className="size-3 shrink-0 opacity-70" />
+                </button>
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-xs text-foreground">{item.label}</span>
+              )}
+              <StatusBadge indicator={item.color} className="shrink-0">
+                {item.status}
+              </StatusBadge>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    );
+  }
+);
+
+function normalizeChartDatasets(raw: unknown): ChartDatasetEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChartDatasetEntry[] = [];
+  for (const ds of raw) {
+    if (!ds || typeof ds !== 'object') continue;
+    const rec = ds as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name : 'Series';
+    const rawValues = Array.isArray(rec.values) ? rec.values : [];
+    const values = rawValues.map((v) =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null
+    );
+    out.push({ name, values });
+  }
+  return out;
+}
+
+export const FrappeChartCardApi = {
+  name: 'FrappeChartCard',
+  schema: z.object({
+    title: CommonSchemas.DynamicString.optional(),
+    chartType: CommonSchemas.DynamicString.optional(),
+    labels: CommonSchemas.DynamicValue,
+    datasets: CommonSchemas.DynamicValue,
+    format: CommonSchemas.DynamicString.optional(),
+    currency: CommonSchemas.DynamicString.optional(),
+  }),
+};
+
+export const FrappeChartCardComponent = createComponentImplementation(
+  FrappeChartCardApi,
+  ({ props }) => {
+    const labels = Array.isArray(props.labels)
+      ? props.labels.map((item) => String(item ?? ''))
+      : [];
+    const datasets = normalizeChartDatasets(props.datasets);
+
+    const maxAbsValue = useMemo(() => {
+      let max = 0;
+      for (const ds of datasets) {
+        for (const val of ds.values) {
+          if (typeof val === 'number') {
+            max = Math.max(max, Math.abs(val));
+          }
+        }
+      }
+      return max || 1;
+    }, [datasets]);
+
+    const barClasses = [
+      'bg-primary',
+      'bg-info',
+      'bg-warning',
+      'bg-indicator-cyan',
+      'bg-destructive',
+    ];
+
+    return (
+      <Card
+        data-testid="a2ui-frappe-chart"
+        className="flex flex-col gap-2.5 bg-card p-3 text-card-foreground shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <BarChart3 className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate text-xs font-semibold text-foreground">
+              {props.title || 'Chart'}
+            </span>
+          </div>
+          {props.chartType && (
+            <Badge variant="outline" className="shrink-0 text-[10px] capitalize">
+              {props.chartType}
+            </Badge>
+          )}
+        </div>
+
+        {datasets.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {datasets.map((ds, dsIdx) => (
+              <div key={`${ds.name}-${dsIdx}`} className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  className={cn('size-2 rounded-full', barClasses[dsIdx % barClasses.length])}
+                />
+                <span>{ds.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {labels.length === 0 || datasets.length === 0 ? (
+          <p className="py-2 text-xs text-muted-foreground">No chart data available.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {labels.slice(0, 12).map((label, labelIdx) => (
+              <div key={`${label}-${labelIdx}`} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="truncate text-muted-foreground">{label}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">
+                    {datasets
+                      .map((ds) =>
+                        formatMetricOrCellValue(
+                          ds.values[labelIdx],
+                          props.format,
+                          props.currency
+                        )
+                      )
+                      .join(' · ')}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1">
+                  {datasets.map((ds, dsIdx) => {
+                    const val = ds.values[labelIdx];
+                    const pct =
+                      typeof val === 'number'
+                        ? Math.max(2, Math.round((Math.abs(val) / maxAbsValue) * 100))
+                        : 0;
+                    return (
+                      <div
+                        key={`${ds.name}-${labelIdx}-${dsIdx}`}
+                        className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                      >
+                        {val !== null && (
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all',
+                              barClasses[dsIdx % barClasses.length]
+                            )}
+                            style={{ width: `${pct}%` }}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    );
+  }
+);
+
 export const FRAPPE_A2UI_COMPONENTS: ReadonlyArray<ReactCatalogComponent> = [
   FrappeStatusBadgeComponent,
   FrappeKeyValueListComponent,
   FrappeDocCardComponent,
   FrappeDraftPreviewComponent,
+  FrappeDataTableComponent,
+  FrappeKpiGridComponent,
+  FrappeStatusListComponent,
+  FrappeChartCardComponent,
 ];
 
 /**

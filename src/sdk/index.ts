@@ -11,12 +11,14 @@ import type { ExtensionHost } from '../core/registry/ExtensionHost';
 export type { ExtensionHost } from '../core/registry/ExtensionHost';
 export type {
   AiAssistantMode,
+  ShellAuthConfig,
   ShellBrand,
   ShellConfig,
   ShellDensity,
   ShellTheme,
   ShellUserMenuItem,
 } from '../core/registry/ShellRegistry';
+export type { LoginOptions, SocialLoginProvider } from '../lib/api/loginOptions';
 
 // Registry & core types
 export type { IndicatorColor, StatusTone } from '../lib/indicator';
@@ -29,6 +31,13 @@ export type {
 } from '../core/registry/NavRegistry';
 export type { ExtensionRoute } from '../core/registry/RouteRegistry';
 export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
+export type {
+  ApprovalAction,
+  ApprovalSource,
+  DocTypeApprovalActionRule,
+  DocTypeApprovalRule,
+  PendingApprovalItem,
+} from '../core/registry/ApprovalRegistry';
 export type { ListBulkAction, ListRowAction } from '../core/registry/ListRegistry';
 export type { ListFilter } from '../controllers/ListController';
 export {
@@ -74,6 +83,7 @@ export {
   buildDocDraftA2uiMessages,
   parseA2uiJsonl,
   isA2uiMessage,
+  adaptContentBlockToA2ui,
   adaptFrappeSseEventToA2ui,
   parsePageContextFromRoute,
   createFrappeAiSseTransport,
@@ -81,6 +91,12 @@ export {
   type FrappeAiSseTransportOptions,
   type KeyValueDisplayItem,
 } from '../lib/ai/a2uiAdapters';
+export {
+  createFrappeAiRealtimeTransport,
+  autoConnectFrappeAiTransport,
+  type FrappeAiRealtimeTransportOptions,
+  type RealtimeSocketLike,
+} from '../lib/ai/frappeAiTransport';
 export type {
   ClientScriptHooks,
   DocField,

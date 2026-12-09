@@ -23,6 +23,7 @@ import { useShellConfig } from "./hooks/useShellConfig";
 import { ExtensionErrorBoundary } from "./core/registry/ExtensionErrorBoundary";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { AIChatBar } from "./components/AIChatBar";
+import { autoConnectFrappeAiTransport } from "./lib/ai/frappeAiTransport";
 import { DeskDialogHost } from "./components/DeskDialogHost";
 import { applyShellTheme } from "./lib/shellTheme";
 import { resolveEffectiveAiMode, useUIStore } from "./store/uiStore";
@@ -75,6 +76,26 @@ const AuthenticatedApp = () => {
 
   // Token overrides + density from host.shell.configure({ theme }); see lib/shellTheme.
   useEffect(() => applyShellTheme(shell.theme), [shell.theme]);
+
+  // Auto-connect to frappe_ai's live Realtime relay when installed & enabled on the site.
+  useEffect(() => {
+    if (!aiEnabled || !isAuthenticated) return;
+    let active = true;
+    let dispose: (() => void) | null = null;
+
+    void autoConnectFrappeAiTransport().then((cleanup) => {
+      if (active) {
+        dispose = cleanup;
+      } else {
+        cleanup();
+      }
+    });
+
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, [aiEnabled, isAuthenticated]);
 
   // Global ⌘J / Ctrl+J shortcut to toggle the AI Assistant when enabled.
   useEffect(() => {

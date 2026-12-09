@@ -8,6 +8,7 @@
  */
 
 import type { ComponentType, ReactNode } from 'react';
+import type { SocialLoginProvider } from '../../lib/api/loginOptions';
 import { createSubscribable } from './createSubscribable';
 
 export const DEFAULT_BRAND_NAME = 'Vyogo Desk for Frappe';
@@ -45,6 +46,27 @@ export interface ShellTheme {
   radius?: string;
 }
 
+export interface ShellAuthConfig {
+  /** Custom guest RPC method returning Frappe login options (e.g. 'my_app.auth.get_login_options'). */
+  loginOptionsMethod?: string;
+  /** Static/additional social login providers merged onto the login screen. */
+  providers?: SocialLoginProvider[];
+  /** Override whether username/password form is hidden. */
+  disableUserPassLogin?: boolean;
+  /** Override whether passwordless email-link login is offered. */
+  loginWithEmailLink?: boolean;
+  /** Override whether signup link is hidden. */
+  disableSignup?: boolean;
+  /** Optional signup URL (relative to backendUrl or absolute). */
+  signupUrl?: string;
+  /** Custom right-hand hero panel content for the shadcn login-04 split layout. */
+  hero?: ReactNode;
+  /** Heading for the default login-04 right-hand panel when `hero` is omitted. */
+  heroTitle?: string;
+  /** Description for the default login-04 right-hand panel when `hero` is omitted. */
+  heroDescription?: string;
+}
+
 export interface ShellConfig {
   brand?: ShellBrand;
   homeRoute?: string;
@@ -53,11 +75,14 @@ export interface ShellConfig {
   aiChatBar?: boolean | AiAssistantMode;
   showWorkspaceExtras?: boolean;
   LoginComponent?: ComponentType;
+  auth?: ShellAuthConfig;
   headerActions?: ReactNode[];
   userMenuItems?: ShellUserMenuItem[];
   theme?: ShellTheme;
   /** Enable the headless Desk Script Runtime (`app_include_js`, `__js`, `__list_js`, `__calendar_js`). Defaults to `true`. */
   deskRuntime?: boolean;
+  /** Enable the built-in Personal Dashboard (`/my-day`) and default home redirect. Defaults to `true`. */
+  personalDashboard?: boolean;
 }
 
 function mergeBrand(current: ShellBrand | undefined, patch: ShellBrand | undefined): ShellBrand | undefined {
@@ -84,6 +109,14 @@ function mergeTheme(current: ShellTheme | undefined, patch: ShellTheme | undefin
   };
 }
 
+function mergeAuth(
+  current: ShellAuthConfig | undefined,
+  patch: ShellAuthConfig | undefined
+): ShellAuthConfig | undefined {
+  if (!patch) return current;
+  return current ? { ...current, ...patch } : { ...patch };
+}
+
 class ShellRegistryImpl {
   private config: ShellConfig = {};
   private subscribable = createSubscribable<Readonly<ShellConfig>>(() => ({ ...this.config }));
@@ -95,12 +128,14 @@ class ShellRegistryImpl {
   configure(patch: Partial<ShellConfig>): void {
     const brand = mergeBrand(this.config.brand, patch.brand);
     const theme = mergeTheme(this.config.theme, patch.theme);
+    const auth = mergeAuth(this.config.auth, patch.auth);
 
     this.config = {
       ...this.config,
       ...patch,
       ...(brand !== undefined ? { brand } : {}),
       ...(theme !== undefined ? { theme } : {}),
+      ...(auth !== undefined ? { auth } : {}),
     };
     this.subscribable.notify();
   }

@@ -36,6 +36,23 @@ interface DesktopTileCardProps {
   onActivate: (tile: DesktopTile) => void;
 }
 
+const TILE_ACCENT_STYLES: readonly string[] = [
+  'bg-primary/10 text-primary border-primary/20',
+  'bg-indicator-purple/10 text-indicator-purple border-indicator-purple/20',
+  'bg-indicator-cyan/10 text-indicator-cyan border-indicator-cyan/20',
+  'bg-success/10 text-success border-success/20',
+  'bg-warning/10 text-warning border-warning/20',
+  'bg-indicator-pink/10 text-indicator-pink border-indicator-pink/20',
+];
+
+function tileAccentClass(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return TILE_ACCENT_STYLES[hash % TILE_ACCENT_STYLES.length];
+}
+
 const DesktopTileCard: React.FC<DesktopTileCardProps> = ({
   tile,
   pinned,
@@ -57,9 +74,11 @@ const DesktopTileCard: React.FC<DesktopTileCardProps> = ({
       >
         <div
           className={cn(
-            'relative flex size-14 items-center justify-center rounded-2xl border bg-card text-foreground shadow-sm transition-all duration-150',
+            'relative flex size-14 items-center justify-center rounded-2xl border shadow-sm transition-all duration-150',
             'group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-md',
-            tile.kind === 'app' && 'bg-background'
+            showLogo
+              ? 'bg-card text-foreground'
+              : tileAccentClass(tile.id || tile.label)
           )}
         >
           {showLogo ? (
@@ -70,7 +89,7 @@ const DesktopTileCard: React.FC<DesktopTileCardProps> = ({
               className="size-9 object-contain"
             />
           ) : (
-            <IconComponent className="size-6 text-foreground/85" />
+            <IconComponent className="size-6" />
           )}
 
           {tile.kind === 'folder' && childCount > 0 && (

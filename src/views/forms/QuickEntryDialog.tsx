@@ -280,8 +280,11 @@ export const QuickEntryDialog: React.FC<QuickEntryDialogProps> = ({
   if (mode === 'full') {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="right" className="w-full overflow-y-auto p-0 sm:max-w-[800px]">
-          <SheetHeader className="sticky top-0 z-10 border-b bg-background px-6 py-4">
+        <SheetContent
+          side="right"
+          className="w-full overflow-y-auto p-0 sm:max-w-[800px] [&>button]:hidden"
+        >
+          <SheetHeader className="sr-only">
             <SheetTitle>New {doctype}</SheetTitle>
             <SheetDescription>
               Create a new {doctype} and select it in the current form.

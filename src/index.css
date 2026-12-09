@@ -3,55 +3,55 @@
 @tailwind utilities;
 
 @layer base {
+  /* Vyogo Modern Teal (aligned with vyogo-fcloud / new-cloud-manage vyogo-teal value set) */
   :root {
     --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    --foreground: 156 11% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 156 11% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
+    --popover-foreground: 156 11% 9%;
+    --primary: 160 100% 26.5%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 164 35% 95%;
+    --secondary-foreground: 156 11% 9%;
+    --muted: 164 20% 96%;
+    --muted-foreground: 213 18% 36%;
+    --accent: 164 35% 94%;
+    --accent-foreground: 161 100% 24%;
+    --destructive: 0 74% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 160 12% 88%;
+    --input: 160 12% 86%;
+    --ring: 160 100% 26.5%;
     --radius: 0.5rem;
 
-    /* Chart series palette (modern shadcn-inspired tokens). ChartWidget references
-       hsl(var(--chart-N)) directly so every chart adapts cleanly to light/dark themes and
-       custom brand overrides instead of inheriting legacy Desk hex colors. */
-    --chart-1: 221 83% 53%;
-    --chart-2: 160 84% 39%;
-    --chart-3: 38 92% 50%;
-    --chart-4: 262 83% 58%;
-    --chart-5: 346 77% 50%;
-    --chart-6: 199 89% 48%;
-    --chart-7: 25 95% 53%;
-    --chart-8: 173 80% 40%;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Chart series palette (matches Vyogo Modern Teal design system). */
+    --chart-1: 160 100% 26.5%;
+    --chart-2: 211 100% 32%;
+    --chart-3: 32 95% 44%;
+    --chart-4: 221 83% 53%;
+    --chart-5: 0 72% 51%;
+    --chart-6: 192 82% 38%;
+    --chart-7: 25 90% 48%;
+    --chart-8: 173 72% 34%;
+
+    --sidebar-background: 160 20% 98.5%;
+    --sidebar-foreground: 156 11% 18%;
+    --sidebar-primary: 160 100% 26.5%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 164 35% 94%;
+    --sidebar-accent-foreground: 161 100% 24%;
+    --sidebar-border: 160 14% 89%;
+    --sidebar-ring: 160 100% 26.5%;
 
     /* Status tones (danger = --destructive, neutral = --muted). Tint with opacity modifiers,
        e.g. bg-success/10 border-success/30 — no separate "subtle" tokens. */
-    --success: 142 71% 35%;
+    --success: 160 100% 26.5%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 45%;
+    --warning: 32 95% 42%;
     --warning-foreground: 0 0% 100%;
-    --info: 217 91% 50%;
+    --info: 211 100% 36%;
     --info-foreground: 0 0% 100%;
 
     /* Frappe Desk indicator palette (DocType `states` / list indicators reference these by
@@ -62,9 +62,9 @@
     --indicator-yellow: var(--warning);
     --indicator-green: var(--success);
     --indicator-blue: var(--info);
-    --indicator-cyan: 189 85% 38%;
-    --indicator-purple: 271 70% 55%;
-    --indicator-pink: 330 75% 52%;
+    --indicator-cyan: 189 80% 35%;
+    --indicator-purple: 266 56% 48%;
+    --indicator-pink: 332 68% 48%;
     --indicator-gray: var(--muted-foreground);
 
     /* Density — comfortable default; see [data-density="compact"] below. */
@@ -77,59 +77,59 @@
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --background: 162 33% 6%;
+    --foreground: 210 40% 98%;
+    --card: 163 30% 9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 163 30% 9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 163 100% 37%;
+    --primary-foreground: 161 69% 6%;
+    --secondary: 160 27% 11%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 160 27% 11%;
+    --muted-foreground: 207 18% 76%;
+    --accent: 161 28% 13%;
+    --accent-foreground: 163 100% 37%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 158 21% 23%;
+    --input: 158 21% 23%;
+    --ring: 163 100% 37%;
+    --sidebar-background: 160 32% 7.5%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 163 100% 37%;
+    --sidebar-primary-foreground: 161 69% 6%;
+    --sidebar-accent: 160 27% 11%;
+    --sidebar-accent-foreground: 163 100% 37%;
+    --sidebar-border: 158 24% 18%;
+    --sidebar-ring: 163 100% 37%;
 
     /* Lifted luminance for dark surfaces so bars, areas, and pies stay crisp without glare. */
-    --chart-1: 217 91% 60%;
-    --chart-2: 160 72% 48%;
-    --chart-3: 38 92% 58%;
-    --chart-4: 263 85% 68%;
-    --chart-5: 347 82% 62%;
-    --chart-6: 199 89% 58%;
-    --chart-7: 27 96% 61%;
-    --chart-8: 172 66% 50%;
+    --chart-1: 163 100% 37%;
+    --chart-2: 199 95% 60%;
+    --chart-3: 43 96% 56%;
+    --chart-4: 234 89% 74%;
+    --chart-5: 0 91% 71%;
+    --chart-6: 189 85% 54%;
+    --chart-7: 27 94% 60%;
+    --chart-8: 172 68% 48%;
 
-    --success: 142 60% 45%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 90% 55%;
-    --warning-foreground: 0 0% 10%;
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
+    --success: 163 100% 37%;
+    --success-foreground: 161 69% 6%;
+    --warning: 43 96% 56%;
+    --warning-foreground: 161 69% 6%;
+    --info: 199 95% 60%;
+    --info-foreground: 161 69% 6%;
 
     --indicator-red: var(--destructive);
     --indicator-orange: var(--warning);
     --indicator-yellow: var(--warning);
     --indicator-green: var(--success);
     --indicator-blue: var(--info);
-    --indicator-cyan: 189 80% 50%;
-    --indicator-purple: 271 75% 68%;
-    --indicator-pink: 330 80% 65%;
+    --indicator-cyan: 189 80% 52%;
+    --indicator-purple: 266 72% 68%;
+    --indicator-pink: 332 76% 64%;
     --indicator-gray: var(--muted-foreground);
   }
 

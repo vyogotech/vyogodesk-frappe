@@ -32,13 +32,16 @@ export const HomeRedirect: React.FC = () => {
   const shell = useShellConfig();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (shell.homeRoute) {
-      navigate(shell.homeRoute, { replace: true });
-    }
-  }, [shell.homeRoute, navigate]);
+  const targetRoute =
+    shell.homeRoute ?? (shell.personalDashboard !== false ? '/my-day' : undefined);
 
-  if (shell.homeRoute) {
+  useEffect(() => {
+    if (targetRoute) {
+      navigate(targetRoute, { replace: true });
+    }
+  }, [targetRoute, navigate]);
+
+  if (targetRoute) {
     return null;
   }
 

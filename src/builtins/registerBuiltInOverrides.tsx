@@ -2,6 +2,10 @@ import React, { Suspense, lazy, type ReactNode } from 'react';
 import { DocTypeRegistry } from '../core/registry/DocTypeRegistry';
 import { FormRegistry } from '../core/registry/FormRegistry';
 import { RouteRegistry } from '../core/registry/RouteRegistry';
+import {
+  ApprovalRegistry,
+  fetchWorkflowActionApprovals,
+} from '../core/registry/ApprovalRegistry';
 import DataImportForm from '../views/forms/DataImportForm';
 import { DocumentAttachments } from '../components/docinfo/DocumentAttachments';
 import { DocInfoSidebar } from '../components/docinfo/DocInfoSidebar';
@@ -93,4 +97,111 @@ export function registerBuiltInRoutes(): void {
 export function registerBuiltInFormComponents(): void {
   FormRegistry.registerAttachments(DocumentAttachments, 'builtin');
   FormRegistry.registerSidebar(DocInfoSidebar, 'builtin');
+}
+
+/**
+ * Registers built-in Personal Dashboard approval sources via `ApprovalRegistry`:
+ *  - Core `Workflow Action` (`priority: 0`, runs on every Frappe bench)
+ *  - App-gated `app: 'hrms'` rules (`Leave Application`, `Expense Claim`, `Shift Request`)
+ *    which are skipped with zero API calls when `hrms` is not installed.
+ *
+ * Downstream extensions can override or add DocTypes via `host.approvals.registerDocType`
+ * or `host.approvals.registerSource`.
+ */
+export function registerBuiltInApprovalSources(): void {
+  ApprovalRegistry.registerSource({
+    id: 'workflow-action',
+    priority: 0,
+    fetch: ({ limit }) => fetchWorkflowActionApprovals(limit),
+  });
+
+  ApprovalRegistry.registerDocType({
+    id: 'hrms-leave-application',
+    doctype: 'Leave Application',
+    app: 'hrms',
+    priority: 10,
+    approverField: 'leave_approver',
+    pendingFilters: [
+      ['docstatus', '=', 0],
+      ['status', '=', 'Open'],
+    ],
+    titleField: 'employee_name',
+    subtitleField: 'leave_type',
+    statusField: 'status',
+    actions: [
+      {
+        id: 'approve',
+        label: 'Approve',
+        setFields: { status: 'Approved' },
+        submit: true,
+      },
+      {
+        id: 'reject',
+        label: 'Reject',
+        destructive: true,
+        setFields: { status: 'Rejected' },
+        submit: true,
+      },
+    ],
+  });
+
+  ApprovalRegistry.registerDocType({
+    id: 'hrms-expense-claim',
+    doctype: 'Expense Claim',
+    app: 'hrms',
+    priority: 10,
+    approverField: 'expense_approver',
+    pendingFilters: [
+      ['docstatus', '=', 0],
+      ['approval_status', '=', 'Draft'],
+    ],
+    titleField: 'employee_name',
+    subtitleField: 'total_claimed_amount',
+    statusField: 'approval_status',
+    actions: [
+      {
+        id: 'approve',
+        label: 'Approve',
+        setFields: { approval_status: 'Approved' },
+        submit: true,
+      },
+      {
+        id: 'reject',
+        label: 'Reject',
+        destructive: true,
+        setFields: { approval_status: 'Rejected' },
+        submit: true,
+      },
+    ],
+  });
+
+  ApprovalRegistry.registerDocType({
+    id: 'hrms-shift-request',
+    doctype: 'Shift Request',
+    app: 'hrms',
+    priority: 10,
+    approverField: 'approver',
+    pendingFilters: [
+      ['docstatus', '=', 0],
+      ['status', '=', 'Draft'],
+    ],
+    titleField: 'employee_name',
+    subtitleField: 'shift_type',
+    statusField: 'status',
+    actions: [
+      {
+        id: 'approve',
+        label: 'Approve',
+        setFields: { status: 'Approved' },
+        submit: true,
+      },
+      {
+        id: 'reject',
+        label: 'Reject',
+        destructive: true,
+        setFields: { status: 'Rejected' },
+        submit: true,
+      },
+    ],
+  });
 }

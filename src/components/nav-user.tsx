@@ -65,9 +65,9 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="size-8 rounded-lg">
+              <Avatar className="size-8 rounded-lg ring-1 ring-primary/15">
                 <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg text-xs font-medium">
+                <AvatarFallback className="rounded-lg bg-primary/15 text-xs font-semibold text-primary">
                   {initials}
                 </AvatarFallback>
               </Avatar>
