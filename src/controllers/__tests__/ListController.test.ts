@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createListController, type ListFilter } from '../ListController';
+import { EventBus } from '../../core/eventbus/EventBus';
 import type { DocTypeMeta, Document, GetListArgs } from '../../core/types';
 import type { FrappeClient } from '../../lib/api/client';
 
@@ -157,5 +158,70 @@ describe('ListController server-side filters and query persistence', () => {
         expect(deleteDocMock).toHaveBeenCalledWith('Sales Invoice', 'SINV-001');
         const postDeleteArgs = getListMock.mock.calls.at(-1)?.[0] as GetListArgs;
         expect(postDeleteArgs.filters).toEqual([['status', '=', 'Open']]);
+    });
+
+    it('connectDocumentEvents refreshes on matching doc:saved/doc:deleted without double-refreshing local deletes', async () => {
+        const controller = createListController('Sales Invoice');
+        const unsubscribe = controller.connectDocumentEvents();
+        try {
+            await controller.setFilters([{ fieldname: 'status', operator: '=', value: 'Open' }]);
+            getListMock.mockClear();
+
+            // Unrelated DocType must not trigger refresh
+            EventBus.emit('doc:saved', {
+                doctype: 'Purchase Order',
+                name: 'PO-001',
+                doc: { name: 'PO-001', doctype: 'Purchase Order' },
+            });
+            await Promise.resolve();
+            expect(getListMock).not.toHaveBeenCalled();
+
+            // Matching doc:saved triggers refresh and preserves active filters
+            getListMock.mockResolvedValueOnce(
+                makeListResponse(
+                    [
+                        { name: 'SINV-002', posting_date: '2026-01-16', status: 'Open' },
+                        { name: 'SINV-001', posting_date: '2026-01-15', status: 'Open' },
+                    ],
+                    46
+                )
+            );
+            EventBus.emit('doc:saved', {
+                doctype: 'Sales Invoice',
+                name: 'SINV-002',
+                doc: { name: 'SINV-002', doctype: 'Sales Invoice' },
+            });
+            await vi.waitFor(() => {
+                expect(controller.getState().total).toBe(46);
+            });
+            expect(getListMock).toHaveBeenCalledTimes(1);
+            expect((getListMock.mock.calls[0]?.[0] as GetListArgs).filters).toEqual([
+                ['status', '=', 'Open'],
+            ]);
+
+            // Local delete() emits doc:deleted for other listeners, but refreshes itself only once
+            getListMock.mockClear();
+            await controller.delete('SINV-001');
+            expect(getListMock).toHaveBeenCalledTimes(1);
+
+            // External doc:deleted triggers a refresh
+            getListMock.mockClear();
+            EventBus.emit('doc:deleted', { doctype: 'Sales Invoice', name: 'SINV-002' });
+            await vi.waitFor(() => {
+                expect(getListMock).toHaveBeenCalledTimes(1);
+            });
+        } finally {
+            unsubscribe();
+        }
+
+        // After unsubscribe, mutations no longer refresh this controller
+        getListMock.mockClear();
+        EventBus.emit('doc:saved', {
+            doctype: 'Sales Invoice',
+            name: 'SINV-003',
+            doc: { name: 'SINV-003', doctype: 'Sales Invoice' },
+        });
+        await Promise.resolve();
+        expect(getListMock).not.toHaveBeenCalled();
     });
 });

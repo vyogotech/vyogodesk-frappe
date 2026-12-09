@@ -36,7 +36,8 @@ import {
   SelectValue,
 } from '../ui/select';
 import { StatusBadge } from '../StatusBadge';
-import type { DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../../core/types';
+import type { DocTypeMeta, Document, FrappeFilter, FrappeFilterOperator } from '../../core/types';
+import { EventBus } from '../../core/eventbus/EventBus';
 import type { ListFilter } from '../../controllers/ListController';
 import { getFrappeClient } from '../../lib/api/client';
 import { formatDate } from '../../lib/format/formatDate';
@@ -427,6 +428,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
 
   const [columns, setColumns] = useState<Record<string, Record<string, unknown>[]>>({});
   const columnsRef = useRef<Record<string, Record<string, unknown>[]>>({});
+  const suppressSelfEventRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [activeDragDoc, setActiveDragDoc] = useState<Record<string, unknown> | null>(null);
 
@@ -626,6 +628,19 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     void loadKanbanData();
   }, [loadKanbanData]);
 
+  useEffect(() => {
+    const handleMutation = (payload: { doctype: string }) => {
+      if (payload.doctype !== doctype || suppressSelfEventRef.current) return;
+      void loadKanbanData();
+    };
+    const unsubSaved = EventBus.on('doc:saved', handleMutation);
+    const unsubDeleted = EventBus.on('doc:deleted', handleMutation);
+    return () => {
+      unsubSaved();
+      unsubDeleted();
+    };
+  }, [doctype, loadKanbanData]);
+
   // Combine configured columns with any extra column keys present in fetched records.
   const displayColumns = useMemo<KanbanColumnConfig[]>(() => {
     const known = new Set(config.columns.map((c) => c.name));
@@ -688,6 +703,16 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
             fieldname: config.fieldName,
             value: toCol,
           });
+        }
+        suppressSelfEventRef.current = true;
+        try {
+          EventBus.emit('doc:saved', {
+            doctype,
+            name: docName,
+            doc: { ...updatedCard, name: docName, doctype } as Document,
+          });
+        } finally {
+          suppressSelfEventRef.current = false;
         }
       } catch (err) {
         commitColumns(prev);

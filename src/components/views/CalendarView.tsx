@@ -16,6 +16,7 @@ import {
 } from '../ui/select';
 import { StatusBadge } from '../StatusBadge';
 import type { DocTypeMeta, FrappeFilter } from '../../core/types';
+import { EventBus } from '../../core/eventbus/EventBus';
 import type { ListFilter } from '../../controllers/ListController';
 import { getFrappeClient } from '../../lib/api/client';
 import { formatDate } from '../../lib/format/formatDate';
@@ -374,6 +375,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    const handleMutation = (payload: { doctype: string }) => {
+      if (payload.doctype !== doctype) return;
+      void loadEvents();
+    };
+    const unsubSaved = EventBus.on('doc:saved', handleMutation);
+    const unsubDeleted = EventBus.on('doc:deleted', handleMutation);
+    return () => {
+      unsubSaved();
+      unsubDeleted();
+    };
+  }, [doctype, loadEvents]);
 
   const normalizedEvents = useMemo(
     () => events.map((evt) => normalizeEvent(evt, config)),

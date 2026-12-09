@@ -58,10 +58,11 @@ export function useListController(options: UseListControllerOptions): UseListCon
         const controller = createListController(doctype);
         controllerRef.current = controller;
 
-        // Subscribe to state changes
+        // Subscribe to state changes and cross-component document mutations
         const unsubscribe = controller.subscribe((nextState) => {
             if (!cancelled) setState(nextState);
         });
+        const unsubscribeEvents = controller.connectDocumentEvents();
 
         // Load meta and data
         const init = async () => {
@@ -94,6 +95,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
         return () => {
             cancelled = true;
             unsubscribe();
+            unsubscribeEvents();
         };
     }, [doctype, pageSize, autoLoad]);
 

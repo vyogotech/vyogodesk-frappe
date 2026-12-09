@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import SmartList from '../SmartList';
+import { EventBus } from '../../../core/eventbus/EventBus';
 import { formatIsoDate } from '../../../components/ui/date-picker';
 import type { DocTypeMeta, FrappeFilter } from '../../../core/types';
 import type { FrappeClient } from '../../../lib/api/client';
@@ -563,5 +564,52 @@ describe('SmartList Views & Server-Side Filters', () => {
     expect(await screen.findByText('No bulk transaction log records found')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /New Bulk Transaction Log/i })).not.toBeInTheDocument();
     expect(screen.getByText('No records are available yet.')).toBeInTheDocument();
+  });
+
+  it('automatically refreshes SmartList rows and count when a new record is saved via EventBus', async () => {
+    render(
+      <MemoryRouter initialEntries={['/doctype/Sales Invoice']}>
+        <Routes>
+          <Route path="/doctype/:doctype" element={<SmartList />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('SINV-001')).toBeInTheDocument();
+    expect(screen.queryByText('SINV-099')).not.toBeInTheDocument();
+
+    getListMock.mockResolvedValueOnce({
+      rows: [
+        {
+          name: 'SINV-099',
+          doctype: 'Sales Invoice',
+          customer_name: 'Fresh Customer',
+          posting_date: '2026-03-10',
+          status: 'Draft',
+          docstatus: 0,
+        },
+        {
+          name: 'SINV-001',
+          doctype: 'Sales Invoice',
+          customer_name: 'Acme Corp',
+          posting_date: '2026-02-15',
+          status: 'Unpaid',
+          docstatus: 1,
+        },
+      ],
+      keys: ['name', 'customer_name', 'posting_date', 'status', 'docstatus'],
+      totalCount: 2,
+      hasMore: false,
+    });
+
+    EventBus.emit('doc:saved', {
+      doctype: 'Sales Invoice',
+      name: 'SINV-099',
+      doc: { name: 'SINV-099', doctype: 'Sales Invoice' },
+    });
+
+    expect(await screen.findByText('SINV-099')).toBeInTheDocument();
+    expect(screen.getByText('Fresh Customer')).toBeInTheDocument();
+    expect(screen.getByText('2 records')).toBeInTheDocument();
   });
 });
