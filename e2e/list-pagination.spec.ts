@@ -12,7 +12,7 @@ test('list pagination advances past page 1 with real in_list_view columns', asyn
   await page.getByPlaceholder('Enter your username').fill('Administrator');
   await page.getByPlaceholder('••••••••').fill('admin');
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).toHaveURL(/\/workspace\//, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/my-day/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: /search documents/i })).toBeVisible({ timeout: 15_000 });
 
   await page.goto('/doctype/DocType');

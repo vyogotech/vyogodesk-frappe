@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { server } from '../test/msw/server';
-import { createFrappeApp } from '../index';
+import { createFrappeApp, unmountFrappeApp } from '../index';
 import { defineExtension, useShellConfig } from '../sdk';
 import { ShellRegistry } from '../core/registry/ShellRegistry';
 import { __resetRuntimeConfigCache, getRuntimeConfig } from '../lib/api/config';
@@ -19,10 +19,14 @@ describe('createFrappeApp', () => {
     return el;
   }
 
-  afterEach(() => {
-    for (const el of createdRoots.splice(0)) {
-      el.remove();
-    }
+  afterEach(async () => {
+    await act(async () => {
+      for (const el of createdRoots.splice(0)) {
+        unmountFrappeApp(el);
+        el.remove();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     ShellRegistry.clear();
     __resetRuntimeConfigCache();
     __resetFrappeForTests();
@@ -34,6 +38,9 @@ describe('createFrappeApp', () => {
   it('applies runtime config, installs bundled extensions with allowShell: true, and mounts into rootElement', async () => {
     server.use(
       http.get('*/config.json', () => HttpResponse.json({}, { status: 404 })),
+      http.get('https://api.example.com/api/method/frappe.auth.get_logged_user', () =>
+        HttpResponse.json({ message: 'Guest' })
+      ),
       http.post('https://api.example.com/api/method/frappe.auth.get_logged_user', () =>
         HttpResponse.json({ message: 'Guest' })
       )
@@ -104,7 +111,10 @@ describe('createFrappeApp', () => {
 
   it('mounts safely with default options ({}) and is idempotent on the same rootElement', async () => {
     server.use(
-      http.get('*/config.json', () => HttpResponse.json({}, { status: 404 }))
+      http.get('*/config.json', () => HttpResponse.json({}, { status: 404 })),
+      http.get('*/api/method/frappe.auth.get_logged_user', () =>
+        HttpResponse.json({ message: 'Guest' })
+      )
     );
 
     const rootElement = createContainer();
