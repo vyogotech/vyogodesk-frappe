@@ -10,6 +10,7 @@ import { FormRegistry } from '../../core/registry/FormRegistry';
 import type { FormState } from '../../store/formStore';
 import { getChildRowCdn } from '../scripts/scriptContext';
 import { evaluateDeskScript } from './bootLoader';
+import { deskExtendCscript } from './deskGlobals';
 import {
   attachJqMethods,
   clearDoctypeHandlers,
@@ -61,10 +62,15 @@ export interface DeskFrmFieldProxy {
 export interface DeskFrmAdapter extends ActiveFrmHandle {
   script_manager: {
     frm: DeskFrmAdapter;
+    make: (ControllerClass: new (opts: { frm: DeskFrmAdapter }) => unknown) => void;
     setup: () => void;
     trigger: (eventName: string, doctype?: string, name?: string) => Promise<void>;
+    has_handler: (eventName: string) => boolean;
+    has_handlers: (eventName: string, doctype?: string) => boolean;
+    copy_from_first_row: (parentfield: string, currentRow: Record<string, unknown>, fieldnames: string | string[]) => void;
     validate_and_trigger_fetch?: () => void;
   };
+  selected_doc?: Record<string, unknown>;
   fields: DocField[];
   fields_dict: Record<string, DeskFrmFieldProxy>;
   docstatus: number;
@@ -132,6 +138,7 @@ export interface DeskFrmAdapter extends ActiveFrmHandle {
   save: (saveAction?: string) => Promise<void>;
   savesubmitted: () => Promise<void>;
   reload_doc: () => Promise<void>;
+  refresh: (docname?: string) => Promise<void>;
   refresh_header: () => void;
   get_perm: (permlevel?: number, accessType?: string) => boolean;
   has_perm: (ptype: string) => boolean;
@@ -181,6 +188,13 @@ export function createDeskFrmAdapter(
   const tableFieldMetas = (meta.fields ?? []).filter(
     (f) => f.fieldtype === 'Table' || f.fieldtype === 'Table MultiSelect',
   );
+
+  // Desk always guarantees child table arrays exist on `frm.doc` (even for prefilled/mapped docs).
+  for (const tf of tableFieldMetas) {
+    if (!Array.isArray(workingDoc[tf.fieldname])) {
+      workingDoc[tf.fieldname] = [];
+    }
+  }
 
   function syncLocalsReferences(): void {
     const dt = meta.name;
@@ -266,8 +280,32 @@ export function createDeskFrmAdapter(
 
   const fieldsDict: Record<string, DeskFrmFieldProxy> = {};
 
+  function applyQueryOverride(fieldname: string, queryResolver: unknown): void {
+    if (typeof queryResolver === 'function') {
+      try {
+        const result = (queryResolver as (doc: Record<string, unknown>) => unknown)(workingDoc);
+        if (result && typeof result === 'object' && 'filters' in result) {
+          controller.set_df_property(
+            fieldname as never,
+            'link_filters' as keyof DocField,
+            (result as { filters: unknown }).filters as never,
+          );
+        }
+      } catch {
+        // Query callback may depend on fields not yet populated
+      }
+    } else if (queryResolver && typeof queryResolver === 'object' && 'filters' in queryResolver) {
+      controller.set_df_property(
+        fieldname as never,
+        'link_filters' as keyof DocField,
+        (queryResolver as { filters: unknown }).filters as never,
+      );
+    }
+  }
+
   function buildFieldsDict(): void {
     for (const df of meta.fields ?? []) {
+      let queryFn: ((...args: unknown[]) => unknown) | undefined;
       const proxy: DeskFrmFieldProxy = {
         df,
         $wrapper: createNoopJqWrapper(),
@@ -277,6 +315,15 @@ export function createDeskFrmAdapter(
         set_value: (val: unknown) => adapter.set_value(df.fieldname, val),
         refresh: () => flushToStore(),
         set_query: (query: unknown) => adapter.set_query(df.fieldname, query),
+        get get_query() {
+          return queryFn;
+        },
+        set get_query(val: ((...args: unknown[]) => unknown) | undefined) {
+          queryFn = val;
+          if (val !== undefined) {
+            applyQueryOverride(df.fieldname, val);
+          }
+        },
       };
 
       if ((df.fieldtype === 'Table' || df.fieldtype === 'Table MultiSelect') && df.options) {
@@ -290,12 +337,23 @@ export function createDeskFrmAdapter(
             $wrapper: createNoopJqWrapper(),
           };
         }
+        const getOrCreateChildField = (fn: string): DeskGridFieldProxy => {
+          if (!childFieldMap[fn]) {
+            // Some ERPNext DocType scripts assign `grid.get_field("optional_field").get_query = ...`
+            // unconditionally even when that field isn't on the child DocType schema.
+            childFieldMap[fn] = {
+              df: { fieldname: fn, fieldtype: 'Data' },
+              $wrapper: createNoopJqWrapper(),
+            };
+          }
+          return childFieldMap[fn];
+        };
         const gridProxy: DeskGridProxy = {
           df,
           meta: childMeta,
           docfields: childMeta?.fields ?? [],
           fields_map: childFieldMap,
-          get_field: (fn: string) => childFieldMap[fn],
+          get_field: getOrCreateChildField,
           get_selected_children: () => [],
           refresh: () => flushToStore(),
           reset_grid: () => flushToStore(),
@@ -324,7 +382,7 @@ export function createDeskFrmAdapter(
           },
         };
         proxy.grid = gridProxy;
-        proxy.get_field = (fn: string) => childFieldMap[fn];
+        proxy.get_field = getOrCreateChildField;
       }
 
       fieldsDict[df.fieldname] = proxy;
@@ -411,6 +469,8 @@ export function createDeskFrmAdapter(
     if (activeTriggers.has(triggerKey)) return;
     activeTriggers.add(triggerKey);
     setActiveDeskFrm(adapter);
+    adapter.selected_doc =
+      cdt === meta.name ? workingDoc : findRow(cdt, cdn)?.row ?? locals[cdt]?.[cdn];
 
     try {
       const promises: Promise<unknown>[] = [];
@@ -428,16 +488,23 @@ export function createDeskFrmAdapter(
         }
       }
 
-      // 2. Old-style controller / cscript handlers (`extend_cscript`)
-      const cscriptFn = adapter.cscript[eventName];
-      if (typeof cscriptFn === 'function') {
-        try {
-          const result = (cscriptFn as (...args: unknown[]) => unknown).call(adapter.cscript, workingDoc, cdt, cdn);
-          if (result && typeof (result as Promise<unknown>).then === 'function') {
-            promises.push(result as Promise<unknown>);
+      // 2. Old-style controller / cscript handlers (`extend_cscript` / `script_manager.make`)
+      for (const fnKey of [eventName, `custom_${eventName}`]) {
+        const cscriptFn = adapter.cscript[fnKey];
+        if (typeof cscriptFn === 'function') {
+          try {
+            const result = (cscriptFn as (...args: unknown[]) => unknown).call(
+              adapter.cscript,
+              workingDoc,
+              cdt,
+              cdn,
+            );
+            if (result && typeof (result as Promise<unknown>).then === 'function') {
+              promises.push(result as Promise<unknown>);
+            }
+          } catch (err) {
+            console.warn(`[DeskRuntime] cscript.${fnKey} (${cdt}) failed:`, err);
           }
-        } catch (err) {
-          console.warn(`[DeskRuntime] cscript.${eventName} (${cdt}) failed:`, err);
         }
       }
 
@@ -511,6 +578,11 @@ export function createDeskFrmAdapter(
       get frm() {
         return adapter;
       },
+      make(ControllerClass) {
+        if (typeof ControllerClass !== 'function') return;
+        const instance = new ControllerClass({ frm: adapter });
+        adapter.cscript = deskExtendCscript(adapter.cscript, instance);
+      },
       setup() {
         if (adapter.__isalreadysetup) return;
         adapter.__isalreadysetup = true;
@@ -526,6 +598,32 @@ export function createDeskFrmAdapter(
         void triggerHandlers('setup', meta.name, adapter.docname);
       },
       trigger: triggerHandlers,
+      has_handler(eventName: string) {
+        return frappe.ui.form.get_handlers(meta.name, eventName).length > 0;
+      },
+      has_handlers(eventName: string, doctypeArg?: string) {
+        const dt = doctypeArg ?? meta.name;
+        return (
+          frappe.ui.form.get_handlers(dt, eventName).length > 0 ||
+          typeof adapter.cscript[eventName] === 'function' ||
+          typeof adapter.cscript[`custom_${eventName}`] === 'function'
+        );
+      },
+      copy_from_first_row(parentfield: string, currentRow: Record<string, unknown>, fieldnames: string | string[]) {
+        const rows = workingDoc[parentfield];
+        if (!Array.isArray(rows) || rows.length <= 1 || rows[0] === currentRow) return;
+        const firstRow = rows[0] as Record<string, unknown>;
+        const list = Array.isArray(fieldnames) ? fieldnames : [fieldnames];
+        const cdt = String(currentRow.doctype ?? '');
+        const cdn = String(currentRow.name ?? '');
+        for (const fn of list) {
+          if (cdt && cdn) {
+            void frappe.model.set_value(cdt, cdn, fn, firstRow[fn]);
+          } else {
+            currentRow[fn] = firstRow[fn];
+          }
+        }
+      },
     },
 
     page: {
@@ -716,26 +814,8 @@ export function createDeskFrmAdapter(
         fp.get_query = typeof queryResolver === 'function'
           ? (queryResolver as (...args: unknown[]) => unknown)
           : () => queryResolver;
-      }
-      if (typeof queryResolver === 'function') {
-        try {
-          const result = (queryResolver as (doc: Record<string, unknown>) => unknown)(workingDoc);
-          if (result && typeof result === 'object' && 'filters' in result) {
-            controller.set_df_property(
-              fieldname as never,
-              'link_filters' as keyof DocField,
-              (result as { filters: unknown }).filters as never,
-            );
-          }
-        } catch {
-          // Query callback may depend on fields not yet populated
-        }
-      } else if (queryResolver && typeof queryResolver === 'object' && 'filters' in queryResolver) {
-        controller.set_df_property(
-          fieldname as never,
-          'link_filters' as keyof DocField,
-          (queryResolver as { filters: unknown }).filters as never,
-        );
+      } else {
+        applyQueryOverride(fieldname, queryResolver);
       }
     },
 
@@ -797,6 +877,11 @@ export function createDeskFrmAdapter(
 
     async reload_doc() {
       await controller.reload();
+    },
+
+    async refresh() {
+      flushToStore(dirtyExplicitlyCalled ? true : undefined);
+      await triggerHandlers('refresh', meta.name, adapter.docname);
     },
 
     refresh_field(fieldname: string, cdn?: string, _parentfield?: string) {

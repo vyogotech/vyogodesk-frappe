@@ -319,6 +319,10 @@ export function createNewDocument(doctype: string, meta: DocTypeMeta): Document 
         __unsaved: 1,
     };
     for (const field of meta.fields) {
+        if (field.fieldtype === 'Table' || field.fieldtype === 'Table MultiSelect') {
+            doc[field.fieldname] = [];
+            continue;
+        }
         if (field.default !== undefined && field.default !== null && field.default !== '') {
             doc[field.fieldname] = parseFieldDefault(field);
         } else if (

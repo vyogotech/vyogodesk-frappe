@@ -734,6 +734,7 @@ export function getOrCreateFrappeRuntime(
       user: { name: getScriptSessionUser(), full_name: getScriptSessionUser(), roles: [], defaults: {} },
       sysdefaults: {},
       versions: {},
+      docs: [],
       __messages: {},
     },
     sys_defaults: {},
@@ -1480,6 +1481,11 @@ export function applyBootPayload(boot: DeskBootPayload): void {
   frappe.boot = {
     ...frappe.boot,
     ...boot,
+    docs: Array.isArray(boot.docs)
+      ? boot.docs
+      : Array.isArray(frappe.boot.docs)
+        ? frappe.boot.docs
+        : [],
   };
   if (boot.sysdefaults && typeof boot.sysdefaults === 'object') {
     Object.assign(frappe.sys_defaults, boot.sysdefaults);
@@ -1517,7 +1523,12 @@ export function resetFrappeRuntimeState(): void {
   curListShim = null;
 
   if (singletonFrappe) {
-    singletonFrappe.boot = { user: { name: 'Administrator', roles: [], defaults: {} }, sysdefaults: {}, versions: {} };
+    singletonFrappe.boot = {
+      user: { name: 'Administrator', roles: [], defaults: {} },
+      sysdefaults: {},
+      versions: {},
+      docs: [],
+    };
     singletonFrappe.sys_defaults = {};
     singletonFrappe.user_defaults = {};
     singletonFrappe._messages = {};

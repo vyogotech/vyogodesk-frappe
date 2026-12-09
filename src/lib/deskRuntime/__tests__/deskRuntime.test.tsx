@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { createFormStore } from '../../../store/formStore';
-import { createFormController } from '../../../controllers/FormController';
+import { createFormController, createNewDocument } from '../../../controllers/FormController';
 import { createFrappeClient } from '../../api/client';
 import type { DocTypeMeta, Document } from '../../../core/types';
 import { DeskDialogHost } from '../../../components/DeskDialogHost';
@@ -337,6 +337,126 @@ describe('deskRuntime core', () => {
       secondAdapter.script_manager.setup();
       expect(frappe.ui.form.get_handlers('Sales Invoice', 'customer').length).toBe(1);
       secondAdapter.dispose();
+    });
+
+    it('supports cur_frm.script_manager.make(), boot.docs default, Table=[] init, get_query setter, and frm.refresh()', async () => {
+      ensureDeskRuntimeInstalled();
+      const frappe = getOrCreateFrappeRuntime();
+      // erpnext.bundle.js reads frappe.boot.docs.filter(...) before /app boot hydration
+      expect(Array.isArray(frappe.boot.docs)).toBe(true);
+
+      mockCall.mockImplementation(async (method: string) => {
+        if (method === 'erpnext.accounts.party.get_party_details') {
+          return {
+            credit_to: 'Creditors - vyg',
+            due_date: '2026-12-31',
+            currency: 'INR',
+          };
+        }
+        return {};
+      });
+
+      const purchaseMeta: DocTypeMeta = {
+        name: 'Purchase Invoice',
+        module: 'Accounts',
+        fields: [
+          { fieldname: 'company', fieldtype: 'Link', options: 'Company', label: 'Company' },
+          { fieldname: 'supplier', fieldtype: 'Link', options: 'Supplier', label: 'Supplier' },
+          { fieldname: 'credit_to', fieldtype: 'Link', options: 'Account', label: 'Credit To', reqd: true },
+          { fieldname: 'due_date', fieldtype: 'Date', label: 'Due Date' },
+          { fieldname: 'currency', fieldtype: 'Link', options: 'Currency', label: 'Currency' },
+          { fieldname: 'items', fieldtype: 'Table', options: 'Purchase Invoice Item', label: 'Items' },
+          { fieldname: 'payment_schedule', fieldtype: 'Table', options: 'Payment Schedule', label: 'Payment Schedule' },
+        ],
+        __js: `
+          window._piTestCtrl = class PurchaseInvoiceCtrl extends frappe.ui.form.Controller {
+            setup() {
+              // Ensure missing optional child fields don't crash setup()
+              this.frm.fields_dict["items"].grid.get_field("discount_account").get_query = function () {
+                return { filters: { is_group: 0 } };
+              };
+            }
+            supplier() {
+              const frm = this.frm;
+              // Table fields must already be arrays on new docs (matches ERPNext TransactionController)
+              if (!Array.isArray(frm.doc.items) || !Array.isArray(frm.doc.payment_schedule)) {
+                throw new Error("Expected Table fields to be initialized as arrays");
+              }
+              frappe.call({
+                method: "erpnext.accounts.party.get_party_details",
+                args: { party: frm.doc.supplier, company: frm.doc.company },
+                callback: (r) => {
+                  if (r.message) {
+                    frappe.run_serially([
+                      () => frm.set_value(r.message),
+                      () => frm.refresh(),
+                    ]);
+                  }
+                },
+              });
+            }
+            due_date(doc) {
+              if (doc.payment_schedule.length === 1) {
+                doc.payment_schedule[0].due_date = doc.due_date;
+              }
+            }
+          };
+          cur_frm.script_manager.make(window._piTestCtrl);
+          cur_frm.fields_dict["credit_to"].get_query = function (doc) {
+            return { filters: { account_type: "Payable", company: doc.company } };
+          };
+          frappe.ui.form.on("Purchase Invoice", {
+            refresh(frm) {
+              frm.doc._refreshed_after_party = true;
+            },
+          });
+        `,
+      };
+
+      const itemChildMeta: DocTypeMeta = {
+        name: 'Purchase Invoice Item',
+        module: 'Accounts',
+        fields: [{ fieldname: 'item_code', fieldtype: 'Link', options: 'Item' }],
+      };
+
+      const initialDoc = createNewDocument('Purchase Invoice', purchaseMeta);
+      initialDoc.company = 'vyogo tech';
+      expect(initialDoc.items).toEqual([]);
+      expect(initialDoc.payment_schedule).toEqual([]);
+
+      const store = createFormStore(initialDoc);
+      store.getState().setMetaBundle({ 'Purchase Invoice Item': itemChildMeta }, {});
+      const client = createFrappeClient('http://localhost');
+      const controller = createFormController(store, purchaseMeta, true, client);
+      const adapter = createDeskFrmAdapter(controller, store);
+      controller.attachDeskAdapter(adapter);
+
+      const warnings: unknown[][] = [];
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation((...args) => {
+        warnings.push(args);
+      });
+
+      adapter.script_manager.setup();
+      await adapter.runLifecycleEvent('onload');
+      await adapter.runLifecycleEvent('refresh');
+
+      // Direct fields_dict["credit_to"].get_query assignment propagated link_filters
+      expect(store.getState().overrides.get('credit_to')?.link_filters).toEqual({
+        account_type: 'Payable',
+        company: 'vyogo tech',
+      });
+
+      await controller.set_value('supplier', 'Apex Hardware India');
+      await waitFor(() => {
+        expect(store.getState().draft.credit_to).toBe('Creditors - vyg');
+        expect(store.getState().draft.due_date).toBe('2026-12-31');
+        expect(store.getState().draft.currency).toBe('INR');
+        expect(store.getState().draft._refreshed_after_party).toBe(true);
+      });
+
+      expect(warnings).toEqual([]);
+      warnSpy.mockRestore();
+      adapter.dispose();
     });
   });
 
