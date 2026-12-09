@@ -629,6 +629,104 @@ describe('deskRuntime core', () => {
       });
     });
 
+    it('handles array-form MultiSelectDialog setters (e.g. Sales Order -> Get Items From -> Quotation)', async () => {
+      ensureDeskRuntimeInstalled();
+      const frappe = getOrCreateFrappeRuntime();
+
+      mockGetMeta.mockResolvedValueOnce({
+        meta: {
+          name: 'Quotation',
+          module: 'Selling',
+          fields: [
+            { fieldname: 'party_name', fieldtype: 'Dynamic Link', label: 'Party', options: 'quotation_to' },
+            { fieldname: 'transaction_date', fieldtype: 'Date', label: 'Date' },
+            { fieldname: 'status', fieldtype: 'Select', label: 'Status' },
+          ],
+        },
+        childMetas: {},
+        docperms: [],
+      });
+      mockGetList.mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'SAL-QTN-2026-00001',
+            party_name: 'Acme Corp',
+            transaction_date: '2026-12-01',
+            status: 'Open',
+          },
+        ],
+        keys: ['name', 'party_name', 'transaction_date', 'status'],
+        totalCount: 1,
+        hasMore: false,
+      });
+
+      const received: Array<{ selections: string[]; args?: Record<string, unknown> }> = [];
+      render(<DeskDialogHost />);
+
+      const dlgRef: { current: { dialog: { hide: () => void; fields_dict: Record<string, { get_value: () => unknown }> } } | null } = {
+        current: null,
+      };
+      act(() => {
+        dlgRef.current = new frappe.ui.form.MultiSelectDialog({
+          doctype: 'Quotation',
+          setters: [
+            {
+              label: 'Customer',
+              fieldname: 'party_name',
+              fieldtype: 'Link',
+              options: 'Customer',
+              default: 'Acme Corp',
+            },
+          ],
+          get_query: () => ({
+            filters: {
+              company: 'vyogo tech',
+              docstatus: 1,
+              status: ['not in', ['Lost', 'Ordered']],
+            },
+          }),
+          allow_child_item_selection: true,
+          child_fieldname: 'items',
+          action(selections, args) {
+            received.push({ selections, args });
+            dlgRef.current?.dialog.hide();
+          },
+        }) as unknown as { dialog: { hide: () => void; fields_dict: Record<string, { get_value: () => unknown }> } };
+      });
+
+      expect(await screen.findByText('Select Quotation')).toBeTruthy();
+      expect(await screen.findByText('SAL-QTN-2026-00001')).toBeTruthy();
+      // Must NOT treat array index "0" as a fieldname or render "[object Object]"
+      expect(screen.queryByText('[object Object]')).toBeNull();
+      expect(dlgRef.current?.dialog.fields_dict.party_name?.get_value()).toBe('Acme Corp');
+
+      expect(mockGetList).toHaveBeenCalledWith(
+        expect.objectContaining({
+          doctype: 'Quotation',
+          fields: expect.arrayContaining(['name', 'party_name']),
+          filters: expect.arrayContaining([
+            ['company', '=', 'vyogo tech'],
+            ['docstatus', '=', 1],
+            ['party_name', '=', 'Acme Corp'],
+          ]),
+        }),
+      );
+      const queriedFields = (mockGetList.mock.calls[0]?.[0] as { fields?: string[] })?.fields ?? [];
+      expect(queriedFields).not.toContain('0');
+
+      fireEvent.click(screen.getByText('SAL-QTN-2026-00001'));
+      fireEvent.click(screen.getByRole('button', { name: 'Get Items' }));
+
+      await waitFor(() => {
+        expect(received).toEqual([
+          {
+            selections: ['SAL-QTN-2026-00001'],
+            args: { party_name: 'Acme Corp' },
+          },
+        ]);
+      });
+    });
+
     it('supports Create -> Payment flow (frm.page.*, frappe.model.sync cross-doctype staging, open_mapped_doc)', async () => {
       ensureDeskRuntimeInstalled();
       const frappe = getOrCreateFrappeRuntime();
