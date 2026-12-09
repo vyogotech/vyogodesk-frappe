@@ -4,10 +4,35 @@
 // same-origin embed, or a value obtained out-of-band), not because this deployment currently has
 // a way to fetch one itself.
 
-let currentToken: string | null = null;
+const CSRF_STORAGE_KEY = 'vyogo_frappe_csrf_token';
+
+function readStoredCsrfToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage?.getItem(CSRF_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredCsrfToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.sessionStorage?.setItem(CSRF_STORAGE_KEY, token);
+    } else {
+      window.sessionStorage?.removeItem(CSRF_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+let currentToken: string | null = readStoredCsrfToken();
 
 export function setCsrfToken(token: string | null): void {
   currentToken = token;
+  writeStoredCsrfToken(token);
 }
 
 export function getCsrfToken(): string | null {

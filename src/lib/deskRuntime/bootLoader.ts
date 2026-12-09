@@ -9,6 +9,7 @@
 
 import { ShellRegistry } from '../../core/registry/ShellRegistry';
 import { getFrappeClient } from '../api/client';
+import { getCsrfToken } from '../api/csrf';
 import { getFrappeApp } from '../frappe';
 import {
   applyBootPayload,
@@ -19,11 +20,14 @@ import {
   type HandlerSource,
 } from './frappeGlobal';
 import { deskDialogStore } from './dialogBridge';
+import { deskMultiSelectStore } from './multiSelectDialogBridge';
 
 const loadedBundleUrls = new Set<string>();
 const failedBundleUrls = new Set<string>();
 let bootInitializePromise: Promise<void> | null = null;
 let runtimeBootstrapped = false;
+let cachedAppHtml: string | null = null;
+let csrfFetchPromise: Promise<string | null> | null = null;
 
 export function isDeskRuntimeEnabled(): boolean {
   return ShellRegistry.getConfig().deskRuntime !== false;
@@ -235,11 +239,13 @@ async function hydrateFallbackBoot(): Promise<void> {
     const client = getFrappeClient();
     const sysDefaults = await client.call<Record<string, unknown>>('frappe.client.get_value', {
       doctype: 'System Settings',
+      filters: 'System Settings',
       fieldname: ['currency_precision', 'float_precision', 'date_format', 'time_format', 'number_format'],
     }).catch(() => undefined);
 
     const globalDefaults = await client.call<Record<string, unknown>>('frappe.client.get_value', {
       doctype: 'Global Defaults',
+      filters: 'Global Defaults',
       fieldname: ['default_company', 'default_currency', 'country'],
     }).catch(() => undefined);
 
@@ -252,6 +258,45 @@ async function hydrateFallbackBoot(): Promise<void> {
   } catch {
     // Optional metadata
   }
+}
+
+/**
+ * Fetches `/app` once (reused by `initializeDeskRuntime`) to hydrate `X-Frappe-CSRF-Token`
+ * whenever an authenticated session reloads without a cached token in memory/sessionStorage.
+ */
+export async function ensureDeskCsrfToken(): Promise<string | null> {
+  const existing = getCsrfToken();
+  if (existing) return existing;
+  if (csrfFetchPromise) return csrfFetchPromise;
+
+  csrfFetchPromise = (async () => {
+    try {
+      const appUrl = `${getBaseOrigin()}/app`;
+      const res = await fetch(appUrl, {
+        credentials: 'include',
+        headers: { Accept: 'text/html' },
+      });
+      if (!res.ok) return null;
+      const html = await res.text();
+      cachedAppHtml = html;
+      const csrfMatch = /frappe\.csrf_token\s*=\s*["']([^"']+)["']/.exec(html);
+      if (csrfMatch?.[1]) {
+        try {
+          getFrappeClient().setCsrfToken(csrfMatch[1]);
+        } catch {
+          // FrappeClient may not be initialized in isolated unit tests
+        }
+        return csrfMatch[1];
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      csrfFetchPromise = null;
+    }
+  })();
+
+  return csrfFetchPromise;
 }
 
 export function ensureDeskRuntimeInstalled(): void {
@@ -271,14 +316,21 @@ export async function initializeDeskRuntime(): Promise<void> {
     let gotBootFromApp = false;
 
     try {
-      const appUrl = `${getBaseOrigin()}/app`;
-      const res = await fetch(appUrl, {
-        credentials: 'include',
-        headers: { Accept: 'text/html' },
-      });
+      let html = cachedAppHtml;
+      cachedAppHtml = null;
 
-      if (res.ok) {
-        const html = await res.text();
+      if (!html) {
+        const appUrl = `${getBaseOrigin()}/app`;
+        const res = await fetch(appUrl, {
+          credentials: 'include',
+          headers: { Accept: 'text/html' },
+        });
+        if (res.ok) {
+          html = await res.text();
+        }
+      }
+
+      if (html) {
         const csrfMatch = /frappe\.csrf_token\s*=\s*["']([^"']+)["']/.exec(html);
         if (csrfMatch) {
           try {
@@ -325,6 +377,9 @@ export function resetDeskRuntime(): void {
   failedBundleUrls.clear();
   bootInitializePromise = null;
   runtimeBootstrapped = false;
+  cachedAppHtml = null;
+  csrfFetchPromise = null;
   deskDialogStore.resetAll();
+  deskMultiSelectStore.resetAll();
   resetFrappeRuntimeState();
 }

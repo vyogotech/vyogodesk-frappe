@@ -134,4 +134,58 @@ describe('fetchWorkspaces sidebar resolution across Frappe versions', () => {
       items: [{ kind: 'link', label: 'Sales Order', route: '/doctype/Sales Order' }],
     });
   });
+
+  it('resolves Workspace content number_card and chart labels to real DocType names via child tables', async () => {
+    mockCall.mockImplementation(async (_method: string, args: { doctype: string }) => {
+      if (args.doctype === 'Workspace') {
+        return [{ name: 'Leaves', title: 'Leaves', module: 'HR', parent_page: '', public: 1 }];
+      }
+      return [];
+    });
+
+    mockGetDoc.mockResolvedValue({
+      doc: {
+        name: 'Leaves',
+        module: 'HR',
+        content: JSON.stringify([
+          { id: 'nc1', type: 'number_card', data: { number_card_name: 'Employees on leave today', col: 4 } },
+          { id: 'ch1', type: 'chart', data: { chart_name: 'Monthly Attendance', col: 12 } },
+        ]),
+        number_cards: [
+          {
+            label: 'Employees on leave today',
+            number_card_name: 'Number of Employees on Leave (Today)',
+          },
+        ],
+        charts: [
+          {
+            label: 'Monthly Attendance',
+            chart_name: 'Attendance Count',
+          },
+        ],
+      },
+    });
+
+    const workspaces = await fetchWorkspaces();
+    expect(workspaces[0].widgets).toEqual([
+      {
+        id: 'nc1',
+        type: 'number_card',
+        data: {
+          number_card_name: 'Number of Employees on Leave (Today)',
+          label: 'Employees on leave today',
+          col: 4,
+        },
+      },
+      {
+        id: 'ch1',
+        type: 'chart',
+        data: {
+          chart_name: 'Attendance Count',
+          label: 'Monthly Attendance',
+          col: 12,
+        },
+      },
+    ]);
+  });
 });

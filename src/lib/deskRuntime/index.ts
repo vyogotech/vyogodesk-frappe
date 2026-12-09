@@ -7,6 +7,7 @@ export { deskExtendCscript, deskMoment, installDeskGlobals, roundNumber } from '
 export {
   applyBootPayload,
   clearDoctypeHandlers,
+  clearPendingMappedDoc,
   consumePendingMappedDoc,
   getActiveDeskFrm,
   getLocalsStore,
@@ -26,6 +27,7 @@ export {
 } from './frappeGlobal';
 export {
   awaitDeskRuntimeIfBooting,
+  ensureDeskCsrfToken,
   ensureDeskRuntimeInstalled,
   evaluateDeskScript,
   extractAppBundleUrlsFromAppHtml,
@@ -36,6 +38,11 @@ export {
   resetDeskRuntime,
 } from './bootLoader';
 export {
+  createDeskListViewProxy,
+  type CreateDeskListViewProxyOptions,
+  type DeskListViewProxy,
+} from './listViewAdapter';
+export {
   createDeskDialog,
   deskDialogStore,
   type DeskDialogFieldDef,
@@ -43,4 +50,11 @@ export {
   type DeskDialogOptions,
   type DeskDialogSnapshot,
 } from './dialogBridge';
+export {
+  createDeskMultiSelectDialog,
+  deskMultiSelectStore,
+  type DeskMultiSelectDialogInstance,
+  type DeskMultiSelectDialogOptions,
+  type DeskMultiSelectDialogSnapshot,
+} from './multiSelectDialogBridge';
 export { createDeskFrmAdapter, type DeskFrmAdapter } from './frmAdapter';

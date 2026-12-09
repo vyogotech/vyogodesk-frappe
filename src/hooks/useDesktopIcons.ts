@@ -63,24 +63,71 @@ function writePinnedIds(ids: string[]): void {
   }
 }
 
-function normalizeAppRoute(route: string | undefined, workspaces: readonly Workspace[]): {
+interface ModuleDefRow {
+  name: string;
+  app_name?: string;
+}
+
+interface NormalizeAppRouteOptions {
+  appName?: string;
+  appModules?: ReadonlyMap<string, ReadonlySet<string>>;
+  iconRecords?: readonly FrappeDesktopIconRecord[];
+}
+
+function normalizeAppRoute(
+  route: string | undefined,
+  workspaces: readonly Workspace[],
+  options?: NormalizeAppRouteOptions
+): {
   route: string;
   external: boolean;
   workspaceName?: string;
 } {
+  const resolveAppFallbackWorkspace = (): Workspace | undefined => {
+    const appKey = options?.appName?.trim().toLowerCase();
+    if (!appKey) return undefined;
+
+    // 1. Check Desktop Icons explicitly tagged with this app that point to a permitted workspace
+    if (options?.iconRecords?.length) {
+      for (const rec of options.iconRecords) {
+        if (rec.hidden || rec.icon_type === 'Folder' || rec.icon_type === 'App') continue;
+        if ((rec.app || '').trim().toLowerCase() !== appKey) continue;
+        const resolved = resolveDesktopIconRoute(rec, workspaces);
+        if (resolved.workspaceName) {
+          const ws = workspaces.find((w) => w.name === resolved.workspaceName);
+          if (ws) return ws;
+        }
+      }
+    }
+
+    // 2. Match any Workspace whose `module` belongs to this app via Frappe `Module Def`
+    const modulesForApp = options?.appModules?.get(appKey);
+    if (modulesForApp && modulesForApp.size > 0) {
+      const byModule = workspaces.find(
+        (w) => w.module && modulesForApp.has(w.module.trim().toLowerCase())
+      );
+      if (byModule) return byModule;
+    }
+
+    return undefined;
+  };
+
   if (!route || !route.trim()) {
-    const home = workspaces.find((w) => w.name === 'Home') ?? workspaces[0];
+    const targetWs =
+      resolveAppFallbackWorkspace() ??
+      workspaces.find((w) => w.name === 'Home') ??
+      workspaces[0];
     return {
-      route: home ? `/workspace/${encodeURIComponent(home.name)}` : '/',
+      route: targetWs ? `/workspace/${encodeURIComponent(targetWs.name)}` : '/',
       external: false,
-      workspaceName: home?.name,
+      workspaceName: targetWs?.name,
     };
   }
   const trimmed = route.trim();
   if (/^https?:\/\//i.test(trimmed)) {
     return { route: trimmed, external: true };
   }
-  // Map Frappe Desk routes (`/desk/home`, `/app/accounting`, `/desk`) into Vyogo Desk SPA routes
+  // Map Frappe Desk routes (`/desk/home`, `/app/accounting`, `/desk/people`, `/desk`) into Vyogo Desk SPA routes
   const deskMatch = trimmed.match(/^\/(?:desk|app)(?:\/(.+))?$/i);
   if (deskMatch) {
     const slug = (deskMatch[1] || 'home').replace(/\/+$/, '').toLowerCase();
@@ -97,6 +144,14 @@ function normalizeAppRoute(route: string | undefined, workspaces: readonly Works
         workspaceName: matchedWs.name,
       };
     }
+    const appWs = resolveAppFallbackWorkspace();
+    if (appWs) {
+      return {
+        route: `/workspace/${encodeURIComponent(appWs.name)}`,
+        external: false,
+        workspaceName: appWs.name,
+      };
+    }
     const home = workspaces.find((w) => w.name === 'Home') ?? workspaces[0];
     return {
       route: home ? `/workspace/${encodeURIComponent(home.name)}` : '/',
@@ -104,7 +159,7 @@ function normalizeAppRoute(route: string | undefined, workspaces: readonly Works
       workspaceName: home?.name,
     };
   }
-  // Other first-party Frappe web apps mounted on the same host (e.g. `/crm`, `/helpdesk`, `/insights`)
+  // Other first-party Frappe web apps mounted on the same host (e.g. `/hrms`, `/crm`, `/helpdesk`, `/insights`)
   return { route: trimmed, external: true };
 }
 
@@ -156,10 +211,15 @@ export function resolveDesktopIconRoute(
 export function buildDesktopTiles(
   apps: readonly FrappeInstalledApp[],
   iconRecords: readonly FrappeDesktopIconRecord[],
-  workspaces: readonly Workspace[]
+  workspaces: readonly Workspace[],
+  appModules?: ReadonlyMap<string, ReadonlySet<string>>
 ): { appTiles: DesktopTile[]; iconTiles: DesktopTile[] } {
   const appTiles: DesktopTile[] = apps.map((app) => {
-    const target = normalizeAppRoute(app.route, workspaces);
+    const target = normalizeAppRoute(app.route, workspaces, {
+      appName: app.name,
+      appModules,
+      iconRecords,
+    });
     return {
       id: `app:${app.name}`,
       label: app.title || app.name,
@@ -256,6 +316,7 @@ export function useDesktopIcons() {
   const { workspaces, isLoading: workspacesLoading } = useWorkspaces();
   const [apps, setApps] = useState<FrappeInstalledApp[]>([]);
   const [iconRecords, setIconRecords] = useState<FrappeDesktopIconRecord[]>([]);
+  const [moduleDefs, setModuleDefs] = useState<ModuleDefRow[]>([]);
   const [isLoadingMeta, setIsLoadingMeta] = useState(true);
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedIds());
 
@@ -290,11 +351,19 @@ export function useDesktopIcons() {
           limit_page_length: 200,
         })
         .catch(() => []),
+      client
+        .call<ModuleDefRow[]>('frappe.client.get_list', {
+          doctype: 'Module Def',
+          fields: ['name', 'app_name'],
+          limit_page_length: 0,
+        })
+        .catch(() => []),
     ])
-      .then(([fetchedApps, fetchedIcons]) => {
+      .then(([fetchedApps, fetchedIcons, fetchedModules]) => {
         if (cancelled) return;
         setApps(Array.isArray(fetchedApps) ? fetchedApps : []);
         setIconRecords(Array.isArray(fetchedIcons) ? fetchedIcons : []);
+        setModuleDefs(Array.isArray(fetchedModules) ? fetchedModules : []);
       })
       .finally(() => {
         if (!cancelled) setIsLoadingMeta(false);
@@ -305,9 +374,22 @@ export function useDesktopIcons() {
     };
   }, []);
 
+  const appModules = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const row of moduleDefs) {
+      const appKey = row.app_name?.trim().toLowerCase();
+      const modName = row.name?.trim().toLowerCase();
+      if (!appKey || !modName) continue;
+      const set = map.get(appKey) ?? new Set<string>();
+      set.add(modName);
+      map.set(appKey, set);
+    }
+    return map;
+  }, [moduleDefs]);
+
   const { appTiles, iconTiles } = useMemo(
-    () => buildDesktopTiles(apps, iconRecords, workspaces),
-    [apps, iconRecords, workspaces]
+    () => buildDesktopTiles(apps, iconRecords, workspaces, appModules),
+    [apps, iconRecords, workspaces, appModules]
   );
 
   const togglePin = useCallback((tileId: string) => {

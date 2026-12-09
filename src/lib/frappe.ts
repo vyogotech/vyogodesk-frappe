@@ -14,7 +14,7 @@
 
 import type { DocTypeMeta } from '../core/types';
 import { buildApiError } from './api/errors';
-import { withCsrfHeader } from './api/csrf';
+import { setCsrfToken, withCsrfHeader } from './api/csrf';
 import { createFrappeClient } from './api/client';
 import { getRuntimeConfig } from './api/config';
 
@@ -112,6 +112,8 @@ class FrappeAPI {
 
   async login(username: string, password: string): Promise<boolean> {
     try {
+      // Clear any stale token from a prior session before establishing a new one.
+      setCsrfToken(null);
       const response = await this.makeRequest<{ message?: string }>('/api/method/login', {
         method: 'POST',
         body: JSON.stringify({
@@ -140,14 +142,19 @@ class FrappeAPI {
     } catch (error) {
       console.error('Logout error:', error);
     } finally {
-      // Always clear local session
+      // Always clear local session and CSRF token
+      setCsrfToken(null);
       this.clearSession();
     }
   }
 
   async getCurrentUser(): Promise<string | null> {
     try {
-      const response = await this.call<{ message?: string | null }>('frappe.auth.get_logged_user');
+      // Safe GET request — never trips Frappe's POST CSRF check on hard reloads or new tabs.
+      const response = await this.makeRequest<{ message?: string | null }>(
+        '/api/method/frappe.auth.get_logged_user',
+        { method: 'GET' }
+      );
       return response.message ?? null;
     } catch {
       return null;

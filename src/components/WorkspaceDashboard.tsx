@@ -132,6 +132,7 @@ const WorkspaceWidgetItem: React.FC<CustomWidgetProps> = ({ widget, workspace, o
         <div className={colClass}>
           <NumberCardWidget
             cardName={widget.data.number_card_name || ''}
+            label={widget.data.label}
             col={widget.data.col || 4}
           />
         </div>

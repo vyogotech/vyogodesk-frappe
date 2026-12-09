@@ -1,15 +1,91 @@
 import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { getFrappeApp } from "../lib/frappe";
+
+const INTERNAL_SPA_PREFIXES = new Set([
+  "",
+  "desktop",
+  "dashboard",
+  "workspace",
+  "doctype",
+  "reports",
+  "files",
+  "banking",
+  "login",
+]);
 
 const NotFound = () => {
   const location = useLocation();
+  const [checkingBackendRoute, setCheckingBackendRoute] = useState(true);
 
   useEffect(() => {
-    console.error(
-      "404 Error: User attempted to access non-existent route:",
-      location.pathname
+    let cancelled = false;
+    const firstSegment =
+      location.pathname.replace(/^\/+/, "").split("/")[0]?.toLowerCase() ?? "";
+    const shouldProbeFrappeWww =
+      Boolean(firstSegment) && !INTERNAL_SPA_PREFIXES.has(firstSegment);
+
+    if (!shouldProbeFrappeWww) {
+      setCheckingBackendRoute(false);
+      console.error(
+        "404 Error: User attempted to access non-existent route:",
+        location.pathname
+      );
+      return;
+    }
+
+    const probe = async () => {
+      try {
+        let baseUrl = "";
+        try {
+          baseUrl = getFrappeApp().getBaseUrl().replace(/\/$/, "");
+        } catch {
+          baseUrl = "";
+        }
+        const target = `${baseUrl}${location.pathname}${location.search}${location.hash}`;
+        const res = await fetch(`${baseUrl}${location.pathname}`, {
+          method: "HEAD",
+          credentials: "include",
+          redirect: "manual",
+        });
+        const pageName = (res.headers.get("x-page-name") || "").toLowerCase();
+        const contentType = res.headers.get("content-type") || "";
+        if (
+          !cancelled &&
+          res.status === 200 &&
+          pageName &&
+          pageName !== "404" &&
+          contentType.includes("text/html")
+        ) {
+          window.location.replace(target);
+          return;
+        }
+      } catch {
+        // Fall through to 404 UI
+      }
+
+      if (!cancelled) {
+        setCheckingBackendRoute(false);
+        console.error(
+          "404 Error: User attempted to access non-existent route:",
+          location.pathname
+        );
+      }
+    };
+
+    void probe();
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname, location.search, location.hash]);
+
+  if (checkingBackendRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-muted">
+        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
+      </div>
     );
-  }, [location.pathname]);
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted">

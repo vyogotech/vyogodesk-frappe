@@ -5,7 +5,7 @@ import type { FrappeClient } from '../lib/api/client';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { EventBus } from '../core/eventbus/EventBus';
 import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
-import { isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
+import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
 import {
     generateLocalDocName,
     prepareDocForSave,
@@ -307,6 +307,63 @@ export class FormControllerImpl implements IFormController {
     }
 }
 
+/**
+ * Resolves a Link field's default value from live Desk user permissions, user defaults,
+ * and system defaults — mirroring Frappe's `frappe/public/js/frappe/model/create_new.js`.
+ */
+function resolveDeskLinkDefault(doctype: string, field: DocField): unknown {
+    if (!isDeskRuntimeEnabled()) return undefined;
+    if (field.read_only || !field.options || field.options === 'User') return undefined;
+
+    try {
+        const frappe = getOrCreateFrappeRuntime();
+        const userPermissions = frappe.defaults.get_user_permissions();
+        const hasAnyUserPerms = Object.keys(userPermissions).length > 0;
+        const { allowed_records, default_doc } = hasAnyUserPerms
+            ? frappe.perm.filter_allowed_docs_for_doctype(userPermissions[field.options], doctype)
+            : { allowed_records: [], default_doc: null };
+
+        const ignoreUserPerms = Boolean((field as unknown as { ignore_user_permissions?: number | boolean }).ignore_user_permissions);
+        const hasScopedUserPerms = !ignoreUserPerms && allowed_records.length > 0;
+
+        if (hasScopedUserPerms && default_doc) {
+            return default_doc;
+        }
+
+        let candidate: unknown;
+        if (!ignoreUserPerms) {
+            const userDefaults = frappe.defaults.get_user_defaults(field.options);
+            if (userDefaults.length === 1) {
+                candidate = userDefaults[0];
+            }
+        }
+        if (candidate === undefined || candidate === null || candidate === '') {
+            candidate = frappe.defaults.get_user_default(field.fieldname);
+        }
+        if (candidate === undefined || candidate === null || candidate === '') {
+            candidate = frappe.defaults.get_user_default(field.options);
+        }
+        if (
+            (candidate === undefined || candidate === null || candidate === '') &&
+            (field as unknown as { remember_last_selected_value?: number | boolean }).remember_last_selected_value
+        ) {
+            const lastSelected = (frappe.boot.user as Record<string, unknown> | undefined)
+                ?.last_selected_values as Record<string, unknown> | undefined;
+            candidate = lastSelected?.[field.options];
+        }
+
+        if (candidate !== undefined && candidate !== null && candidate !== '') {
+            const strVal = String(candidate);
+            if (!hasScopedUserPerms || allowed_records.includes(strVal)) {
+                return candidate;
+            }
+        }
+    } catch {
+        // Ignore if Desk runtime is not active
+    }
+    return undefined;
+}
+
 /** Builds a new, empty document with meta-declared defaults applied (mirrors Desk's create_new.js). */
 export function createNewDocument(doctype: string, meta: DocTypeMeta): Document {
     // `__islocal` marks an unsaved doc and `name` uses Desk's `new-<slug>-<random>` localname
@@ -323,8 +380,16 @@ export function createNewDocument(doctype: string, meta: DocTypeMeta): Document 
             doc[field.fieldname] = [];
             continue;
         }
+        if ((field as unknown as { no_default?: number | boolean }).no_default) {
+            continue;
+        }
         if (field.default !== undefined && field.default !== null && field.default !== '') {
             doc[field.fieldname] = parseFieldDefault(field);
+        } else if (field.fieldtype === 'Link') {
+            const linkDefault = resolveDeskLinkDefault(doctype, field);
+            if (linkDefault !== undefined) {
+                doc[field.fieldname] = linkDefault;
+            }
         } else if (
             field.fieldtype === 'Select' &&
             typeof field.options === 'string' &&
@@ -394,8 +459,19 @@ function parseFieldDefault(field: DocField): unknown {
         }
         case 'Table':
             return [];
-        default:
+        default: {
+            const rawStr = String(defaultValue).trim();
+            if (rawStr === '__user' || rawStr.toLowerCase() === 'user') {
+                if (isDeskRuntimeEnabled()) {
+                    return getOrCreateFrappeRuntime().session.user;
+                }
+            } else if (rawStr === 'user_fullname') {
+                if (isDeskRuntimeEnabled()) {
+                    return getOrCreateFrappeRuntime().session.user_fullname;
+                }
+            }
             return defaultValue;
+        }
     }
 }
 
