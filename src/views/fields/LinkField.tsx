@@ -68,7 +68,7 @@ export const LinkField: React.FC<LinkFieldProps> = ({
             const resolved = docContext[field.options];
             return typeof resolved === 'string' && resolved.trim() ? resolved.trim() : null;
         }
-        return field.options?.trim() || null;
+        return typeof field.options === 'string' && field.options.trim() ? field.options.trim() : null;
     }, [field.fieldtype, field.options, doc, currentDoc]);
 
     const targetDocType = getTargetDocType();

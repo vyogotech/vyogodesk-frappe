@@ -2,6 +2,7 @@ import React, { useId, useMemo } from 'react';
 import { Clock, Image as ImageIcon } from 'lucide-react';
 import type { FieldRenderer, FieldRendererProps, FrappeFieldType } from '../../core/types';
 import { FieldRegistry } from '../../core/registry/FieldRegistry';
+import { parseSelectOptions, parseSelectOptionValues } from '../../lib/frappe/selectOptions';
 import { cn } from '../../lib/utils';
 import { resolveLucideIcon } from '../../lib/icons';
 import { Button } from '../../components/ui/button';
@@ -148,11 +149,7 @@ export const AutocompleteField: React.FC<FieldRendererProps<string>> = ({
 }) => {
     const listId = useId();
     const options = useMemo(
-        () =>
-            (field.options || '')
-                .split('\n')
-                .map((opt) => opt.trim())
-                .filter(Boolean),
+        () => parseSelectOptionValues(field.options),
         [field.options]
     );
 
@@ -276,7 +273,8 @@ export const CodeField: React.FC<FieldRendererProps<string>> = ({
     error,
 }) => {
     const isJsonField =
-        field.fieldtype === 'JSON' || field.options?.trim().toUpperCase() === 'JSON';
+        field.fieldtype === 'JSON' ||
+        (typeof field.options === 'string' && field.options.trim().toUpperCase() === 'JSON');
 
     const jsonStatus = useMemo<{ valid: boolean; error?: string } | null>(() => {
         if (!isJsonField || !value || !value.trim()) return null;
@@ -415,6 +413,8 @@ export const PercentField: React.FC<FieldRendererProps<number>> = ({
 // Select Field
 // ============================================================================
 
+const CLEAR_SELECT_SENTINEL = '__frappe_select_empty__';
+
 export const SelectField: React.FC<FieldRendererProps<string>> = ({
     field,
     value,
@@ -422,21 +422,38 @@ export const SelectField: React.FC<FieldRendererProps<string>> = ({
     disabled,
     error,
 }) => {
-    const options = (field.options || '').split('\n').filter(Boolean);
+    const sortOptions = (field as unknown as { sort_options?: boolean | 0 | 1 }).sort_options;
+    const { items, allowEmpty } = useMemo(
+        () => parseSelectOptions(field.options, sortOptions),
+        [field.options, sortOptions]
+    );
+
+    const currentValue = value === null || value === undefined ? '' : String(value);
+    const effectiveItems = useMemo(() => {
+        if (!currentValue || items.some((opt) => opt.value === currentValue)) {
+            return items;
+        }
+        return [{ value: currentValue, label: currentValue }, ...items];
+    }, [items, currentValue]);
 
     return (
         <Select
-            value={value || ''}
-            onValueChange={onChange}
+            value={currentValue}
+            onValueChange={(next) => onChange(next === CLEAR_SELECT_SENTINEL ? '' : next)}
             disabled={disabled || field.read_only}
         >
             <SelectTrigger className={error ? 'border-destructive' : ''}>
                 <SelectValue placeholder={`Select ${field.label?.toLowerCase() || 'option'}`} />
             </SelectTrigger>
             <SelectContent>
-                {options.map((option) => (
-                    <SelectItem key={option} value={option}>
-                        {option}
+                {allowEmpty && currentValue && !field.reqd && (
+                    <SelectItem value={CLEAR_SELECT_SENTINEL} className="text-muted-foreground italic">
+                        None
+                    </SelectItem>
+                )}
+                {effectiveItems.map((option) => (
+                    <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+                        {option.label}
                     </SelectItem>
                 ))}
             </SelectContent>
