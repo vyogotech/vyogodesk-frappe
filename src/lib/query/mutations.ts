@@ -3,6 +3,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Document } from '../../core/types';
+import { EventBus } from '../../core/eventbus/EventBus';
 import { getFrappeClient } from '../api/client';
 import { qk } from './keys';
 
@@ -20,6 +21,7 @@ export function useSaveDoc() {
       queryClient.invalidateQueries({ queryKey: qk.doc(doc.doctype, result.doc.name) });
       queryClient.invalidateQueries({ queryKey: qk.docinfo(doc.doctype, result.doc.name) });
       queryClient.invalidateQueries({ queryKey: ['list', doc.doctype] });
+      EventBus.emit('doc:saved', { doctype: doc.doctype, name: result.doc.name, doc: result.doc });
     },
   });
 }
@@ -29,8 +31,9 @@ export function useDeleteDoc() {
   return useMutation({
     mutationFn: ({ doctype, name }: { doctype: string; name: string }) =>
       getFrappeClient().deleteDoc(doctype, name),
-    onSuccess: (_result, { doctype }) => {
+    onSuccess: (_result, { doctype, name }) => {
       queryClient.invalidateQueries({ queryKey: ['list', doctype] });
+      EventBus.emit('doc:deleted', { doctype, name });
     },
   });
 }

@@ -52,6 +52,8 @@ export class ListController {
     private currentOrderBy?: string;
     private currentOrderDir?: 'asc' | 'desc';
     private currentFields?: string[];
+    private loadSeq = 0;
+    private suppressEventRefresh = false;
 
     constructor(doctype: string) {
         this.doctype = doctype;
@@ -157,10 +159,12 @@ export class ListController {
             this.currentFields = [...fields];
         }
 
+        const seq = ++this.loadSeq;
         this.setState({ isLoading: true, error: null, filters: [...this.currentFilters] });
 
         try {
             const meta = await this.loadMeta();
+            if (seq !== this.loadSeq) return;
             if (meta?.issingle) {
                 this.setState({
                     data: [],
@@ -192,6 +196,7 @@ export class ListController {
                 start: (page - 1) * pageSize,
                 pageLength: pageSize,
             });
+            if (seq !== this.loadSeq) return;
 
             this.setState({
                 data: rows.map((row) => ({ ...row, doctype: this.doctype })),
@@ -205,6 +210,7 @@ export class ListController {
                 isLoading: false,
             });
         } catch (error) {
+            if (seq !== this.loadSeq) return;
             this.setState({
                 error: error instanceof Error ? error.message : 'Failed to load data',
                 isLoading: false,
@@ -253,9 +259,34 @@ export class ListController {
     // Document Operations
     // ============================================================================
 
+    /**
+     * Subscribes this list controller to `EventBus` document mutations (`doc:saved`, `doc:deleted`)
+     * for its DocType so creating, editing, submitting, cancelling, amending, or deleting a record
+     * anywhere in the app (Sheet form, Quick Entry, Kanban, etc.) automatically refreshes the list.
+     */
+    connectDocumentEvents(): () => void {
+        const handleMutation = (payload: { doctype: string }) => {
+            if (payload.doctype !== this.doctype) return;
+            if (this.suppressEventRefresh || this.meta?.issingle) return;
+            void this.refresh();
+        };
+
+        const unsubSaved = EventBus.on('doc:saved', handleMutation);
+        const unsubDeleted = EventBus.on('doc:deleted', handleMutation);
+        return () => {
+            unsubSaved();
+            unsubDeleted();
+        };
+    }
+
     async delete(name: string): Promise<void> {
         await getFrappeClient().deleteDoc(this.doctype, name);
-        EventBus.emit('doc:deleted', { doctype: this.doctype, name });
+        this.suppressEventRefresh = true;
+        try {
+            EventBus.emit('doc:deleted', { doctype: this.doctype, name });
+        } finally {
+            this.suppressEventRefresh = false;
+        }
         await this.refresh();
     }
 
@@ -263,8 +294,13 @@ export class ListController {
     async deleteMultiple(names: string[]): Promise<void> {
         const client = getFrappeClient();
         await Promise.all(names.map((name) => client.deleteDoc(this.doctype, name)));
-        for (const name of names) {
-            EventBus.emit('doc:deleted', { doctype: this.doctype, name });
+        this.suppressEventRefresh = true;
+        try {
+            for (const name of names) {
+                EventBus.emit('doc:deleted', { doctype: this.doctype, name });
+            }
+        } finally {
+            this.suppressEventRefresh = false;
         }
         await this.refresh();
     }
