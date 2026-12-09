@@ -16,6 +16,7 @@
 // dropped, with a warning) rather than taking down the whole chart.
 
 import { getFrappeClient } from '../api/client';
+import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled } from '../deskRuntime';
 
 export interface DynamicFilterContext {
   defaultCompany: string | null;
@@ -43,6 +44,7 @@ function loadContext(): Promise<DynamicFilterContext> {
       client
         .call<{ default_company?: string }>('frappe.client.get_value', {
           doctype: 'Global Defaults',
+          filters: 'Global Defaults',
           fieldname: 'default_company',
         })
         .then((r) => r?.default_company ?? null)
@@ -128,15 +130,50 @@ export function resetDynamicFilterContext(): void {
   contextPromise = null;
 }
 
+function formatIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseDateObj(val: unknown): Date {
+  if (val instanceof Date) return new Date(val.getTime());
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+    const [y, m, d] = val.trim().split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  const parsed = new Date(String(val ?? ''));
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+
+/** Strips trailing JS statement semicolons (e.g. HRMS's `...getFullYear();`) so `return (<expr>)` parses cleanly. */
+function normalizeDynamicExpr(expression: string): string {
+  return expression.trim().replace(/;+\s*$/, '');
+}
+
 function buildScope(ctx: DynamicFilterContext) {
   const fiscalYear = ctx.currentFiscalYear;
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const todayStr = () => formatIsoDate(new Date());
+  const readDefault = (key?: string): unknown => {
+    if (typeof key !== 'string' || !key.trim()) return undefined;
+    if (isDeskRuntimeEnabled()) {
+      try {
+        const live = getOrCreateFrappeRuntime().defaults.get_user_default(key);
+        if (live !== undefined && live !== null && live !== '') return live;
+      } catch {
+        // Fall back to preloaded context
+      }
+    }
+    const lower = key.toLowerCase();
+    if (lower === 'company') return ctx.defaultCompany;
+    if (lower === 'fiscal_year' || lower === 'fiscal year') return fiscalYear;
+    return undefined;
+  };
   const frappe = {
     defaults: {
-      get_user_default: (key?: string) =>
-        typeof key === 'string' && key.toLowerCase() === 'company' ? ctx.defaultCompany : undefined,
-      get_default: (key?: string) =>
-        typeof key === 'string' && key.toLowerCase() === 'company' ? ctx.defaultCompany : undefined,
+      get_user_default: readDefault,
+      get_default: readDefault,
     },
     sys_defaults: { fiscal_year: fiscalYear, company: ctx.defaultCompany },
     boot: {
@@ -149,17 +186,31 @@ function buildScope(ctx: DynamicFilterContext) {
       now_date: todayStr,
       nowdate: todayStr,
       get_today: todayStr,
-      month_start: () => `${todayStr().slice(0, 7)}-01`,
-      year_start: () => `${todayStr().slice(0, 4)}-01-01`,
+      now_time: () => new Date().toTimeString().slice(0, 8),
+      now_datetime: () => `${todayStr()} ${new Date().toTimeString().slice(0, 8)}`,
+      str_to_obj: (dateStr?: string) => parseDateObj(dateStr || todayStr()),
+      obj_to_str: (dateObj?: Date | string) => formatIsoDate(parseDateObj(dateObj || todayStr())),
+      month_start: (dateStr?: string) => `${formatIsoDate(parseDateObj(dateStr || todayStr())).slice(0, 7)}-01`,
+      month_end: (dateStr?: string) => {
+        const d = parseDateObj(dateStr || todayStr());
+        return formatIsoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+      },
+      year_start: (dateStr?: string) => `${parseDateObj(dateStr || todayStr()).getFullYear()}-01-01`,
+      year_end: (dateStr?: string) => `${parseDateObj(dateStr || todayStr()).getFullYear()}-12-31`,
       add_months: (date: string, months: number) => {
-        const d = new Date(date || todayStr());
+        const d = parseDateObj(date || todayStr());
         d.setMonth(d.getMonth() + (Number(months) || 0));
-        return d.toISOString().slice(0, 10);
+        return formatIsoDate(d);
       },
       add_days: (date: string, days: number) => {
-        const d = new Date(date || todayStr());
+        const d = parseDateObj(date || todayStr());
         d.setDate(d.getDate() + (Number(days) || 0));
-        return d.toISOString().slice(0, 10);
+        return formatIsoDate(d);
+      },
+      get_diff: (a: string | Date, b: string | Date) => {
+        const da = parseDateObj(a);
+        const db = parseDateObj(b);
+        return Math.round((da.getTime() - db.getTime()) / 86_400_000);
       },
     },
   };
@@ -207,9 +258,11 @@ export async function resolveDynamicFilterTuples(
     if (!Array.isArray(tuple) || tuple.length < 4) continue;
     const expr = tuple[3];
     if (typeof expr !== 'string' || !expr.trim()) continue;
+    const cleanExpr = normalizeDynamicExpr(expr);
+    if (!cleanExpr) continue;
     try {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
-      const fn = new Function(...names, `"use strict"; return (${expr});`);
+      const fn = new Function(...names, `"use strict"; return (${cleanExpr});`);
       const val = fn(...values);
       if (val !== undefined && val !== null && val !== '') {
         resolved.push([tuple[0], tuple[1], tuple[2], val]);
@@ -249,9 +302,11 @@ export async function resolveDynamicFilters(
 
   for (const [fieldname, expression] of entries) {
     if (typeof expression !== 'string' || !expression.trim()) continue;
+    const cleanExpr = normalizeDynamicExpr(expression);
+    if (!cleanExpr) continue;
     try {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval
-      const fn = new Function(...names, `"use strict"; return (${expression});`);
+      const fn = new Function(...names, `"use strict"; return (${cleanExpr});`);
       const value = fn(...values);
       if (value !== undefined && value !== null && value !== '') {
         resolved[fieldname] = value;

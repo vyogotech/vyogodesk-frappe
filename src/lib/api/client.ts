@@ -279,7 +279,10 @@ class FrappeClientImpl implements FrappeClient {
   }
 
   async getLoggedUser(): Promise<string> {
-    return this.call<string>('frappe.auth.get_logged_user');
+    const body = (await this.request('/api/method/frappe.auth.get_logged_user', {
+      method: 'GET',
+    })) as { message: string };
+    return body.message;
   }
 
   async searchLink(args: { doctype: string; txt: string; filters?: unknown; query?: string }): Promise<LinkOption[]> {

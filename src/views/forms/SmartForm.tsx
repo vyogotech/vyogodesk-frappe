@@ -46,6 +46,7 @@ import { useToast } from '../../hooks/use-toast';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
 import { FormStoreProvider } from '../../store/formStore';
+import { EventBus } from '../../core/eventbus/EventBus';
 import { getFrappeClient } from '../../lib/api/client';
 import { createPromptNameField, requiresPromptName } from '../../lib/frappe/naming';
 import type { FormControllerImpl } from '../../controllers/FormController';
@@ -141,7 +142,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const navigate = useNavigate();
     const location = useLocation();
     const { toast } = useToast();
-    const isNew = !name || name === 'new';
+    const isNew = !name || name === 'new' || name.startsWith('new-');
     const [loadError, setLoadError] = React.useState<string | null>(null);
     const [detailsPanelOpen, setDetailsPanelOpen] = React.useState<boolean>(() => !onClose);
     const [detailsSheetOpen, setDetailsSheetOpen] = React.useState<boolean>(false);
@@ -289,6 +290,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const handleDelete = async () => {
         try {
             await getFrappeClient().deleteDoc(doctype, name!);
+            EventBus.emit('doc:deleted', { doctype, name: name! });
             toast({ title: 'Deleted', description: `${doctype} ${name} has been deleted.` });
             navigate(`/doctype/${doctype}`);
         } catch (error) {

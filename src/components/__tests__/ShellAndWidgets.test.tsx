@@ -63,11 +63,12 @@ describe('Wave 2D: De-faking Shell & Widgets', () => {
     expect(shortcut).toBeDefined();
   });
 
-  it('NumberCardWidget renders without Math.random() trends', async () => {
+  it('NumberCardWidget renders without Math.random() trends and ignores currency on Count cards', async () => {
     render(<NumberCardWidget cardName="Active Customers" />);
     const cardTitle = await screen.findByText('Active Customers');
     expect(cardTitle).toBeDefined();
     expect(screen.queryByText('from last month')).toBeNull();
+    expect(screen.queryByText(/INR|USD|AUD/)).toBeNull();
   });
 
   it('ChartWidget renders honest fallback when no chart data', async () => {

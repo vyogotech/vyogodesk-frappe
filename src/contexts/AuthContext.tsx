@@ -4,7 +4,8 @@ import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '../lib/frappe';
 import { getRuntimeConfig } from '../lib/api/config';
 import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
 import { setEvalSessionUser } from '../lib/expr/evalScope';
-import { initializeDeskRuntime, resetDeskRuntime } from '../lib/deskRuntime';
+import { setCsrfToken } from '../lib/api/csrf';
+import { ensureDeskCsrfToken, initializeDeskRuntime, resetDeskRuntime } from '../lib/deskRuntime';
 
 export interface User {
   name: string;
@@ -76,6 +77,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const currentUser = await frappe.getCurrentUser();
 
       if (currentUser && currentUser !== 'Guest') {
+        // Hydrate CSRF token before issuing authenticated POST RPCs (prevents 400 CSRFTokenError
+        // on hard reloads, deep links, and newly opened tabs sharing the `sid` cookie).
+        await ensureDeskCsrfToken();
         try {
           const response = await frappe.call<{
             message?: {
@@ -162,6 +166,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // Non-negotiable: without this, the next user to log in on this device sees whatever
       // documents/lists TanStack Query still has cached from the previous session.
       queryClient.clear();
+      setCsrfToken(null);
       resetDeskRuntime();
     }
   };

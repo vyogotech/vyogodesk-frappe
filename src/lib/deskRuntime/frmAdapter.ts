@@ -79,21 +79,45 @@ export interface DeskFrmAdapter extends ActiveFrmHandle {
   page: {
     btn_primary: Record<string, unknown>;
     btn_secondary: Record<string, unknown>;
+    current_view_name: string;
     set_primary_action: (label: string, fn: () => void) => void;
     set_secondary_action: (label: string, fn: () => void) => void;
+    clear_primary_action: () => void;
+    clear_secondary_action: () => void;
+    set_indicator: (label: string, color?: string) => void;
+    clear_indicator: () => void;
+    set_inner_btn_group_as_primary: (label: string) => void;
     add_inner_button: (label: string, fn: () => void, group?: string) => void;
+    remove_inner_button: (label: string, group?: string) => void;
+    change_inner_button_type: (label: string, group?: string, type?: string) => void;
     add_menu_item: (label: string, fn: () => void) => void;
     add_action_item: (label: string, fn: () => void) => void;
     clear_inner_button: () => void;
+    clear_menu: () => void;
+    hide_icon_group: () => void;
+    set_title: (title: string, color?: string) => void;
+    set_title_sub: (txt: string) => void;
   };
   dashboard: {
+    stats_area: Record<string, unknown>;
+    stats_area_row: Record<string, unknown>;
     add_indicator: (label: string, color?: string) => void;
     set_headline: (html: string, color?: string) => void;
     set_headline_alert: (text: string, color?: string) => void;
     clear_headline: () => void;
+    add_progress: (title: string, percent: unknown, message?: string) => unknown;
+    show_progress: (title: string, percent: unknown, message?: string) => unknown;
+    hide_progress: () => void;
+    add_section: (html?: string, heading?: string) => unknown;
+    add_comment: (text: string, alertClass?: string, permanent?: boolean) => void;
+    clear_comment: () => void;
+    render_graph: (args?: unknown) => void;
+    show: () => void;
+    hide: () => void;
     refresh: () => void;
     reset: () => void;
   };
+  get_selected: () => Record<string, string[]>;
   is_new: () => number;
   is_dirty: () => boolean;
   dirty: () => void;
@@ -629,21 +653,60 @@ export function createDeskFrmAdapter(
     page: {
       btn_primary: createNoopJqWrapper() as Record<string, unknown>,
       btn_secondary: createNoopJqWrapper() as Record<string, unknown>,
+      current_view_name: 'main',
       set_primary_action: () => undefined,
       set_secondary_action: () => undefined,
+      clear_primary_action: () => undefined,
+      clear_secondary_action: () => undefined,
+      set_indicator: () => undefined,
+      clear_indicator: () => undefined,
+      set_inner_btn_group_as_primary: () => undefined,
       add_inner_button: (label, fn, group) => adapter.add_custom_button(label, fn, group),
+      remove_inner_button: (label, group) => adapter.remove_custom_button(label, group),
+      change_inner_button_type: () => undefined,
       add_menu_item: (label, fn) => adapter.add_custom_button(label, fn, 'Actions'),
       add_action_item: (label, fn) => adapter.add_custom_button(label, fn, 'Actions'),
       clear_inner_button: () => adapter.clear_custom_buttons(),
+      clear_menu: () => undefined,
+      hide_icon_group: () => undefined,
+      set_title: () => undefined,
+      set_title_sub: () => undefined,
     },
 
     dashboard: {
+      stats_area: createNoopJqWrapper() as Record<string, unknown>,
+      stats_area_row: createNoopJqWrapper() as Record<string, unknown>,
       add_indicator: () => undefined,
       set_headline: (html, color) => adapter.set_intro(html ? String(html).replace(/<[^>]*>/g, ' ').trim() : null, color),
       set_headline_alert: (text, color) => adapter.set_intro(text, color),
       clear_headline: () => adapter.set_intro(null),
+      add_progress: () => createNoopJqWrapper(),
+      show_progress: () => createNoopJqWrapper(),
+      hide_progress: () => undefined,
+      add_section: () => createNoopJqWrapper(),
+      add_comment: (text, alertClass) => adapter.set_intro(text ? String(text).replace(/<[^>]*>/g, ' ').trim() : null, alertClass),
+      clear_comment: () => adapter.set_intro(null),
+      render_graph: () => undefined,
+      show: () => undefined,
+      hide: () => undefined,
       refresh: () => undefined,
       reset: () => adapter.set_intro(null),
+    },
+
+    get_selected() {
+      const selected: Record<string, string[]> = {};
+      for (const tf of tableFieldMetas) {
+        const rows = workingDoc[tf.fieldname];
+        if (!Array.isArray(rows)) continue;
+        const checked = (rows as Record<string, unknown>[])
+          .filter((r) => Boolean(r.__checked))
+          .map((r) => String(r.name ?? ''))
+          .filter(Boolean);
+        if (checked.length > 0) {
+          selected[tf.fieldname] = checked;
+        }
+      }
+      return selected;
     },
 
     is_new() {
@@ -910,9 +973,26 @@ export function createDeskFrmAdapter(
 
     _syncFromModel(docs: Record<string, unknown>[]) {
       for (const doc of docs) {
-        if (doc.doctype === meta.name && String(doc.name) === adapter.docname) {
+        const matchesActive =
+          doc.doctype === meta.name &&
+          (String(doc.name ?? '') === adapter.docname || (!doc.name && Boolean(workingDoc.__islocal)));
+        if (matchesActive) {
+          const prevName = adapter.docname;
+          const wasLocal = workingDoc.__islocal;
           Object.assign(workingDoc, doc);
-          flushToStore();
+          if (wasLocal) {
+            workingDoc.name = prevName;
+            workingDoc.__islocal = wasLocal;
+          }
+          // Keep every table field guaranteed to be an array after mapping
+          for (const tf of tableFieldMetas) {
+            if (!Array.isArray(workingDoc[tf.fieldname])) {
+              workingDoc[tf.fieldname] = [];
+            }
+          }
+          syncLocalsReferences();
+          dirtyExplicitlyCalled = true;
+          flushToStore(true);
           break;
         }
       }

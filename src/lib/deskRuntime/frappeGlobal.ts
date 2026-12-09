@@ -26,6 +26,11 @@ import {
 import { installJQueryShim } from './jqueryShim';
 import { deskExtendCscript, deskMoment, installDeskGlobals, roundNumber } from './deskGlobals';
 import { createDeskDialog, type DeskDialogInstance, type DeskDialogOptions } from './dialogBridge';
+import {
+  createDeskMultiSelectDialog,
+  type DeskMultiSelectDialogInstance,
+  type DeskMultiSelectDialogOptions,
+} from './multiSelectDialogBridge';
 
 export type HandlerSource = 'bundle' | 'doctype_js' | 'client_script';
 
@@ -63,6 +68,7 @@ export interface DeskBootPayload {
     full_name?: string;
     roles?: string[];
     can_create?: string[];
+    in_create?: string[];
     can_read?: string[];
     can_write?: string[];
     can_delete?: string[];
@@ -88,6 +94,7 @@ export interface FrappeCallOpts {
   freeze_message?: string;
   async?: boolean;
   silent?: boolean;
+  use_json?: boolean;
   callback?: (r: { message: unknown; docs?: unknown[]; exc?: unknown }) => void;
   error?: (err: unknown) => void;
   always?: () => void;
@@ -154,13 +161,36 @@ export function setActiveDeskList(list: unknown): void {
   }
 }
 
+function cloneMappedDoc(doc: Record<string, unknown>): Document {
+  const copy: Record<string, unknown> = { ...doc };
+  for (const [k, v] of Object.entries(copy)) {
+    if (Array.isArray(v)) {
+      copy[k] = v.map((row) => (row && typeof row === 'object' ? { ...(row as Record<string, unknown>) } : row));
+    }
+  }
+  return copy as Document;
+}
+
+/**
+ * Retrieves an unsaved mapped document staged by `frappe.model.sync` / `open_mapped_doc`.
+ * Non-destructive so React `<StrictMode>` double-mounts (and back/forward navigation before save)
+ * never lose the mapped document; call `clearPendingMappedDoc` once saved.
+ */
 export function consumePendingMappedDoc(doctype: string, docname: string): Document | undefined {
   const key = `${doctype}::${docname}`;
-  const doc = pendingMappedDocs.get(key);
-  if (doc) {
-    pendingMappedDocs.delete(key);
+  const staged = pendingMappedDocs.get(key);
+  if (staged) {
+    return cloneMappedDoc(staged as Record<string, unknown>);
   }
-  return doc;
+  const localDoc = localsStore[doctype]?.[docname];
+  if (localDoc && (Boolean(localDoc.__islocal) || docname.startsWith('new-'))) {
+    return cloneMappedDoc(localDoc);
+  }
+  return undefined;
+}
+
+export function clearPendingMappedDoc(doctype: string, docname: string): void {
+  pendingMappedDocs.delete(`${doctype}::${docname}`);
 }
 
 export function clearDoctypeHandlers(ownerDoctype: string): void {
@@ -272,22 +302,66 @@ function syncDocsIntoLocals(docs: unknown): Record<string, unknown>[] {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     const dt = typeof rec.doctype === 'string' ? rec.doctype : undefined;
-    const dn = rec.name !== undefined && rec.name !== null ? String(rec.name) : undefined;
-    if (!dt || !dn) continue;
+    if (!dt) continue;
+    let dn = rec.name !== undefined && rec.name !== null && String(rec.name).trim() !== ''
+      ? String(rec.name)
+      : undefined;
+
+    // Mapped docs returned by `frappe.model.mapper.map_docs` on an unsaved target form often
+    // carry `name: null` or a server-generated temp name; anchor them to the active local doc.
+    // Unsaved cross-DocType mapped docs (e.g. `get_payment_entry` returning a new `Payment Entry`
+    // with `name: null` from a submitted `Sales Invoice`) get a local name and are staged in
+    // `pendingMappedDocs` so the immediately following `frappe.set_route("Form", dt, name)`
+    // opens the fully prefilled form.
+    const isSameAsActive = Boolean(activeFrm && dt === activeFrm.doctype);
+    const activeIsLocal = Boolean(
+      activeFrm && (activeFrm.doc.__islocal || String(activeFrm.docname ?? '').startsWith('new-')),
+    );
+    if (isSameAsActive && activeFrm && activeIsLocal && (!dn || dn.startsWith('new-'))) {
+      dn = activeFrm.docname;
+      rec.name = dn;
+      rec.__islocal = activeFrm.doc.__islocal ?? 1;
+    } else if (!dn) {
+      dn = nextLocalName(dt);
+      rec.name = dn;
+      rec.__islocal = 1;
+      rec.__unsaved = 1;
+    }
 
     if (!localsStore[dt]) localsStore[dt] = {};
     const existing = localsStore[dt][dn];
     const target = existing ? Object.assign(existing, rec) : { ...rec };
     localsStore[dt][dn] = target;
 
-    // Sync any child-table arrays embedded inside the document
-    for (const val of Object.values(target)) {
+    const isUnsavedMappedDoc =
+      Boolean(target.__islocal) || dn.startsWith('new-');
+    if (isUnsavedMappedDoc && (!isSameAsActive || dn !== activeFrm?.docname)) {
+      pendingMappedDocs.set(`${dt}::${dn}`, target as Document);
+    }
+
+    // Sync any child-table arrays embedded inside the document, ensuring unsaved mapped rows
+    // have stable local names so React TableField keys & Desk child triggers work cleanly.
+    for (const [parentfield, val] of Object.entries(target)) {
       if (!Array.isArray(val)) continue;
-      for (const row of val) {
+      for (let i = 0; i < val.length; i += 1) {
+        const row = val[i];
         if (!row || typeof row !== 'object') continue;
         const r = row as Record<string, unknown>;
         const cdt = typeof r.doctype === 'string' ? r.doctype : undefined;
-        const cdn = r.name !== undefined && r.name !== null ? String(r.name) : undefined;
+        let cdn = r.name !== undefined && r.name !== null && String(r.name).trim() !== ''
+          ? String(r.name)
+          : undefined;
+        if (!cdn) {
+          cdn = nextLocalName(cdt || parentfield);
+          r.name = cdn;
+          r.__islocal = 1;
+        }
+        if (r.idx === undefined || r.idx === null) {
+          r.idx = i + 1;
+        }
+        if (!r.parent) r.parent = dn;
+        if (!r.parenttype) r.parenttype = dt;
+        if (!r.parentfield) r.parentfield = parentfield;
         if (cdt && cdn) {
           if (!localsStore[cdt]) localsStore[cdt] = {};
           localsStore[cdt][cdn] = r;
@@ -439,12 +513,40 @@ export interface DeskFrappeRuntime {
     full_name: string;
     has_role: (role: string) => boolean;
   };
+  user_roles: string[];
+  perm: {
+    rights: string[];
+    doctype_perm: Record<string, Array<Record<string, unknown>>>;
+    get_rights: (doctype?: string) => string[];
+    has_perm: (doctype: string, permlevel?: number, ptype?: string, doc?: Record<string, unknown>) => boolean;
+    get_perm: (doctype: string, doc?: Record<string, unknown>) => Array<Record<string, unknown>>;
+    _get_perm: (doctype: string, doc?: Record<string, unknown>) => Array<Record<string, unknown>>;
+    get_role_permissions: (meta: DocTypeMeta) => Array<Record<string, unknown>>;
+    get_allowed_docs_for_doctype: (userPermissions?: unknown[], doctype?: string) => string[];
+    filter_allowed_docs_for_doctype: (
+      userPermissions?: unknown[],
+      doctype?: string,
+      withDefaultDoc?: boolean,
+    ) => { allowed_records: string[]; default_doc: string | null };
+    get_field_display_status: (
+      df: DocField,
+      doc?: Record<string, unknown>,
+      perm?: Array<Record<string, unknown>>,
+    ) => 'Read' | 'Write' | 'None';
+    is_visible: (df: DocField, doc?: Record<string, unknown>, perm?: Array<Record<string, unknown>>) => boolean;
+    get_match_rules: (doctype: string, ptype?: string) => Record<string, unknown>[];
+  };
   defaults: {
     get_default: (key: string) => unknown;
     get_user_default: (key: string) => unknown;
+    get_user_defaults: (key: string) => unknown[];
     get_global_default: (key: string) => unknown;
     get_user_permissions: (doctype?: string) => Record<string, unknown[]>;
     set_user_default_local: (key: string, value: unknown) => void;
+    is_a_user_permission_key: (key: string) => boolean;
+    in_user_permission: (key: string, value: unknown) => boolean;
+    load_user_permission_from_boot: () => void;
+    _user_permissions?: Record<string, unknown[]>;
   };
   templates: Record<string, string>;
   render_template: (nameOrHtml: string, context?: Record<string, unknown>) => string;
@@ -498,13 +600,22 @@ export interface DeskFrappeRuntime {
     can_write: (dt: string) => boolean;
     can_delete: (dt: string) => boolean;
     on: (doctype: string, fieldname: string, fn: (...args: unknown[]) => unknown) => void;
+    open_mapped_doc: (opts: {
+      method: string;
+      source_name?: string;
+      frm?: { docname?: string; doc?: Record<string, unknown>; get_selected?: () => Record<string, string[]> };
+      args?: Record<string, unknown>;
+      freeze_message?: string;
+      run_link_triggers?: boolean;
+    }) => Promise<Document | null>;
     mapper: {
       open_mapped_doc: (opts: {
         method: string;
         source_name?: string;
-        frm?: { docname?: string; doc?: Record<string, unknown> };
+        frm?: { docname?: string; doc?: Record<string, unknown>; get_selected?: () => Record<string, string[]> };
         args?: Record<string, unknown>;
         freeze_message?: string;
+        run_link_triggers?: boolean;
       }) => Promise<Document | null>;
       map_docs: (opts: Record<string, unknown>) => void;
     };
@@ -578,6 +689,7 @@ export interface DeskFrappeRuntime {
       ControlCurrency: new (...args: unknown[]) => Record<string, unknown>;
       ControlDate: new (...args: unknown[]) => Record<string, unknown>;
       QuickEntryForm: new (...args: unknown[]) => Record<string, unknown>;
+      MultiSelectDialog: new (opts: DeskMultiSelectDialogOptions) => DeskMultiSelectDialogInstance;
       handlers: HandlerMap;
       link_formatters: Record<string, (value: string, doc?: Record<string, unknown>) => string>;
       on: (doctype: string, fieldnameOrHooks: string | Record<string, unknown>, fn?: (...args: unknown[]) => unknown) => void;
@@ -704,6 +816,12 @@ class DeskDialogCtor {
   }
 }
 
+class DeskMultiSelectDialogCtor {
+  constructor(opts: DeskMultiSelectDialogOptions) {
+    return createDeskMultiSelectDialog(opts);
+  }
+}
+
 let singletonFrappe: DeskFrappeRuntime | null = null;
 
 export function getOrCreateFrappeRuntime(
@@ -731,7 +849,13 @@ export function getOrCreateFrappeRuntime(
 
   const runtime: DeskFrappeRuntime = {
     boot: {
-      user: { name: getScriptSessionUser(), full_name: getScriptSessionUser(), roles: [], defaults: {} },
+      user: {
+        name: getScriptSessionUser(),
+        full_name: getScriptSessionUser(),
+        roles: [],
+        in_create: [],
+        defaults: {},
+      },
       sysdefaults: {},
       versions: {},
       docs: [],
@@ -759,26 +883,277 @@ export function getOrCreateFrappeRuntime(
       return {
         name,
         full_name: (runtime.boot.user?.full_name as string | undefined) || name,
-        has_role: (role: string) => roles.includes(role) || roles.includes('System Manager'),
+        has_role: (role: string) =>
+          name === 'Administrator' || roles.includes(role) || roles.includes('System Manager'),
       };
     },
 
+    get user_roles() {
+      return Array.isArray(runtime.boot.user?.roles) ? runtime.boot.user.roles : [];
+    },
+
+    perm: {
+      rights: [
+        'select',
+        'read',
+        'write',
+        'create',
+        'delete',
+        'submit',
+        'cancel',
+        'amend',
+        'report',
+        'import',
+        'export',
+        'print',
+        'email',
+        'share',
+      ],
+      doctype_perm: {},
+      get_rights(doctype?: string) {
+        const customMap = runtime.boot.doctype_ptype_map as Record<string, string[]> | undefined;
+        const customRights = (doctype && customMap?.[doctype]) || [];
+        return customRights.length
+          ? [...runtime.perm.rights, ...customRights]
+          : runtime.perm.rights;
+      },
+      has_perm(doctype: string, permlevel = 0, ptype = 'read', doc?: Record<string, unknown>) {
+        const perms = runtime.perm.get_perm(doctype, doc);
+        return Boolean(perms?.[permlevel]?.[ptype]);
+      },
+      get_perm(doctype: string, doc?: Record<string, unknown>) {
+        if (doc && !doc.__islocal) {
+          return runtime.perm._get_perm(doctype, doc);
+        }
+        if (runtime.perm.doctype_perm[doctype]) {
+          return runtime.perm.doctype_perm[doctype];
+        }
+        const perm = runtime.perm._get_perm(doctype);
+        if (runtime.get_meta(doctype)) {
+          runtime.perm.doctype_perm[doctype] = perm;
+        }
+        return perm;
+      },
+      _get_perm(doctype: string, doc?: Record<string, unknown>) {
+        const user = runtime.session.user;
+        const roles = runtime.user_roles;
+        const isAdmin = user === 'Administrator' || roles.includes('Administrator');
+        const meta = runtime.get_meta(doctype) as (DocTypeMeta & { permissions?: Array<Record<string, unknown>> }) | undefined;
+
+        if (isAdmin) {
+          const fullPerm: Record<string, unknown> = {
+            permlevel: 0,
+            rights_without_if_owner: new Set(runtime.perm.get_rights(doctype)),
+          };
+          for (const r of runtime.perm.get_rights(doctype)) {
+            fullPerm[r] = 1;
+          }
+          return [fullPerm];
+        }
+
+        const bootUser = runtime.boot.user as Record<string, unknown> | undefined;
+        const bootBacked = ['select', 'read', 'write', 'create', 'delete', 'submit', 'cancel', 'print', 'email', 'import', 'export'];
+
+        if (!meta || !Array.isArray(meta.permissions) || meta.permissions.length === 0) {
+          const base: Record<string, unknown> = {
+            read: 0,
+            permlevel: 0,
+            rights_without_if_owner: new Set<string>(),
+          };
+          const allRead = bootUser?.all_read;
+          if (Array.isArray(allRead) && allRead.includes(doctype)) {
+            base.read = 1;
+          }
+          let anyBootList = false;
+          for (const right of bootBacked) {
+            const list = bootUser?.[`can_${right}`];
+            if (Array.isArray(list)) {
+              anyBootList = true;
+              if (list.includes(doctype)) {
+                base[right] = 1;
+                (base.rights_without_if_owner as Set<string>).add(right);
+              }
+            }
+          }
+          // If boot payload has not populated user permission arrays yet (e.g. unit tests),
+          // stay permissive so list/form scripts don't spuriously hide standard buttons.
+          if (!anyBootList) {
+            for (const r of runtime.perm.get_rights(doctype)) {
+              base[r] = 1;
+              (base.rights_without_if_owner as Set<string>).add(r);
+            }
+          }
+          return [base];
+        }
+
+        const perm = runtime.perm.get_role_permissions(meta);
+        const basePerm = perm[0] ?? { read: 0, permlevel: 0, rights_without_if_owner: new Set<string>() };
+        if (doc && doc.owner && doc.owner !== user && basePerm.rights_without_if_owner instanceof Set) {
+          for (const right of runtime.perm.get_rights(doctype)) {
+            if (basePerm[right] && !basePerm.rights_without_if_owner.has(right)) {
+              basePerm[right] = 0;
+            }
+          }
+        }
+        if (!basePerm.read && runtime.model.can_read(doctype)) {
+          basePerm.read = 1;
+        }
+        return perm;
+      },
+      get_role_permissions(meta: DocTypeMeta) {
+        const perm: Array<Record<string, unknown>> = [
+          { read: 0, permlevel: 0, rights_without_if_owner: new Set<string>() },
+        ];
+        const rights = runtime.perm.get_rights(meta.name);
+        const roles = runtime.user_roles;
+        const perms = ((meta as unknown as { permissions?: Array<Record<string, unknown>> }).permissions ?? []);
+        for (const p of perms) {
+          const permlevel = deskCint(p.permlevel);
+          if (!perm[permlevel]) {
+            perm[permlevel] = { permlevel };
+          }
+          const current = perm[permlevel];
+          if (permlevel === 0 && !(current.rights_without_if_owner instanceof Set)) {
+            current.rights_without_if_owner = new Set<string>();
+          }
+          if (typeof p.role === 'string' && roles.includes(p.role)) {
+            for (const right of rights) {
+              if (!p[right]) continue;
+              current[right] = 1;
+              if (permlevel === 0 && !p.if_owner) {
+                (current.rights_without_if_owner as Set<string>).add(right);
+              }
+            }
+          }
+        }
+        return perm.map((entry) => entry || {});
+      },
+      get_allowed_docs_for_doctype(userPermissions?: unknown[], doctype?: string) {
+        return runtime.perm.filter_allowed_docs_for_doctype(userPermissions, doctype, false).allowed_records;
+      },
+      filter_allowed_docs_for_doctype(userPermissions?: unknown[], doctype?: string, _withDefaultDoc = true) {
+        const allowed: string[] = [];
+        let defaultDoc: string | null = null;
+        if (!Array.isArray(userPermissions)) {
+          return { allowed_records: allowed, default_doc: defaultDoc };
+        }
+        for (const entry of userPermissions) {
+          if (!entry || typeof entry !== 'object') continue;
+          const rec = entry as { doc?: string; applicable_for?: string; is_default?: number | boolean };
+          if (!rec.doc) continue;
+          if (!rec.applicable_for || rec.applicable_for === doctype) {
+            allowed.push(rec.doc);
+            if (rec.is_default) {
+              defaultDoc = rec.doc;
+            }
+          }
+        }
+        return { allowed_records: allowed, default_doc: defaultDoc };
+      },
+      get_field_display_status(df: DocField, doc?: Record<string, unknown>, perm?: Array<Record<string, unknown>>) {
+        const resolvedPerm = perm ?? (doc?.doctype ? runtime.perm.get_perm(String(doc.doctype), doc) : undefined);
+        if (!resolvedPerm) {
+          if (df?.hidden) return 'None';
+          return df?.read_only || df?.is_virtual ? 'Read' : 'Write';
+        }
+        const level = deskCint((df as unknown as Record<string, unknown>)?.permlevel);
+        const p = resolvedPerm[level];
+        if (!p || !p.read) return 'None';
+        if (df?.hidden) return 'None';
+        if (df?.read_only || df?.is_virtual || !p.write) return 'Read';
+        return 'Write';
+      },
+      is_visible(df: DocField, doc?: Record<string, unknown>, perm?: Array<Record<string, unknown>>) {
+        return runtime.perm.get_field_display_status(df, doc, perm) !== 'None';
+      },
+      get_match_rules() {
+        return [];
+      },
+    },
+
     defaults: {
+      _user_permissions: undefined,
+      is_a_user_permission_key(key: string) {
+        return typeof key === 'string' && !key.includes(':') && key !== scrub(key);
+      },
+      in_user_permission(key: string, value: unknown) {
+        const perms = runtime.defaults.get_user_permissions();
+        const list = perms[unscrub(key)] ?? perms[key];
+        if (Array.isArray(list) && list.length > 0) {
+          return list.some((entry) => {
+            if (typeof entry === 'string') return entry === value;
+            return (entry as { doc?: unknown })?.doc === value;
+          });
+        }
+        return true;
+      },
       get_default(key: string) {
-        return runtime.user_defaults[key] ?? runtime.boot.user?.defaults?.[key] ?? runtime.sys_defaults[key];
+        const scrubbed = scrub(key);
+        const raw =
+          runtime.user_defaults[key] ??
+          runtime.boot.user?.defaults?.[key] ??
+          runtime.user_defaults[scrubbed] ??
+          runtime.boot.user?.defaults?.[scrubbed] ??
+          runtime.sys_defaults[key] ??
+          runtime.sys_defaults[scrubbed] ??
+          runtime.sys_defaults[`default_${scrubbed}`];
+        const value = Array.isArray(raw) ? raw[0] : raw;
+        if (value === undefined || value === null) return undefined;
+        if (!runtime.defaults.in_user_permission(key, value)) return undefined;
+        return value;
       },
       get_user_default(key: string) {
-        const v = runtime.user_defaults[key] ?? runtime.boot.user?.defaults?.[key] ?? runtime.sys_defaults[key];
-        return Array.isArray(v) ? v[0] : v;
+        const scrubbed = scrub(key);
+        const raw =
+          runtime.user_defaults[key] ??
+          runtime.boot.user?.defaults?.[key] ??
+          runtime.user_defaults[scrubbed] ??
+          runtime.boot.user?.defaults?.[scrubbed] ??
+          runtime.sys_defaults[key] ??
+          runtime.sys_defaults[scrubbed] ??
+          runtime.sys_defaults[`default_${scrubbed}`];
+        const value = Array.isArray(raw) ? raw[0] : raw;
+        if (value === undefined || value === null) return undefined;
+        if (!runtime.defaults.in_user_permission(key, value)) return undefined;
+        return value;
+      },
+      get_user_defaults(key: string) {
+        const scrubbed = scrub(key);
+        const raw =
+          runtime.user_defaults[key] ??
+          runtime.boot.user?.defaults?.[key] ??
+          runtime.user_defaults[scrubbed] ??
+          runtime.boot.user?.defaults?.[scrubbed];
+        if (raw === undefined || raw === null) return [];
+        const list = Array.isArray(raw) ? raw : [raw];
+        return list.filter((item) => item !== undefined && item !== null && runtime.defaults.in_user_permission(key, item));
       },
       get_global_default(key: string) {
-        return runtime.sys_defaults[key] ?? runtime.boot.sysdefaults?.[key];
+        const scrubbed = scrub(key);
+        return (
+          runtime.sys_defaults[key] ??
+          runtime.sys_defaults[scrubbed] ??
+          runtime.sys_defaults[`default_${scrubbed}`] ??
+          runtime.boot.sysdefaults?.[key] ??
+          runtime.boot.sysdefaults?.[scrubbed] ??
+          runtime.boot.sysdefaults?.[`default_${scrubbed}`]
+        );
       },
       get_user_permissions(_doctype?: string) {
-        return {};
+        const fromBoot = runtime.boot.user?.user_permissions as Record<string, unknown[]> | undefined;
+        return runtime.defaults._user_permissions ?? fromBoot ?? {};
       },
       set_user_default_local(key: string, value: unknown) {
         runtime.user_defaults[key] = value;
+        if (runtime.boot.user?.defaults) {
+          runtime.boot.user.defaults[key] = value;
+        }
+      },
+      load_user_permission_from_boot() {
+        const fromBoot = runtime.boot.user?.user_permissions as Record<string, unknown[]> | undefined;
+        if (fromBoot && typeof fromBoot === 'object') {
+          runtime.defaults._user_permissions = { ...fromBoot };
+        }
       },
     },
 
@@ -828,6 +1203,21 @@ export function getOrCreateFrappeRuntime(
           ...(Object.keys(payload).length > 0 ? { args: JSON.stringify(payload) } : {}),
         };
         method = 'run_doc_method';
+      } else if (!opts.use_json) {
+        // Mirror Frappe Desk `frappe/public/js/frappe/request.js:422-428` (`frappe.request.prepare`):
+        // Desk stringifies plain objects & arrays inside `args` before posting; Frappe v16's
+        // Pydantic type validation on `@frappe.whitelist()` methods (e.g. `map_docs` `source_names: str`)
+        // strictly requires JSON strings rather than raw arrays/objects.
+        const prepared: Record<string, unknown> = {};
+        for (const [key, val] of Object.entries(payload)) {
+          if (val === undefined) continue;
+          if (val !== null && typeof val === 'object') {
+            prepared[key] = JSON.stringify(val);
+          } else {
+            prepared[key] = val;
+          }
+        }
+        payload = prepared;
       }
 
       const promise = (async () => {
@@ -1128,40 +1518,59 @@ export function getOrCreateFrappeRuntime(
         registerFormHandler(doctype, fieldname, fn);
       },
 
+      async open_mapped_doc(opts) {
+        return runtime.model.mapper.open_mapped_doc(opts);
+      },
+
       mapper: {
         async open_mapped_doc(opts) {
           const sourceName = opts.source_name ?? opts.frm?.docname ?? (opts.frm?.doc?.name as string | undefined);
           if (!opts.method || !sourceName) return null;
+          const selectedChildren = opts.frm?.get_selected?.();
           const payload: Record<string, unknown> = {
+            method: opts.method,
             source_name: sourceName,
             ...(opts.args ? { args: JSON.stringify(opts.args) } : {}),
+            ...(selectedChildren && Object.keys(selectedChildren).length > 0
+              ? { selected_children: JSON.stringify(selectedChildren) }
+              : {}),
           };
-          const raw = await callRawEndpoint(opts.method, payload);
+          const raw = await callRawEndpoint('frappe.model.mapper.make_mapped_doc', payload);
           const candidate =
             (raw.message as Document | undefined) ??
             (Array.isArray(raw.docs) ? (raw.docs[0] as Document | undefined) : undefined);
           if (!candidate || typeof candidate !== 'object' || !candidate.doctype) {
             return null;
           }
-          const doctype = String(candidate.doctype);
-          const docname =
-            candidate.name && String(candidate.name).trim()
-              ? String(candidate.name)
-              : nextLocalName(doctype);
-          const prepared: Document = {
-            ...candidate,
-            name: docname,
-            __islocal: 1,
-          };
-          syncDocsIntoLocals(prepared);
+          const synced = syncDocsIntoLocals(candidate);
+          const prepared = (synced[0] ?? candidate) as Document;
+          const doctype = String(prepared.doctype);
+          const docname = String(prepared.name || nextLocalName(doctype));
+          prepared.name = docname;
+          prepared.__islocal = 1;
           pendingMappedDocs.set(`${doctype}::${docname}`, prepared);
           runtime.set_route('Form', doctype, docname);
           return prepared;
         },
-        map_docs() {
-          toast({
-            title: 'Multi-select Mapping',
-            description: 'Document mapping dialog is not yet configured for multi-select.',
+        map_docs(opts: Record<string, unknown>) {
+          const method = typeof opts?.method === 'string' ? opts.method : '';
+          const sourceNames = opts?.source_names ?? opts?.source_name;
+          const targetDoc = opts?.target_doc ?? activeFrm?.doc;
+          if (!method || !sourceNames || !targetDoc) return;
+          void runtime.call({
+            method: 'frappe.model.mapper.map_docs',
+            args: {
+              method,
+              source_names: Array.isArray(sourceNames) ? sourceNames : [sourceNames],
+              target_doc: targetDoc,
+              ...(opts?.args ? { args: opts.args } : {}),
+            },
+            callback(r) {
+              if (!r.exc && r.message) {
+                runtime.model.sync(r.message);
+                activeFrm?._scheduleFlush?.(true);
+              }
+            },
           });
         },
       },
@@ -1317,6 +1726,9 @@ export function getOrCreateFrappeRuntime(
         ControlCurrency: DeskControlBase,
         ControlDate: DeskControlBase,
         QuickEntryForm: DeskQuickEntryFormBase,
+        MultiSelectDialog: DeskMultiSelectDialogCtor as unknown as new (
+          opts: DeskMultiSelectDialogOptions,
+        ) => DeskMultiSelectDialogInstance,
         handlers: handlerRegistry,
         link_formatters: linkFormatters,
         on: registerFormHandler,
@@ -1471,6 +1883,16 @@ export function getOrCreateFrappeRuntime(
   target.frappe = runtime;
   target.locals = localsStore;
   target.extend_cscript = deskExtendCscript;
+  // Backward-compatible Desk permission constants (frappe/public/js/frappe/model/perm.js)
+  Object.assign(target, {
+    READ: 'read',
+    WRITE: 'write',
+    CREATE: 'create',
+    DELETE: 'delete',
+    SUBMIT: 'submit',
+    CANCEL: 'cancel',
+    AMEND: 'amend',
+  });
 
   singletonFrappe = runtime;
   return runtime;
@@ -1478,9 +1900,21 @@ export function getOrCreateFrappeRuntime(
 
 export function applyBootPayload(boot: DeskBootPayload): void {
   const frappe = getOrCreateFrappeRuntime();
+  const mergedUser = {
+    ...(frappe.boot.user ?? {}),
+    ...(boot.user ?? {}),
+  };
+  if (!Array.isArray(boot.user?.in_create)) {
+    mergedUser.in_create = Array.isArray(mergedUser.can_create)
+      ? mergedUser.can_create
+      : Array.isArray(mergedUser.in_create)
+        ? mergedUser.in_create
+        : [];
+  }
   frappe.boot = {
     ...frappe.boot,
     ...boot,
+    user: mergedUser,
     docs: Array.isArray(boot.docs)
       ? boot.docs
       : Array.isArray(frappe.boot.docs)
@@ -1493,6 +1927,8 @@ export function applyBootPayload(boot: DeskBootPayload): void {
   if (boot.user?.defaults && typeof boot.user.defaults === 'object') {
     Object.assign(frappe.user_defaults, boot.user.defaults);
   }
+  frappe.defaults.load_user_permission_from_boot();
+  frappe.perm.doctype_perm = {};
   if (boot.__messages && typeof boot.__messages === 'object') {
     Object.assign(frappe._messages, boot.__messages);
   }
@@ -1524,7 +1960,12 @@ export function resetFrappeRuntimeState(): void {
 
   if (singletonFrappe) {
     singletonFrappe.boot = {
-      user: { name: 'Administrator', roles: [], defaults: {} },
+      user: {
+        name: 'Administrator',
+        roles: [],
+        in_create: [],
+        defaults: {},
+      },
       sysdefaults: {},
       versions: {},
       docs: [],
@@ -1537,5 +1978,7 @@ export function resetFrappeRuntimeState(): void {
     singletonFrappe.views.calendar = {};
     singletonFrappe.query_reports = {};
     singletonFrappe.query_report = null;
+    singletonFrappe.perm.doctype_perm = {};
+    singletonFrappe.defaults._user_permissions = undefined;
   }
 }

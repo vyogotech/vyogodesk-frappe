@@ -11,6 +11,8 @@ import {
 import { ListRegistry } from '../../core/registry/ListRegistry';
 import { loadAndRunListClientScripts, type ListViewClientSettings } from '../../lib/scripts';
 import {
+    awaitDeskRuntimeIfBooting,
+    createDeskListViewProxy,
     ensureDeskRuntimeInstalled,
     evaluateDeskScript,
     getOrCreateFrappeRuntime,
@@ -733,26 +735,25 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         const disposers: (() => void)[] = [];
         setListClientSettings(null);
 
-        const listviewProxy = {
+        const listviewProxy = createDeskListViewProxy({
             doctype,
-            page: {
-                add_inner_button: (label: string, handler: () => void, group?: string) => {
-                    disposers.push(ListRegistry.addToolbarButton(doctype, { label, group, onClick: handler }));
-                },
-                add_action_item: (label: string, handler: () => void) => {
-                    disposers.push(ListRegistry.addBulkAction(doctype, { label, onClick: () => handler() }));
-                },
+            meta,
+            getData: () => dataRef.current,
+            getSelectedNames: () => selectedItemsRef.current,
+            refresh: () => refreshRef.current(),
+            addToolbarButton: (label, handler, group) => {
+                disposers.push(ListRegistry.addToolbarButton(doctype, { label, group, onClick: handler }));
             },
-            get_checked_items: () =>
-                dataRef.current.filter((row) => selectedItemsRef.current.has(row.name)),
-            refresh: () => {
-                void refreshRef.current();
+            addBulkAction: (label, handler) => {
+                disposers.push(ListRegistry.addBulkAction(doctype, { label, onClick: () => handler() }));
             },
-        };
+        });
 
         const runListScripts = async () => {
             if (isDeskRuntimeEnabled()) {
                 ensureDeskRuntimeInstalled();
+                await awaitDeskRuntimeIfBooting().catch(() => undefined);
+                if (cancelled) return;
                 setActiveDeskList(listviewProxy);
                 if (meta?.__list_js) {
                     evaluateDeskScript(meta.__list_js, `${doctype}.__list_js`, 'doctype_js', doctype);

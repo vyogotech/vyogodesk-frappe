@@ -8,11 +8,16 @@ import { createFrappeClient } from '../../api/client';
 import type { DocTypeMeta, Document } from '../../../core/types';
 import { DeskDialogHost } from '../../../components/DeskDialogHost';
 import {
+  applyBootPayload,
+  clearPendingMappedDoc,
+  consumePendingMappedDoc,
   createDeskFrmAdapter,
+  createDeskListViewProxy,
   createJQueryShim,
   deskExtendCscript,
   deskMoment,
   ensureDeskRuntimeInstalled,
+  evaluateDeskScript,
   extractAppBundleUrlsFromAppHtml,
   extractBootJsonFromAppHtml,
   getLocalsStore,
@@ -21,6 +26,7 @@ import {
   resetDeskRuntime,
   roundNumber,
 } from '../index';
+import { setScriptRouterNavigate } from '../../scripts/scriptContext';
 
 const mockCall = vi.fn();
 const mockGetMeta = vi.fn();
@@ -458,6 +464,56 @@ describe('deskRuntime core', () => {
       warnSpy.mockRestore();
       adapter.dispose();
     });
+
+    it('provides frappe.perm and DeskListViewProxy shims for HRMS Attendance and Frappe ToDo list scripts', async () => {
+      ensureDeskRuntimeInstalled();
+      applyBootPayload({
+        user: {
+          name: 'Administrator',
+          roles: ['System Manager', 'HR Manager'],
+          can_create: ['Attendance', 'ToDo'],
+          can_read: ['Attendance', 'ToDo'],
+        },
+      });
+      const frappe = getOrCreateFrappeRuntime();
+      expect(frappe.perm.has_perm('Attendance', 0, 'create')).toBe(true);
+      expect(frappe.perm.has_perm('Attendance', 0, 'read')).toBe(true);
+
+      const addedButtons: string[] = [];
+      const titles: string[] = [];
+      const proxy = createDeskListViewProxy({
+        doctype: 'Attendance',
+        getData: () => [{ name: 'HR-ATT-001', doctype: 'Attendance' }],
+        getSelectedNames: () => new Set(['HR-ATT-001']),
+        refresh: vi.fn(),
+        addToolbarButton: (label) => addedButtons.push(label),
+        addBulkAction: vi.fn(),
+        onTitleChange: (t) => titles.push(t),
+      });
+
+      expect(proxy.get_checked_items()).toEqual([{ name: 'HR-ATT-001', doctype: 'Attendance' }]);
+      expect(proxy.get_checked_items(true)).toEqual(['HR-ATT-001']);
+
+      // Mirrors hrms attendance_list.js + frappe todo_list.js onload hooks
+      evaluateDeskScript(
+        `
+          frappe.listview_settings["Attendance"] = {
+            onload(list_view) {
+              if (frappe.perm.has_perm("Attendance", 0, "create")) {
+                list_view.page.add_inner_button(__("Mark Attendance"), () => {});
+              }
+              list_view.page.set_title(__("Attendance"));
+            }
+          };
+        `,
+        'Attendance.__list_js',
+        'doctype_js',
+        'Attendance',
+      );
+      await frappe.listview_settings['Attendance']?.onload?.(proxy);
+      expect(addedButtons).toEqual(['Mark Attendance']);
+      expect(titles).toEqual(['Attendance']);
+    });
   });
 
   describe('DeskDialogHost', () => {
@@ -495,6 +551,198 @@ describe('deskRuntime core', () => {
       await waitFor(() => {
         expect(screen.queryByText('Create Payment Entry')).toBeNull();
       });
+    });
+
+    it('renders frappe.ui.form.MultiSelectDialog, selects Purchase Orders, invokes action, and syncs mapped items', async () => {
+      ensureDeskRuntimeInstalled();
+      const frappe = getOrCreateFrappeRuntime();
+
+      mockGetMeta.mockResolvedValueOnce({
+        meta: {
+          name: 'Purchase Order',
+          module: 'Buying',
+          fields: [
+            { fieldname: 'supplier', fieldtype: 'Data', label: 'Supplier' },
+            { fieldname: 'status', fieldtype: 'Data', label: 'Status' },
+          ],
+        },
+        childMetas: {},
+        docperms: [],
+      });
+      mockGetList.mockResolvedValueOnce({
+        rows: [
+          {
+            name: 'PUR-ORD-2026-00002',
+            supplier: 'Apex Hardware India',
+            status: 'To Receive and Bill',
+          },
+        ],
+        keys: ['name', 'supplier', 'status'],
+        totalCount: 1,
+        hasMore: false,
+      });
+
+      const received: string[][] = [];
+      render(<DeskDialogHost />);
+
+      let dlg: { dialog: { hide: () => void } } | null = null;
+      act(() => {
+        dlg = new frappe.ui.form.MultiSelectDialog({
+          doctype: 'Purchase Order',
+          setters: { supplier: 'Apex Hardware India' },
+          get_query: () => ({ filters: { docstatus: 1, company: 'vyogo tech' } }),
+          action(selections) {
+            received.push(selections);
+            dlg?.dialog.hide();
+          },
+        });
+      });
+
+      expect(await screen.findByText('Select Purchase Order')).toBeTruthy();
+      const poRow = await screen.findByText('PUR-ORD-2026-00002');
+      fireEvent.click(poRow);
+
+      const getItemsBtn = screen.getByRole('button', { name: 'Get Items' });
+      fireEvent.click(getItemsBtn);
+
+      await waitFor(() => {
+        expect(received).toEqual([['PUR-ORD-2026-00002']]);
+      });
+      await waitFor(() => {
+        expect(screen.queryByText('Select Purchase Order')).toBeNull();
+      });
+
+      // Verify frappe.call stringifies array/object args per Desk request.js:422-428 (Frappe v16 Pydantic contract)
+      mockCall.mockResolvedValueOnce({ doctype: 'Purchase Invoice', supplier: 'Apex Hardware India', items: [] });
+      await frappe.call({
+        method: 'frappe.model.mapper.map_docs',
+        args: {
+          method: 'erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice',
+          source_names: ['PUR-ORD-2026-00002'],
+          target_doc: { doctype: 'Purchase Invoice', name: 'new-purchase-invoice-1' },
+        },
+      });
+      expect(mockCall).toHaveBeenCalledWith('frappe.model.mapper.map_docs', {
+        method: 'erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice',
+        source_names: '["PUR-ORD-2026-00002"]',
+        target_doc: '{"doctype":"Purchase Invoice","name":"new-purchase-invoice-1"}',
+      });
+    });
+
+    it('supports Create -> Payment flow (frm.page.*, frappe.model.sync cross-doctype staging, open_mapped_doc)', async () => {
+      ensureDeskRuntimeInstalled();
+      const frappe = getOrCreateFrappeRuntime();
+      applyBootPayload({
+        user: {
+          name: 'Administrator',
+          roles: ['System Manager'],
+          can_create: ['Payment Entry', 'Sales Invoice', 'Payment Request'],
+        },
+      });
+      expect(frappe.boot.user?.in_create).toContain('Payment Request');
+
+      const navigated: string[] = [];
+      setScriptRouterNavigate((to) => navigated.push(to));
+
+      try {
+        const meta: DocTypeMeta = {
+          name: 'Sales Invoice',
+          module: 'Accounts',
+          fields: [
+            { fieldname: 'customer', fieldtype: 'Link', label: 'Customer', options: 'Customer' },
+            { fieldname: 'outstanding_amount', fieldtype: 'Currency', label: 'Outstanding' },
+            { fieldname: 'items', fieldtype: 'Table', label: 'Items', options: 'Sales Invoice Item' },
+          ],
+        };
+        const doc: Document = {
+          doctype: 'Sales Invoice',
+          name: 'ACC-SINV-2026-00001',
+          docstatus: 1,
+          customer: 'Acme Corp',
+          outstanding_amount: 5000,
+          items: [{ doctype: 'Sales Invoice Item', name: 'row-1', __checked: 1 }],
+        };
+        const store = createFormStore(doc);
+        const controller = createFormController(store, meta, false, createFrappeClient(''));
+        const frm = createDeskFrmAdapter(controller, store);
+
+        // Mirrors sales_invoice.js:98-118 — must not throw on set_inner_btn_group_as_primary or dashboard helpers
+        expect(() => {
+          frm.add_custom_button('Payment', () => undefined, 'Create');
+          frm.page.set_inner_btn_group_as_primary('Create');
+          frm.add_custom_button('Return / Credit Note', () => undefined, 'Create');
+          frm.page.set_indicator('Unpaid', 'orange');
+          frm.page.clear_indicator();
+          frm.page.hide_icon_group();
+          frm.page.clear_menu();
+          frm.dashboard.add_progress('Paid', 0);
+          frm.dashboard.add_section('<div/>');
+          frm.dashboard.show();
+          frm.dashboard.hide();
+        }).not.toThrow();
+        expect(frm.get_selected()).toEqual({ items: ['row-1'] });
+
+        // Mirrors erpnext transaction.js:2844-2856 make_payment_entry -> frappe.model.sync -> frappe.set_route
+        const synced = frappe.model.sync({
+          doctype: 'Payment Entry',
+          name: null,
+          __islocal: 1,
+          payment_type: 'Receive',
+          party_type: 'Customer',
+          party: 'Acme Corp',
+          paid_amount: 5000,
+          references: [
+            {
+              doctype: 'Payment Entry Reference',
+              name: null,
+              reference_doctype: 'Sales Invoice',
+              reference_name: 'ACC-SINV-2026-00001',
+              allocated_amount: 5000,
+            },
+          ],
+        });
+        expect(synced).toHaveLength(1);
+        const peName = String(synced[0].name);
+        expect(peName.startsWith('new-payment_entry-')).toBe(true);
+
+        // StrictMode-safe: repeated consumePendingMappedDoc calls return full cloned doc until cleared on save
+        const staged1 = consumePendingMappedDoc('Payment Entry', peName);
+        const staged2 = consumePendingMappedDoc('Payment Entry', peName);
+        expect(staged1?.party).toBe('Acme Corp');
+        expect((staged1?.references as Array<Record<string, unknown>>)?.[0]?.reference_name).toBe('ACC-SINV-2026-00001');
+        expect(staged2?.party).toBe('Acme Corp');
+
+        frappe.set_route('Form', 'Payment Entry', peName);
+        expect(navigated[0]).toBe(`/doctype/Payment%20Entry/${encodeURIComponent(peName)}`);
+
+        clearPendingMappedDoc('Payment Entry', peName);
+
+        // Verify frappe.model.open_mapped_doc alias (used 86x across ERPNext/HRMS)
+        mockCall.mockResolvedValueOnce({
+          doctype: 'Sales Invoice',
+          name: null,
+          __islocal: 1,
+          is_return: 1,
+          return_against: 'ACC-SINV-2026-00001',
+          customer: 'Acme Corp',
+        });
+        await frappe.model.open_mapped_doc({
+          method: 'erpnext.accounts.doctype.sales_invoice.sales_invoice.make_sales_return',
+          frm,
+        });
+        expect(mockCall).toHaveBeenCalledWith(
+          'frappe.model.mapper.make_mapped_doc',
+          expect.objectContaining({
+            method: 'erpnext.accounts.doctype.sales_invoice.sales_invoice.make_sales_return',
+            source_name: 'ACC-SINV-2026-00001',
+          }),
+        );
+        expect(navigated[1]).toMatch(/^\/doctype\/Sales%20Invoice\/new-sales_invoice-/);
+
+        frm.dispose();
+      } finally {
+        setScriptRouterNavigate(null);
+      }
     });
   });
 });

@@ -44,6 +44,104 @@ function manualChunks(id) {
   return undefined;
 }
 
+const VYOGO_SPA_PREFIXES = new Set([
+  '',
+  'desktop',
+  'dashboard',
+  'workspace',
+  'doctype',
+  'reports',
+  'files',
+  'banking',
+  'login',
+  'src',
+  'node_modules',
+  'api',
+  'app',
+  'desk',
+  'assets',
+  'private',
+  'socket.io',
+]);
+
+/**
+ * Generic Vite dev middleware that forwards installed Frappe app `www/` SPA routes
+ * (e.g. `/hrms`, `/roster`, `/crm`, `/helpdesk`, `/insights`, `/lms`) to the Frappe backend
+ * when Frappe serves an HTTP 200 HTML page (`X-Page-Name` != `404`), while falling through
+ * to Vyogo Desk's SPA for Vyogo Desk routes, `RouteRegistry` extensions, and genuine 404s.
+ */
+function frappeWwwFallbackPlugin(backendTarget) {
+  const normalizedTarget = String(backendTarget).replace(/\/$/, '');
+  return {
+    name: 'vyogo-frappe-www-fallback',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        try {
+          const method = (req.method || 'GET').toUpperCase();
+          if (method !== 'GET' && method !== 'HEAD') return next();
+          const rawUrl = req.url || '/';
+          const pathname = rawUrl.split('?')[0] || '/';
+          if (pathname === '/' || pathname.startsWith('/@')) return next();
+
+          const firstSegment = pathname.replace(/^\/+/, '').split('/')[0]?.toLowerCase() ?? '';
+          if (VYOGO_SPA_PREFIXES.has(firstSegment)) return next();
+
+          // Ignore static asset filenames (e.g. `/favicon.ico`, `/manifest.json`, `/config.json`)
+          const lastSegment = pathname.split('/').pop() || '';
+          if (lastSegment.includes('.')) return next();
+
+          const accept = String(req.headers.accept || '');
+          if (method === 'GET' && accept && !accept.includes('text/html') && !accept.includes('*/*')) {
+            return next();
+          }
+
+          const headers = {
+            accept: accept || 'text/html',
+          };
+          if (req.headers.cookie) headers.cookie = req.headers.cookie;
+          if (req.headers['accept-language']) {
+            headers['accept-language'] = String(req.headers['accept-language']);
+          }
+
+          const upstream = await fetch(`${normalizedTarget}${rawUrl}`, {
+            method,
+            headers,
+            redirect: 'manual',
+          });
+
+          const contentType = upstream.headers.get('content-type') || '';
+          const pageName = (upstream.headers.get('x-page-name') || '').toLowerCase();
+          if (upstream.status !== 200 || !contentType.includes('text/html') || !pageName || pageName === '404') {
+            return next();
+          }
+
+          res.statusCode = upstream.status;
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('X-Page-Name', pageName);
+          const cacheControl = upstream.headers.get('cache-control');
+          if (cacheControl) res.setHeader('Cache-Control', cacheControl);
+          const setCookies =
+            typeof upstream.headers.getSetCookie === 'function'
+              ? upstream.headers.getSetCookie()
+              : [];
+          if (setCookies.length > 0) {
+            res.setHeader('Set-Cookie', setCookies);
+          }
+
+          if (method === 'HEAD') {
+            res.end();
+            return;
+          }
+          const html = await upstream.text();
+          res.end(html);
+        } catch {
+          next();
+        }
+      });
+    },
+  };
+}
+
 /**
  * Build a standard Vite configuration for vyogodesk-frappe and downstream extension apps.
  * @param {import('./vite.preset').CreateFrappeViteConfigOptions} [options]
@@ -74,15 +172,17 @@ export function createFrappeViteConfig(options = {}) {
       allowedHosts: true,
       proxy: {
         '/api': backendTarget,
-        '/app': backendTarget,
-        '/desk': backendTarget,
+        // Exact-segment regexes prevent `/desk` from hijacking Vyogo Desk's `/desktop` route
+        // (and `/app` from hijacking any `/apps` route).
+        '^/app(/|$)': backendTarget,
+        '^/desk(/|$)': backendTarget,
         '/assets': backendTarget,
         '/files': backendTarget,
         '/private': backendTarget,
         '/socket.io': { target: socketTarget, ws: true },
       },
     },
-    plugins: [react()],
+    plugins: [react(), frappeWwwFallbackPlugin(backendTarget)],
     resolve: {
       alias: {
         '@': path.resolve(projectRoot, 'src'),

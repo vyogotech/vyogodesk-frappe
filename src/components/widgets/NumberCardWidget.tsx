@@ -11,6 +11,8 @@ import { resolveDynamicFilters, resolveDynamicFilterTuples } from '../../lib/fra
 
 interface NumberCardProps {
   cardName: string;
+  /** Optional display label override from Workspace `number_cards` child table. */
+  label?: string;
   col?: number;
   /** Incrementing token from parent DashboardView "Refresh All" to reload live data. */
   refreshToken?: number;
@@ -20,6 +22,8 @@ interface NumberCardDoc {
   name?: string;
   label?: string;
   type?: 'Document Type' | 'Report' | 'Custom' | string;
+  function?: 'Count' | 'Sum' | 'Average' | 'Minimum' | 'Maximum' | string;
+  aggregate_function_based_on?: string;
   document_type?: string;
   report_name?: string;
   report_field?: string;
@@ -73,11 +77,12 @@ function extractReportColumnValues(
  * `number_card_widget.js` API contract including `dynamic_filters_json`, `show_full_number`,
  * `currency`, and click-through navigation to the backing DocType or Report.
  */
-export function NumberCardWidget({ cardName, refreshToken = 0 }: NumberCardProps) {
+export function NumberCardWidget({ cardName, label, refreshToken = 0 }: NumberCardProps) {
   const inRouter = useInRouterContext();
-  const [title, setTitle] = useState<string>(cardName);
+  const [title, setTitle] = useState<string>(label || cardName);
   const [value, setValue] = useState<number | string>('--');
   const [currency, setCurrency] = useState<string | undefined>(undefined);
+  const [isCountCard, setIsCountCard] = useState<boolean>(false);
   const [showFullNumber, setShowFullNumber] = useState<boolean>(false);
   const [targetRoute, setTargetRoute] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -98,11 +103,16 @@ export function NumberCardWidget({ cardName, refreshToken = 0 }: NumberCardProps
         return;
       }
 
-      setTitle(doc.label || cardName);
-      setCurrency(typeof doc.currency === 'string' && doc.currency ? doc.currency : undefined);
-      setShowFullNumber(Boolean(doc.show_full_number));
-
       const cardType = doc.type || 'Document Type';
+      // Mirror Frappe Desk `number_card_widget.js:206-218`: Document Type Count cards render
+      // plain integer counts and ignore `doc.currency` (which Frappe auto-populates with company currency).
+      const isDocTypeCount = cardType === 'Document Type' && (doc.function || 'Count') === 'Count';
+      setIsCountCard(isDocTypeCount);
+      setTitle(label || doc.label || cardName);
+      setCurrency(
+        !isDocTypeCount && typeof doc.currency === 'string' && doc.currency ? doc.currency : undefined
+      );
+      setShowFullNumber(Boolean(doc.show_full_number));
 
       if (cardType === 'Report' && doc.report_name) {
         setTargetRoute(`/reports/${encodeURIComponent(doc.report_name)}`);
@@ -172,7 +182,7 @@ export function NumberCardWidget({ cardName, refreshToken = 0 }: NumberCardProps
     } finally {
       setIsLoading(false);
     }
-  }, [cardName]);
+  }, [cardName, label]);
 
   useEffect(() => {
     void loadNumberCardData();
@@ -197,6 +207,9 @@ export function NumberCardWidget({ cardName, refreshToken = 0 }: NumberCardProps
       }
       if (currency) {
         return formatCurrency(val, { currencySymbol: currency });
+      }
+      if (isCountCard || Number.isInteger(val)) {
+        return formatNumber(val, { decimals: 0 });
       }
       return formatNumber(val);
     }

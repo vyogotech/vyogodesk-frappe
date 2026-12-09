@@ -33,6 +33,16 @@ interface DocTypeSummary {
     module?: string;
 }
 
+interface GlobalSearchRow {
+    doctype?: string;
+    name?: string;
+    title?: string;
+    content?: string;
+    route?: string;
+    value?: string;
+    description?: string;
+}
+
 interface SearchResult {
     value: string;
     description: string;
@@ -147,7 +157,7 @@ export function CommandPalette() {
                 .map(ws => ({
                     value: ws.label,
                     description: 'Workspace',
-                    route: `/workspace/${ws.name}`
+                    route: `/workspace/${encodeURIComponent(ws.name)}`
                 }));
 
             // Prepare parallel remote calls
@@ -163,12 +173,17 @@ export function CommandPalette() {
                     return { message: [] };
                 }),
                 
-                // 3. Global Documents (Remote)
-                frappe.call<{ results?: SearchResult[]; message?: SearchResult[] } | SearchResult[]>('frappe.search.search', {
-                    txt: txt,
-                }).catch((e): { results: SearchResult[]; message?: SearchResult[] } => {
+                // 3. Global Documents (Remote — real Frappe v15/v16/v17 whitelisted endpoint)
+                frappe.call<{ results?: GlobalSearchRow[]; message?: GlobalSearchRow[] } | GlobalSearchRow[]>(
+                    'frappe.utils.global_search.search',
+                    {
+                        text: txt,
+                        start: 0,
+                        limit: 15,
+                    }
+                ).catch((e): { results?: GlobalSearchRow[]; message?: GlobalSearchRow[] } => {
                     console.error('Global search failed', e);
-                    return { results: [] };
+                    return { message: [] };
                 })
             ]);
 
@@ -176,17 +191,18 @@ export function CommandPalette() {
             const matchedDocTypes: SearchResult[] = [];
             if (docTypeResponse && Array.isArray(docTypeResponse.message)) {
                 docTypeResponse.message.forEach((d) => {
+                    const encodedName = encodeURIComponent(d.name);
                     matchedDocTypes.push({
                         value: `${d.name} List`,
                         description: `DocType in ${d.module ?? ''}`,
-                        route: `/doctype/${d.name}`,
+                        route: `/doctype/${encodedName}`,
                         doctype: 'DocType',
                         name: d.name
                     });
                     matchedDocTypes.push({
                         value: `New ${d.name}`,
                         description: `Create a new ${d.name}`,
-                        route: `/doctype/${d.name}/new`,
+                        route: `/doctype/${encodedName}/new`,
                         doctype: 'DocType',
                         name: d.name
                     });
@@ -194,14 +210,34 @@ export function CommandPalette() {
             }
 
             // Process Global Documents
-            let matchedDocuments: SearchResult[] = [];
-            if (Array.isArray(globalSearchResponse)) {
-                matchedDocuments = globalSearchResponse;
-            } else if (globalSearchResponse && globalSearchResponse.results) {
-                matchedDocuments = globalSearchResponse.results;
-            } else if (globalSearchResponse && globalSearchResponse.message) {
-                matchedDocuments = globalSearchResponse.message;
-            }
+            const rawDocs: GlobalSearchRow[] = Array.isArray(globalSearchResponse)
+                ? globalSearchResponse
+                : Array.isArray(globalSearchResponse?.message)
+                  ? globalSearchResponse.message
+                  : Array.isArray(globalSearchResponse?.results)
+                    ? globalSearchResponse.results
+                    : [];
+
+            const matchedDocuments: SearchResult[] = rawDocs
+                .filter((row) => Boolean(row && (row.name || row.value || row.title)))
+                .map((row) => {
+                    const dt = row.doctype;
+                    const dn = row.name;
+                    const displayValue = row.title || row.value || dn || '';
+                    const displayDesc =
+                        row.description ||
+                        (dt && dn && displayValue !== dn ? `${dt} · ${dn}` : dt || '');
+                    const route =
+                        row.route ||
+                        (dt && dn ? `/doctype/${encodeURIComponent(dt)}/${encodeURIComponent(dn)}` : undefined);
+                    return {
+                        value: displayValue,
+                        description: displayDesc,
+                        route,
+                        doctype: dt,
+                        name: dn,
+                    };
+                });
 
             setGroupedResults({
                 workspaces: matchedWorkspaces,
@@ -233,18 +269,18 @@ export function CommandPalette() {
                     const segment = parts[2];
                     const name = parts[3];
                     if (segment === 'dashboard-view') {
-                        navigate(name ? `/dashboard/${name}` : '/dashboard');
+                        navigate(name ? `/dashboard/${encodeURIComponent(name)}` : '/dashboard');
                     } else if (name) {
-                        navigate(`/doctype/${segment}/${name}`);
+                        navigate(`/doctype/${encodeURIComponent(segment)}/${encodeURIComponent(name)}`);
                     } else {
-                        navigate(`/doctype/${segment}`);
+                        navigate(`/doctype/${encodeURIComponent(segment)}`);
                     }
                 } else {
                     // Fallback
                     navigate(result.route);
                 }
             } else if (result.doctype && result.name) {
-                navigate(`/doctype/${result.doctype}/${result.name}`);
+                navigate(`/doctype/${encodeURIComponent(result.doctype)}/${encodeURIComponent(result.name)}`);
             }
         });
     };

@@ -272,6 +272,8 @@ export async function fetchWorkspaces(): Promise<Workspace[]> {
           shortcuts?: WorkspaceShortcutRow[];
           links?: WorkspaceLinkRow[];
           quick_lists?: WorkspaceQuickListRow[];
+          number_cards?: Array<{ number_card_name?: string; label?: string }>;
+          charts?: Array<{ chart_name?: string; label?: string }>;
           content?: string;
           module?: string;
         };
@@ -349,15 +351,52 @@ export async function fetchWorkspaces(): Promise<Workspace[]> {
                   icon: item.icon,
                 }));
 
+        // Frappe Workspace `content` JSON references `number_card` and `chart` blocks by their
+        // child-table display `label` (e.g. "Employees on leave today"), whereas the real DocType
+        // name lives in `raw.number_cards[].number_card_name` / `raw.charts[].chart_name`
+        // (e.g. "Number of Employees on Leave (Today)"). Resolve labels to real names here.
+        const numberCardByKey = new Map<string, { number_card_name: string; label?: string }>();
+        for (const row of raw.number_cards ?? []) {
+          if (!row.number_card_name) continue;
+          const entry = { number_card_name: row.number_card_name, label: row.label };
+          if (row.label) numberCardByKey.set(row.label.trim().toLowerCase(), entry);
+          numberCardByKey.set(row.number_card_name.trim().toLowerCase(), entry);
+        }
+
+        const chartByKey = new Map<string, { chart_name: string; label?: string }>();
+        for (const row of raw.charts ?? []) {
+          if (!row.chart_name) continue;
+          const entry = { chart_name: row.chart_name, label: row.label };
+          if (row.label) chartByKey.set(row.label.trim().toLowerCase(), entry);
+          chartByKey.set(row.chart_name.trim().toLowerCase(), entry);
+        }
+
         let widgets: WorkspaceWidget[] = [];
         let widgetCounter = 0;
         try {
           const contentData = JSON.parse(raw.content || '[]') as Record<string, unknown>[];
-          widgets = contentData.map((item) => ({
-            id: String(item.id || `widget-${++widgetCounter}`),
-            type: item.type as WorkspaceWidget['type'],
-            data: item.data as WorkspaceWidget['data'],
-          }));
+          widgets = contentData.map((item) => {
+            const type = item.type as WorkspaceWidget['type'];
+            const data = { ...((item.data as WorkspaceWidget['data']) ?? { col: 12 }) };
+            if (type === 'number_card' && data.number_card_name) {
+              const matched = numberCardByKey.get(data.number_card_name.trim().toLowerCase());
+              if (matched) {
+                data.label = data.label || matched.label || data.number_card_name;
+                data.number_card_name = matched.number_card_name;
+              }
+            } else if (type === 'chart' && data.chart_name) {
+              const matched = chartByKey.get(data.chart_name.trim().toLowerCase());
+              if (matched) {
+                data.label = data.label || matched.label || data.chart_name;
+                data.chart_name = matched.chart_name;
+              }
+            }
+            return {
+              id: String(item.id || `widget-${++widgetCounter}`),
+              type,
+              data,
+            };
+          });
         } catch (err) {
           console.error(`[useWorkspaces] Failed to parse content for "${page.name}":`, err);
         }

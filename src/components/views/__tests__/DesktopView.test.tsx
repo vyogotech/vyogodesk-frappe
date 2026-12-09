@@ -179,4 +179,66 @@ describe('Desktop App Icons (buildDesktopTiles & DesktopView)', () => {
       expect(screen.getByTestId('workspace-dest')).toBeInTheDocument();
     });
   });
+
+  it('routes Frappe HR (/desk/people) to its app workspace via Module Def instead of Home', () => {
+    const appModules = new Map<string, Set<string>>([
+      ['hrms', new Set(['hr', 'payroll'])],
+      ['erpnext', new Set(['accounts', 'stock'])],
+    ]);
+    const workspacesWithModules = [
+      {
+        name: 'Home',
+        label: 'Home',
+        module: 'Setup',
+        shortcuts: [],
+        widgets: [],
+        links: [],
+        cards: [],
+        quickLists: [],
+        sidebarTree: [],
+      },
+      {
+        name: 'Accounting',
+        label: 'Accounting',
+        module: 'Accounts',
+        shortcuts: [],
+        widgets: [],
+        links: [],
+        cards: [],
+        quickLists: [],
+        sidebarTree: [],
+      },
+      {
+        name: 'HR Setup',
+        label: 'HR Setup',
+        module: 'HR',
+        shortcuts: [],
+        widgets: [],
+        links: [],
+        cards: [],
+        quickLists: [],
+        sidebarTree: [],
+      },
+    ];
+
+    const { appTiles } = buildDesktopTiles(
+      [
+        { name: 'erpnext', title: 'ERPNext', route: '/desk/home' },
+        { name: 'hrms', title: 'Frappe HR', route: '/desk/people' },
+      ],
+      [],
+      workspacesWithModules,
+      appModules
+    );
+
+    expect(appTiles.find((t) => t.appName === 'erpnext')).toMatchObject({
+      route: '/workspace/Home',
+      workspaceName: 'Home',
+    });
+    expect(appTiles.find((t) => t.appName === 'hrms')).toMatchObject({
+      route: '/workspace/HR%20Setup',
+      workspaceName: 'HR Setup',
+      external: false,
+    });
+  });
 });

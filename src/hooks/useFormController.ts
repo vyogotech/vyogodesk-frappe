@@ -10,6 +10,7 @@ import { createFormStore, type FormIntro, type FormState } from '../store/formSt
 import { FormControllerImpl, createFormController, createNewDocument, type DocstatusAction } from '../controllers/FormController';
 import {
     awaitDeskRuntimeIfBooting,
+    clearPendingMappedDoc,
     consumePendingMappedDoc,
     createDeskFrmAdapter,
     ensureDeskRuntimeInstalled,
@@ -101,7 +102,15 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                 let initialDoc: Document;
                 let initialDocInfo: DocInfo | null = null;
                 if (mappedDoc) {
-                    initialDoc = mappedDoc;
+                    initialDoc = { ...mappedDoc };
+                    for (const field of docMeta.fields) {
+                        if (
+                            (field.fieldtype === 'Table' || field.fieldtype === 'Table MultiSelect') &&
+                            !Array.isArray(initialDoc[field.fieldname])
+                        ) {
+                            initialDoc[field.fieldname] = [];
+                        }
+                    }
                 } else if (effectiveIsNew) {
                     initialDoc = createNewDocument(doctype, docMeta);
                     if (isDeskRuntimeEnabled()) {
@@ -170,6 +179,9 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
             setIsSaving(true);
             try {
                 await frm.save(action);
+                if (name && isDeskRuntimeEnabled()) {
+                    clearPendingMappedDoc(doctype, name);
+                }
                 onSave?.(frm.doc);
             } catch (error: any) {
                 onError?.(error);
