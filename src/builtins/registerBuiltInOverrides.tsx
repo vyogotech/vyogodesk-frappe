@@ -14,6 +14,9 @@ const LazyBankingView = lazy(() => import('../components/views/BankingView'));
 const LazySystemHealthReportView = lazy(
   () => import('../components/views/SystemHealthReportView')
 );
+const LazySystemConsoleView = lazy(
+  () => import('../components/views/SystemConsoleView')
+);
 
 function withOverrideSuspense(element: ReactNode): React.ReactElement {
   return (
@@ -51,6 +54,17 @@ const BankReconciliationToolFormOverride: React.FC<{
 }> = () => withOverrideSuspense(<LazyBankingView />);
 
 /**
+ * Built-in Form override wrapper for `System Console` (registered in `DocTypeRegistry`
+ * so opening `/doctype/System Console` renders `SystemConsoleView` and remains overridable
+ * via `host.doctypes.registerForm('System Console', ...)`).
+ */
+const SystemConsoleFormOverride: React.FC<{
+  doctype: string;
+  name?: string;
+  onClose?: () => void;
+}> = ({ onClose }) => withOverrideSuspense(<LazySystemConsoleView onClose={onClose} />);
+
+/**
  * Registers built-in DocType component overrides using the exact same `DocTypeRegistry`
  * mechanism exposed to extensions (`host.doctypes.registerForm`).
  *
@@ -60,6 +74,7 @@ const BankReconciliationToolFormOverride: React.FC<{
 export function registerBuiltInDocTypeOverrides(): void {
   DocTypeRegistry.register('Data Import', { Form: DataImportForm });
   DocTypeRegistry.register('System Health Report', { Form: SystemHealthReportFormOverride });
+  DocTypeRegistry.register('System Console', { Form: SystemConsoleFormOverride });
   DocTypeRegistry.register('Bank Reconciliation Tool', {
     Form: BankReconciliationToolFormOverride,
   });
