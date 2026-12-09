@@ -14,39 +14,43 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 
 ## Screenshots
 
-### Dashboards & Live Charts (Light & Dark Mode)
+### My Day, Dashboards & Live Charts (Light & Dark Mode)
 
-| Accounts Dashboard (Light) | Accounts Dashboard (Dark) |
+| My Day Personal Dashboard (`/my-day`) | Accounts Dashboard (Light) |
 | :---: | :---: |
-| ![Accounts Dashboard Light](docs/screenshots/01-dashboard-accounts-light.png) | ![Accounts Dashboard Dark](docs/screenshots/03-dashboard-accounts-dark.png) |
+| ![My Day Personal Dashboard](docs/screenshots/15-my-day.png) | ![Accounts Dashboard Light](docs/screenshots/01-dashboard-accounts-light.png) |
 
-| Monthly Trends & Ageing Donuts | Project Summary Stacked Bars |
+| Accounts Dashboard (Dark) | Monthly Trends & Ageing Donuts |
 | :---: | :---: |
-| ![Accounts Charts & Ageing Donuts](docs/screenshots/02-dashboard-accounts-charts.png) | ![Project Dashboard](docs/screenshots/04-dashboard-project.png) |
+| ![Accounts Dashboard Dark](docs/screenshots/03-dashboard-accounts-dark.png) | ![Accounts Charts & Ageing Donuts](docs/screenshots/02-dashboard-accounts-charts.png) |
+
+| Project Summary Stacked Bars | Accounting Workspace & Sidebar |
+| :---: | :---: |
+| ![Project Dashboard](docs/screenshots/04-dashboard-project.png) | ![Accounting Workspace](docs/screenshots/05-workspace-accounting.png) |
 
 ### Workspaces, Desktop Apps & Views
 
-| Accounting Workspace & Sidebar | Desktop App Launcher (`/desktop`) |
+| Desktop App Launcher (`/desktop`) | List View (shadcn DataTable) |
 | :---: | :---: |
-| ![Accounting Workspace](docs/screenshots/05-workspace-accounting.png) | ![Desktop App Launcher](docs/screenshots/06-desktop-apps.png) |
+| ![Desktop App Launcher](docs/screenshots/06-desktop-apps.png) | ![Sales Invoice List](docs/screenshots/07-list-sales-invoice.png) |
 
-| List View (shadcn DataTable) | Form View & Desk-Parity Child Grid |
+| Form View & Desk-Parity Header | Task Kanban Board |
 | :---: | :---: |
-| ![Sales Invoice List](docs/screenshots/07-list-sales-invoice.png) | ![Sales Invoice Form & Items Grid](docs/screenshots/08-form-sales-invoice.png) |
+| ![Sales Invoice Form & Desk Header](docs/screenshots/08-form-sales-invoice.png) | ![Task Kanban Board](docs/screenshots/09-kanban-tasks.png) |
 
-| Task Kanban Board | Script Reports (Compact Filter Bar) |
+| Script Reports (Compact Filter Bar) | System Health Report |
 | :---: | :---: |
-| ![Task Kanban Board](docs/screenshots/09-kanban-tasks.png) | ![General Ledger Report](docs/screenshots/10-report-general-ledger.png) |
+| ![General Ledger Report](docs/screenshots/10-report-general-ledger.png) | ![System Health Report](docs/screenshots/11-system-health-report.png) |
 
 ### Diagnostics, Keyboard Navigation & AI
 
-| System Health Report | Command Palette (`⌘K`) |
+| Command Palette (`⌘K`) | Dockable AI Assistant (`⌘J`) |
 | :---: | :---: |
-| ![System Health Report](docs/screenshots/11-system-health-report.png) | ![Command Palette](docs/screenshots/12-command-palette.png) |
+| ![Command Palette](docs/screenshots/12-command-palette.png) | ![AI Assistant Panel](docs/screenshots/13-ai-assistant.png) |
 
-| Dockable AI Assistant (`⌘J`) | Login (`login-03`) |
+| Login (`login-04` + Social Login) | |
 | :---: | :---: |
-| ![AI Assistant Panel](docs/screenshots/13-ai-assistant.png) | ![Login Screen](docs/screenshots/14-login.png) |
+| ![Login Screen](docs/screenshots/14-login.png) | |
 
 ---
 
