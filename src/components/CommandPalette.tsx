@@ -16,6 +16,7 @@ import { useCommand } from '../contexts/CommandContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { useExtensionCommands } from '../hooks/useRegistry';
 import type { Command } from '../core/registry/CommandRegistry';
+import { PageRegistry } from '../core/registry/PageRegistry';
 import { resolveLucideIcon } from '../lib/icons';
 import {
     FileText,
@@ -270,6 +271,10 @@ export function CommandPalette() {
                     const name = parts[3];
                     if (segment === 'dashboard-view') {
                         navigate(name ? `/dashboard/${encodeURIComponent(name)}` : '/dashboard');
+                    } else if ((segment === 'query-report' || segment === 'report') && name) {
+                        navigate(`/reports/${encodeURIComponent(name)}`);
+                    } else if (!name && PageRegistry.hasExplicit(segment)) {
+                        navigate(`/page/${encodeURIComponent(segment)}`);
                     } else if (name) {
                         navigate(`/doctype/${encodeURIComponent(segment)}/${encodeURIComponent(name)}`);
                     } else {
@@ -278,6 +283,12 @@ export function CommandPalette() {
                 } else {
                     // Fallback
                     navigate(result.route);
+                }
+            } else if (result.doctype === 'Report' && result.name) {
+                navigate(`/reports/${encodeURIComponent(result.name)}`);
+            } else if (result.doctype === 'Page' && result.name) {
+                if (PageRegistry.has(result.name)) {
+                    navigate(`/page/${encodeURIComponent(result.name)}`);
                 }
             } else if (result.doctype && result.name) {
                 navigate(`/doctype/${encodeURIComponent(result.doctype)}/${encodeURIComponent(result.name)}`);

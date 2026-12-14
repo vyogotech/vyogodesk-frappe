@@ -642,6 +642,10 @@ export function parsePageContextFromRoute(pathname: string): AIPageContext {
     return { route: pathname, report: segments[1] };
   }
 
+  if (segments[0] === 'page' && segments[1]) {
+    return { route: pathname, page: segments[1] };
+  }
+
   return { route: pathname };
 }
 

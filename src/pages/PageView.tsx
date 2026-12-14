@@ -17,8 +17,11 @@ export const PageView: React.FC = () => {
   if (override) {
     const CustomPage = override.component;
     return (
-      <ExtensionErrorBoundary extensionName={override.extensionName}>
-        <CustomPage key={pageName} pageName={pageName} params={params} />
+      <ExtensionErrorBoundary
+        key={`${override.extensionName}:${pageName}`}
+        extensionName={override.extensionName}
+      >
+        <CustomPage pageName={pageName} params={params} />
       </ExtensionErrorBoundary>
     );
   }

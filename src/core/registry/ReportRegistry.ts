@@ -21,6 +21,11 @@ export interface RegisteredReportComponent {
   extensionName: string;
 }
 
+interface StoredReportEntry {
+  name: string;
+  entry: RegisteredReportComponent;
+}
+
 const ANONYMOUS = 'unknown extension';
 
 function normalizeKey(name: string): string {
@@ -28,8 +33,7 @@ function normalizeKey(name: string): string {
 }
 
 class ReportRegistryImpl {
-  private byName = new Map<string, RegisteredReportComponent>();
-  private byNormalizedName = new Map<string, RegisteredReportComponent>();
+  private byNormalizedName = new Map<string, StoredReportEntry>();
   private defaultComponent: RegisteredReportComponent | null = null;
   private subscribable = createSubscribable();
 
@@ -39,21 +43,21 @@ class ReportRegistryImpl {
   /** Register a custom component for a specific Frappe Report name. */
   register(reportName: string, component: ReportComponent, extensionName?: string): () => void {
     const key = reportName.trim();
+    if (!key) {
+      console.warn('[ReportRegistry] Ignoring empty report name registration.');
+      return () => {};
+    }
     const normalized = normalizeKey(key);
     const entry: RegisteredReportComponent = {
       component,
       extensionName: extensionName ?? ANONYMOUS,
     };
-    this.byName.set(key, entry);
-    this.byNormalizedName.set(normalized, entry);
+    this.byNormalizedName.set(normalized, { name: key, entry });
     this.subscribable.notify();
 
     return () => {
-      if (this.byName.get(key) === entry) {
-        this.byName.delete(key);
-        if (this.byNormalizedName.get(normalized) === entry) {
-          this.byNormalizedName.delete(normalized);
-        }
+      if (this.byNormalizedName.get(normalized)?.entry === entry) {
+        this.byNormalizedName.delete(normalized);
         this.subscribable.notify();
       }
     };
@@ -76,23 +80,28 @@ class ReportRegistryImpl {
     };
   }
 
-  /** Resolve layered override: exact report name -> case-insensitive match -> global default -> null. */
+  /** Resolve layered override: per-report (case-insensitive) -> global default -> null. */
   get(reportName: string): RegisteredReportComponent | null {
     const key = reportName.trim();
     if (!key) return this.defaultComponent;
-    return this.byName.get(key) ?? this.byNormalizedName.get(normalizeKey(key)) ?? this.defaultComponent;
+    return this.byNormalizedName.get(normalizeKey(key))?.entry ?? this.defaultComponent;
   }
 
   has(reportName: string): boolean {
     return this.get(reportName) !== null;
   }
 
+  /** True when a specific per-report override (not just `registerDefault`) is registered. */
+  hasExplicit(reportName: string): boolean {
+    const key = reportName.trim();
+    return Boolean(key) && this.byNormalizedName.has(normalizeKey(key));
+  }
+
   getRegisteredReports(): string[] {
-    return Array.from(this.byName.keys());
+    return Array.from(this.byNormalizedName.values(), (stored) => stored.name);
   }
 
   clear(): void {
-    this.byName.clear();
     this.byNormalizedName.clear();
     this.defaultComponent = null;
     this.subscribable.notify();

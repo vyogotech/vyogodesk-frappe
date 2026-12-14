@@ -15,8 +15,11 @@ export const ReportView: React.FC = () => {
   if (override) {
     const CustomReport = override.component;
     return (
-      <ExtensionErrorBoundary extensionName={override.extensionName}>
-        <CustomReport key={reportName} reportName={reportName} />
+      <ExtensionErrorBoundary
+        key={`${override.extensionName}:${reportName}`}
+        extensionName={override.extensionName}
+      >
+        <CustomReport reportName={reportName} />
       </ExtensionErrorBoundary>
     );
   }

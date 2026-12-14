@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useRoutes } from 'react-router-dom';
-import { defineExtension, type PageComponent, type ReportComponent } from '../../../sdk';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes, useLocation, useRoutes } from 'react-router-dom';
+import {
+  defineExtension,
+  parsePageContextFromRoute,
+  type PageComponent,
+  type ReportComponent,
+} from '../../../sdk';
 import { installExtension } from '../installExtension';
 import { ReportRegistry } from '../ReportRegistry';
 import { PageRegistry } from '../PageRegistry';
@@ -11,6 +16,7 @@ import { RouteRegistry } from '../RouteRegistry';
 import { ReportView } from '../../../pages/ReportView';
 import { PageView } from '../../../pages/PageView';
 import { BuiltInPageSlot } from '../../../components/BuiltInPageSlot';
+import { WorkspaceDashboard } from '../../../components/WorkspaceDashboard';
 import { mergeAppRoutes, routes as coreRoutes } from '../../../routes';
 import { useExtensionRoutes } from '../../../hooks/useRegistry';
 import { routeForSidebarItem, type SidebarItemRow } from '../../../lib/frappe/sidebarItems';
@@ -387,5 +393,137 @@ describe('PageRegistry and host.pages overrides', () => {
     const snap3 = PageRegistry.getSnapshot();
     expect(snap3).not.toBe(snap1);
     dispose();
+  });
+
+  it('resets ExtensionErrorBoundary when navigating from a broken report or page override to a working one', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ext = defineExtension({
+      name: 'recoverable-ext',
+      apiVersion: '1.0',
+      setup(host) {
+        host.reports.registerDefault(({ reportName }) => {
+          if (reportName === 'Broken Report') throw new Error('report crash');
+          return <div data-testid="healthy-report">Healthy: {reportName}</div>;
+        });
+        host.pages.registerDefault(({ pageName }) => {
+          if (pageName === 'broken-page') throw new Error('page crash');
+          return <div data-testid="healthy-page">Healthy Page: {pageName}</div>;
+        });
+      },
+    });
+    await installExtension(ext);
+
+    render(
+      <MemoryRouter initialEntries={['/reports/Broken%20Report']}>
+        <Link to="/reports/Working%20Report">Go Working Report</Link>
+        <Link to="/page/broken-page">Go Broken Page</Link>
+        <Link to="/page/working-page">Go Working Page</Link>
+        <Routes>
+          <Route path="/reports/:reportName" element={<ReportView />} />
+          <Route path="/page/:pageName" element={<PageView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/recoverable-ext/i)).toBeTruthy();
+    fireEvent.click(screen.getByText('Go Working Report'));
+    expect(screen.getByTestId('healthy-report')).toHaveTextContent('Healthy: Working Report');
+
+    fireEvent.click(screen.getByText('Go Broken Page'));
+    expect(screen.getByText(/recoverable-ext/i)).toBeTruthy();
+    fireEvent.click(screen.getByText('Go Working Page'));
+    expect(screen.getByTestId('healthy-page')).toHaveTextContent('Healthy Page: working-page');
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('keeps unregistered Page workspace shortcuts and desktop icons inert and handles case-variant replacements', async () => {
+    // Desktop Icon with raw `link: '/app/point-of-sale'` must NOT fall back to `/workspace/Home` when unregistered
+    const homeWs: Workspace = {
+      name: 'Home',
+      label: 'Home',
+      shortcuts: [
+        { name: 'POS Terminal', label: 'POS Terminal', link_to: 'point-of-sale', type: 'Page' },
+      ],
+      widgets: [
+        {
+          id: 'sc-pos',
+          type: 'shortcut',
+          data: { shortcut_name: 'POS Terminal', label: 'POS Terminal', col: 3 },
+        },
+      ],
+      links: [],
+      cards: [],
+      quickLists: [],
+      sidebarTree: [],
+    };
+
+    expect(
+      resolveDesktopIconRoute(
+        {
+          name: 'POS',
+          link_type: 'Page',
+          link_to: 'point-of-sale',
+          link: '/app/point-of-sale',
+        },
+        [homeWs]
+      )
+    ).toEqual({ route: undefined, external: false });
+
+    const LocationProbe = () => {
+      const loc = useLocation();
+      return <div data-testid="loc">{loc.pathname}</div>;
+    };
+
+    const onShortcutSpy = vi.fn();
+    render(
+      <MemoryRouter initialEntries={['/workspace/Home']}>
+        <WorkspaceDashboard workspace={homeWs} onShortcutClick={onShortcutSpy} />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    const posButton = screen.getByRole('button', { name: 'POS Terminal' });
+    expect(posButton).toHaveProperty('disabled', true);
+
+    // Case-variant replacement in PageRegistry replaces the earlier registration cleanly
+    const FirstPos: PageComponent = () => <div>First POS</div>;
+    const SecondPos: PageComponent = () => <div>Second POS</div>;
+    let disposeFirst: (() => void) | undefined;
+    let disposeSecond: (() => void) | undefined;
+
+    act(() => {
+      disposeFirst = PageRegistry.register('point-of-sale', FirstPos, 'ext-a');
+      disposeSecond = PageRegistry.register('Point-of-Sale', SecondPos, 'ext-b');
+    });
+
+    expect(PageRegistry.get('point-of-sale')?.component).toBe(SecondPos);
+    expect(PageRegistry.getRegisteredPages()).toEqual(['Point-of-Sale']);
+    expect(posButton).toHaveProperty('disabled', false);
+
+    // Disposing the superseded registration does not remove the active replacement
+    act(() => {
+      disposeFirst?.();
+    });
+    expect(PageRegistry.get('point-of-sale')?.component).toBe(SecondPos);
+
+    act(() => {
+      disposeSecond?.();
+    });
+    expect(PageRegistry.get('point-of-sale')).toBeNull();
+    expect(posButton).toHaveProperty('disabled', true);
+
+    // Normalized route override (`files` without leading slash) overrides `/files`
+    RouteRegistry.add({
+      path: 'files',
+      element: <div data-testid="norm-files">Normalized Files</div>,
+    });
+    const merged = mergeAppRoutes(coreRoutes, RouteRegistry.getRoutes());
+    expect(merged.filter((r) => r.path === '/files' || r.path === 'files')).toHaveLength(1);
+
+    expect(parsePageContextFromRoute('/page/point-of-sale')).toEqual({
+      route: '/page/point-of-sale',
+      page: 'point-of-sale',
+    });
   });
 });

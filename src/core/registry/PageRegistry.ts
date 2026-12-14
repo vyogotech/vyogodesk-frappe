@@ -32,6 +32,11 @@ export interface RegisteredPageComponent {
   extensionName: string;
 }
 
+interface StoredPageEntry {
+  name: string;
+  entry: RegisteredPageComponent;
+}
+
 const ANONYMOUS = 'unknown extension';
 
 function normalizeKey(name: string): string {
@@ -39,8 +44,7 @@ function normalizeKey(name: string): string {
 }
 
 class PageRegistryImpl {
-  private pagesByName = new Map<string, RegisteredPageComponent>();
-  private pagesByNormalizedName = new Map<string, RegisteredPageComponent>();
+  private pagesByNormalizedName = new Map<string, StoredPageEntry>();
   private defaultPage: RegisteredPageComponent | null = null;
   private builtInPages = new Map<BuiltInPageId, RegisteredPageComponent>();
   private subscribable = createSubscribable();
@@ -51,21 +55,21 @@ class PageRegistryImpl {
   /** Register a component for a named Frappe Page (`/page/:pageName`). */
   register(pageName: string, component: PageComponent, extensionName?: string): () => void {
     const key = pageName.trim();
+    if (!key) {
+      console.warn('[PageRegistry] Ignoring empty page name registration.');
+      return () => {};
+    }
     const normalized = normalizeKey(key);
     const entry: RegisteredPageComponent = {
       component,
       extensionName: extensionName ?? ANONYMOUS,
     };
-    this.pagesByName.set(key, entry);
-    this.pagesByNormalizedName.set(normalized, entry);
+    this.pagesByNormalizedName.set(normalized, { name: key, entry });
     this.subscribable.notify();
 
     return () => {
-      if (this.pagesByName.get(key) === entry) {
-        this.pagesByName.delete(key);
-        if (this.pagesByNormalizedName.get(normalized) === entry) {
-          this.pagesByNormalizedName.delete(normalized);
-        }
+      if (this.pagesByNormalizedName.get(normalized)?.entry === entry) {
+        this.pagesByNormalizedName.delete(normalized);
         this.subscribable.notify();
       }
     };
@@ -109,20 +113,22 @@ class PageRegistryImpl {
     };
   }
 
-  /** Resolve a Frappe Page override: exact name -> case-insensitive match -> default -> null. */
+  /** Resolve a Frappe Page override: per-page (case-insensitive) -> default -> null. */
   get(pageName: string): RegisteredPageComponent | null {
     const key = pageName.trim();
     if (!key) return this.defaultPage;
-    return (
-      this.pagesByName.get(key) ??
-      this.pagesByNormalizedName.get(normalizeKey(key)) ??
-      this.defaultPage
-    );
+    return this.pagesByNormalizedName.get(normalizeKey(key))?.entry ?? this.defaultPage;
   }
 
   /** True when `/page/<pageName>` can be rendered (explicit registration or default page handler). */
   has(pageName: string): boolean {
     return this.get(pageName) !== null;
+  }
+
+  /** True when a specific named Frappe Page (not just `registerDefault`) is registered. */
+  hasExplicit(pageName: string): boolean {
+    const key = pageName.trim();
+    return Boolean(key) && this.pagesByNormalizedName.has(normalizeKey(key));
   }
 
   /** Resolve a built-in page override, or null to render the default view. */
@@ -131,7 +137,7 @@ class PageRegistryImpl {
   }
 
   getRegisteredPages(): string[] {
-    return Array.from(this.pagesByName.keys());
+    return Array.from(this.pagesByNormalizedName.values(), (stored) => stored.name);
   }
 
   getRegisteredBuiltIns(): BuiltInPageId[] {
@@ -139,7 +145,6 @@ class PageRegistryImpl {
   }
 
   clear(): void {
-    this.pagesByName.clear();
     this.pagesByNormalizedName.clear();
     this.defaultPage = null;
     this.builtInPages.clear();

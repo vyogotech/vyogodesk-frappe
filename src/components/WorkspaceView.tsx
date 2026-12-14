@@ -24,8 +24,10 @@ const WorkspaceView: React.FC = () => {
       navigate(`/reports/${encodeURIComponent(target)}`);
       return;
     }
-    if (matched?.type === 'Page' && PageRegistry.has(target)) {
-      navigate(`/page/${encodeURIComponent(target)}`);
+    if (matched?.type === 'Page') {
+      if (PageRegistry.has(target)) {
+        navigate(`/page/${encodeURIComponent(target)}`);
+      }
       return;
     }
     if (shortcutName === 'Dashboard') {
