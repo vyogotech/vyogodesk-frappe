@@ -17,7 +17,7 @@ import type { DefinedExtension } from "./sdk";
 import { CommandPalette } from "./components/CommandPalette";
 import { CommandProvider } from "./contexts/CommandContext";
 import { Header } from "./components/Header";
-import { routes } from "./routes";
+import { mergeAppRoutes, routes } from "./routes";
 import { useExtensionRoutes } from "./hooks/useRegistry";
 import { useShellConfig } from "./hooks/useShellConfig";
 import { ExtensionErrorBoundary } from "./core/registry/ExtensionErrorBoundary";
@@ -114,24 +114,10 @@ const AuthenticatedApp = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [aiEnabled, isAuthenticated, shell.aiChatBar, toggleAiAssistant]);
 
-  const mergedRoutes = useMemo<RouteObject[]>(() => {
-    if (extensionRoutes.length === 0) return routes;
-    const wrapped: RouteObject[] = extensionRoutes.map((extRoute) => ({
-      path: extRoute.path,
-      element: (
-        <ExtensionErrorBoundary extensionName="route">
-          {extRoute.element}
-        </ExtensionErrorBoundary>
-      ),
-    }));
-    const catchAllIdx = routes.findIndex((r) => r.path === "*");
-    if (catchAllIdx === -1) return [...routes, ...wrapped];
-    return [
-      ...routes.slice(0, catchAllIdx),
-      ...wrapped,
-      ...routes.slice(catchAllIdx),
-    ];
-  }, [extensionRoutes]);
+  const mergedRoutes = useMemo<RouteObject[]>(
+    () => mergeAppRoutes(routes, extensionRoutes),
+    [extensionRoutes]
+  );
   const routeElement = useRoutes(mergedRoutes);
 
   if (isLoading) {

@@ -30,6 +30,12 @@ export type {
   NavPaneProps,
 } from '../core/registry/NavRegistry';
 export type { ExtensionRoute } from '../core/registry/RouteRegistry';
+export type { ReportComponent, ReportOverrideProps } from '../core/registry/ReportRegistry';
+export type {
+  BuiltInPageId,
+  PageComponent,
+  PageOverrideProps,
+} from '../core/registry/PageRegistry';
 export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
 export type {
   ApprovalAction,

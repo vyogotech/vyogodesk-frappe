@@ -2,6 +2,15 @@ import { useCallback, useSyncExternalStore } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { DocTypeComponents } from '../core/types';
 import { RouteRegistry, type ExtensionRoute } from '../core/registry/RouteRegistry';
+import {
+  ReportRegistry,
+  type RegisteredReportComponent,
+} from '../core/registry/ReportRegistry';
+import {
+  PageRegistry,
+  type BuiltInPageId,
+  type RegisteredPageComponent,
+} from '../core/registry/PageRegistry';
 import { DocTypeRegistry, type DefaultViewMode } from '../core/registry/DocTypeRegistry';
 import {
   FormRegistry,
@@ -127,4 +136,37 @@ export function useExtensionCommands(): readonly Command[] {
 export function useCustomWidget(type: string): ComponentType<never> | undefined {
   const getSnapshot = useCallback(() => WidgetRegistry.get(type), [type]);
   return useSyncExternalStore(WidgetRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive report override for `/reports/:reportName` (per-report -> default -> null). */
+export function useReportOverride(reportName?: string): RegisteredReportComponent | null {
+  const getSnapshot = useCallback(
+    () => (reportName ? ReportRegistry.get(reportName) : null),
+    [reportName]
+  );
+  return useSyncExternalStore(ReportRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive named Frappe Page override for `/page/:pageName` (per-page -> default -> null). */
+export function usePageOverride(pageName?: string): RegisteredPageComponent | null {
+  const getSnapshot = useCallback(
+    () => (pageName ? PageRegistry.get(pageName) : null),
+    [pageName]
+  );
+  return useSyncExternalStore(PageRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive built-in page override for a core app view, or null to render the built-in page. */
+export function useBuiltInPageOverride(pageId: BuiltInPageId): RegisteredPageComponent | null {
+  const getSnapshot = useCallback(() => PageRegistry.getBuiltIn(pageId), [pageId]);
+  return useSyncExternalStore(PageRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive version snapshot for PageRegistry (used by nav/workspace link resolvers). */
+export function usePageRegistryVersion(): number {
+  return useSyncExternalStore(
+    PageRegistry.subscribe,
+    PageRegistry.getSnapshot,
+    PageRegistry.getSnapshot
+  );
 }
