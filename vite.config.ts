@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import { createFrappeViteConfig } from "./vite.preset";
+import { createFrappeViteConfig } from "./vite.preset.js";
 
 // https://vitejs.dev/config/
 export default defineConfig(() =>

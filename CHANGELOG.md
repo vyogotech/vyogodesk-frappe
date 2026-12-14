@@ -2,6 +2,15 @@
 
 All notable changes to `vyogodesk-frappe` are documented in this file.
 
+## [0.7.1] - 2026-12-15
+
+### Security & Maintenance
+- **Dependency CVE Remediation**: Patched 29 of 33 `npm audit` vulnerabilities (including all `critical`, `low`, and `moderate` issues):
+  - Upgraded `vite` (`^8.4.3`), `@vitejs/plugin-react-swc` (`^4.3.3`), `typescript-eslint` (`^8.76.0`), `@tailwindcss/typography` (`^0.5.20`), `@a2ui/react` (`0.17.1`), `@a2ui/web_core` (`0.18.0`), and transitive packages (`axios`, `react-router-dom`, `cross-spawn`, `form-data`, `undici`, `ws`, `rollup`, `esbuild`, `js-yaml`, `brace-expansion`, `flatted`, `follow-redirects`, `vitest`, `eslint`, etc.).
+  - Added targeted `overrides` for `postcss-selector-parser` (`^6.1.6`), `picomatch` (`^2.3.2` for `anymatch`/`readdirp`/`micromatch`), and `sucrase`/`glob` (`^15.0.5`).
+  - Note: `zod` remains on `^3.25.76` because `@a2ui/web_core@0.18.0` currently requires Zod v3 classes at runtime.
+- Updated `vite.config.ts` and `examples/extension-starter` for Vite 8 compatibility.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added
