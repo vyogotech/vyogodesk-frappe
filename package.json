@@ -1,14 +1,27 @@
 {
   "name": "vyogodesk-frappe",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.7.0",
   "description": "Modern, metadata-driven React + shadcn/ui replacement for Frappe Desk",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/vyogotech/vyogodesk-frappe.git"
   },
   "homepage": "https://github.com/vyogotech/vyogodesk-frappe#readme",
   "type": "module",
+  "files": [
+    "src",
+    "!src/**/__tests__",
+    "!src/**/*.test.*",
+    "!src/test",
+    "tailwind.preset.js",
+    "tailwind.preset.d.ts",
+    "vite.preset.js",
+    "vite.preset.d.ts",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./sdk": "./src/sdk/index.ts",

@@ -1,0 +1,188 @@
+name: Release & Publish Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.7.0). Defaults to current ref.'
+        required: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  validate:
+    name: Validate & pack library
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint:any-ratchet
+      - run: npm run lint:colors
+      - run: npm test
+      - run: npm run build
+
+      - name: Smoke-test extension-starter against packed library
+        run: |
+          PACK_DIR=$(mktemp -d)
+          TGZ=$(npm pack --silent --pack-destination "$PACK_DIR")
+          TMP_DIR=$(mktemp -d)
+          cp -r examples/extension-starter/. "$TMP_DIR/"
+          node -e "
+            const fs = require('fs');
+            const p = require('path').join(process.argv[1], 'package.json');
+            const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            pkg.dependencies['vyogodesk-frappe'] = 'file:' + process.argv[2];
+            fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+          " "$TMP_DIR" "$PACK_DIR/$TGZ"
+          cd "$TMP_DIR"
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+
+  publish-npm:
+    name: Publish @vyogotech/vyogodesk-frappe (GitHub Packages npm)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@vyogotech'
+
+      - name: Stage scoped package.json for GitHub Packages
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.name = '@vyogotech/vyogodesk-frappe';
+            pkg.version = '${{ needs.validate.outputs.version }}';
+            delete pkg.private;
+            pkg.publishConfig = { registry: 'https://npm.pkg.github.com' };
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+      - name: Pack release tarball artifact
+        run: |
+          mkdir -p release-artifacts
+          npm pack --pack-destination release-artifacts
+
+      - name: Publish to GitHub Packages npm registry
+        run: npm publish --registry=https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: release-artifacts/*.tgz
+
+  publish-container:
+    name: Publish ghcr.io/vyogotech/vyogodesk-frappe (OCI Container)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Podman is installed
+        run: |
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y podman
+          fi
+
+      - name: Build and push OCI image to GHCR with Podman
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          IMAGE="ghcr.io/vyogotech/vyogodesk-frappe"
+          MINOR="${VERSION%.*}"
+          echo "$GHCR_TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          podman build \
+            -f Containerfile \
+            --label "org.opencontainers.image.source=https://github.com/vyogotech/vyogodesk-frappe" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            -t "${IMAGE}:${VERSION}" \
+            -t "${IMAGE}:${MINOR}" \
+            -t "${IMAGE}:latest" \
+            .
+          podman push "${IMAGE}:${VERSION}"
+          podman push "${IMAGE}:${MINOR}"
+          podman push "${IMAGE}:latest"
+
+  github-release:
+    name: Create GitHub Release
+    needs: [validate, publish-npm, publish-container]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: release-artifacts
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          NOTES=$(cat <<EOF
+          ## Vyogo Desk for Frappe \`${TAG}\`
+
+          ### Packages Published
+          - **GitHub Packages (npm):** \`@vyogotech/vyogodesk-frappe@${VERSION}\`
+            \`\`\`bash
+            # .npmrc
+            @vyogotech:registry=https://npm.pkg.github.com
+
+            # Standard install
+            npm install @vyogotech/vyogodesk-frappe@${VERSION}
+
+            # Or alias as vyogodesk-frappe (zero import changes)
+            npm install vyogodesk-frappe@npm:@vyogotech/vyogodesk-frappe@${VERSION}
+            \`\`\`
+          - **Git Tag Install (no npm registry auth needed):**
+            \`\`\`json
+            "vyogodesk-frappe": "github:vyogotech/vyogodesk-frappe#${TAG}"
+            \`\`\`
+          - **OCI Container (GHCR):**
+            \`\`\`bash
+            podman pull ghcr.io/vyogotech/vyogodesk-frappe:${VERSION}
+            \`\`\`
+
+          See [CHANGELOG.md](https://github.com/vyogotech/vyogodesk-frappe/blob/${TAG}/CHANGELOG.md) for the full list of changes.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Vyogo Desk for Frappe ${TAG}" --notes "$NOTES"
+            gh release upload "$TAG" release-artifacts/*.tgz --clobber
+          else
+            gh release create "$TAG" release-artifacts/*.tgz \
+              --title "Vyogo Desk for Frappe ${TAG}" \
+              --notes "$NOTES" \
+              --generate-notes
+          fi

@@ -137,14 +137,29 @@ For production or cross-origin deployments, configure `/config.json` (or `VITE_B
 }
 ```
 
-### Container Build (Podman)
+### Container Build & Prebuilt GHCR Image (Podman)
 
 ```bash
-podman build -f Containerfile -t vyogodesk-frappe:latest .
+# Pull prebuilt image from GitHub Container Registry
 podman run --rm -p 8080:8080 \
   -e BACKEND_URL="" \
   -e LOCK_BACKEND_URL="true" \
-  vyogodesk-frappe:latest
+  ghcr.io/vyogotech/vyogodesk-frappe:0.7.0
+
+# Or build locally
+podman build -f Containerfile -t vyogodesk-frappe:latest .
+```
+
+### Installing as an npm Package (GitHub Packages or Git Tag)
+
+```bash
+# Option 1: GitHub Packages npm registry (add @vyogotech:registry=https://npm.pkg.github.com to .npmrc)
+npm install @vyogotech/vyogodesk-frappe@^0.7.0
+# Or alias as `vyogodesk-frappe` for zero import changes:
+npm install vyogodesk-frappe@npm:@vyogotech/vyogodesk-frappe@^0.7.0
+
+# Option 2: Direct git tag (no npm registry auth needed)
+npm install github:vyogotech/vyogodesk-frappe#v0.7.0
 ```
 
 ---
