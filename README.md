@@ -58,15 +58,15 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 | :---: | :---: |
 | ![Command Palette](docs/screenshots/12-command-palette.png) | ![AI Assistant Panel](docs/screenshots/13-ai-assistant.png) |
 
-| Login (`login-04` + Social Login) | |
+| Login (`login-04` + Social Login) | Built-in `User` Profile & Account Settings |
 | :---: | :---: |
-| ![Login Screen](docs/screenshots/14-login.png) | |
+| ![Login Screen](docs/screenshots/14-login.png) | ![User Profile Renderer](docs/screenshots/20-user-profile.png) |
 
 ---
 
 ## Core Capabilities
 
-- **Metadata-Driven Desk Views:** `SmartForm` (with Desk-parity child-table column & `GridView` width resolution, full Frappe Document Naming support, and optional multi-step **`FormWizard`** mode), `SmartList` (List / `KanbanView` / `CalendarView` / **`SheetView`** / **`GanttView`** switcher, shared server-side filters, date ranges, and submittable tabs), `SingleDocType` (including read-only/virtual singles), `ReportRunner` (compact Desk-style filter bar, searchable `Link`/`Dynamic Link`/`MultiSelectList` pickers, clickable Link cells), `PrintPreview`, `WorkspaceDashboard`, `DashboardView`, `DesktopView` (Frappe v16 Desktop App Icons), and `SystemHealthReportView`.
+- **Metadata-Driven Desk Views & Built-in High-Craft Renderers:** `SmartForm` (with Desk-parity child-table column & `GridView` width resolution, full Frappe Document Naming support, and optional multi-step **`FormWizard`** mode), `SmartList` (List / `KanbanView` / `CalendarView` / **`SheetView`** / **`GanttView`** switcher, shared server-side filters, date ranges, and submittable tabs), built-in **`UserProfileForm`** for the `User` DocType (shadcn Profile Hero, avatar upload, searchable Role Matrix, API Keys, self-service permission gating, and Standard Form toggle), `SingleDocType` (including read-only/virtual singles), `ReportRunner`, `PrintPreview`, `WorkspaceDashboard`, `DashboardView`, `DesktopView` (Frappe v16 Desktop App Icons), and `SystemHealthReportView`.
 - **Native Multi-Step Form Wizards & Field/Column Allowlists:** Break large DocTypes into guided steps automatically from Frappe Tabs/Sections or via explicit custom steps (`host.forms.configureWizard` / base-app `host.shell.configure({ formWizard })` / `<SmartForm wizard />`), with per-step validation, mandatory-field safety nets, and a **Wizard ↔ Full Form** toggle. Clients can also define focused field/column allowlists (`host.forms.setVisibleFields`, `host.lists.setVisibleColumns`) that skip unrequested optional fields while always preserving static (`reqd`) and dynamic (`mandatory_depends_on`) mandatory fields.
 - **Role, `permlevel` & Frappe v16 Mask Enforcement:** Enforces Frappe `User Permission` row isolation, `permlevel >= 1` field hiding and read-only locking across forms, child tables, lists, and sheets, Frappe v16 field masking (`DocField.mask` / `DocPerm.mask`), `docinfo.permissions` toolbar gating (`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Print`), and `ignore_user_permissions` on Link searches.
 - **Theme-Driven Charts & Dashboards:** Dedicated `/dashboard/:name` page mirroring Frappe Desk (`get_permitted_cards`, `get_permitted_charts`, Dashboard Switcher, Refresh All) powered by Recharts + shadcn CSS chart tokens (`--chart-1`..`--chart-8`) that automatically adapt between light and dark themes.

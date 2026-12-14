@@ -95,6 +95,8 @@ export interface SmartFormProps {
     visibleFields?: readonly string[];
     /** Enable or configure multi-step wizard mode (`true` = always, `false` = disabled, or config). */
     wizard?: FormWizardConfig | boolean;
+    /** Skip `DocTypeRegistry` custom form lookup (used by built-in overrides offering a Standard Form toggle). */
+    bypassCustomForm?: boolean;
     onSave?: (doc: Document) => void;
     onClose?: () => void;
 }
@@ -105,6 +107,7 @@ const SmartForm: React.FC<SmartFormProps> = ({
     prefill,
     visibleFields,
     wizard,
+    bypassCustomForm = false,
     onSave,
     onClose,
 }) => {
@@ -116,7 +119,7 @@ const SmartForm: React.FC<SmartFormProps> = ({
     const CustomForm = useDocTypeForm(doctype);
     const defaultView = useDocTypeDefaultView(doctype);
 
-    if (CustomForm) {
+    if (CustomForm && !bypassCustomForm) {
         return (
             <ExtensionErrorBoundary extensionName={doctype!}>
                 <CustomForm doctype={doctype!} name={name} onClose={onClose} />

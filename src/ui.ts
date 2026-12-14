@@ -12,6 +12,9 @@ export {
   type QuickEntryDialogProps,
   FormWizard,
   type FormWizardProps,
+  UserProfileForm,
+  type UserProfileFormProps,
+  type UserProfileTab,
 } from './views/forms';
 export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
