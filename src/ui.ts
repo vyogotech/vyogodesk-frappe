@@ -10,6 +10,8 @@ export {
   type SmartFormProps,
   QuickEntryDialog,
   type QuickEntryDialogProps,
+  FormWizard,
+  type FormWizardProps,
 } from './views/forms';
 export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';

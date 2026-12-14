@@ -29,6 +29,7 @@ class ListRegistryImpl {
   private bulkActions = new Map<string, readonly ListBulkAction[]>();
   private rowActions = new Map<string, readonly ListRowAction[]>();
   private toolbarButtons = new Map<string, readonly ListToolbarButton[]>();
+  private visibleColumns = new Map<string, readonly string[]>();
   private subscribable = createSubscribable();
 
   subscribe = this.subscribable.subscribe;
@@ -114,10 +115,28 @@ class ListRegistryImpl {
     return this.toolbarButtons.get(doctype) ?? EMPTY_TOOLBAR_BUTTONS;
   }
 
+  /** Declare an explicit allowlist (and order) of columns to display and fetch on `SmartList`. */
+  setVisibleColumns(doctype: string, columns: readonly string[]): () => void {
+    const frozen = Object.freeze([...columns]);
+    this.visibleColumns.set(doctype, frozen);
+    this.subscribable.notify();
+    return () => {
+      if (this.visibleColumns.get(doctype) === frozen) {
+        this.visibleColumns.delete(doctype);
+        this.subscribable.notify();
+      }
+    };
+  }
+
+  getVisibleColumns(doctype: string): readonly string[] | null {
+    return this.visibleColumns.get(doctype) ?? null;
+  }
+
   clear(): void {
     this.bulkActions.clear();
     this.rowActions.clear();
     this.toolbarButtons.clear();
+    this.visibleColumns.clear();
     this.subscribable.notify();
   }
 }

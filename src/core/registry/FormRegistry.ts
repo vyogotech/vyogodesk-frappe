@@ -3,8 +3,43 @@
 // referentially stable snapshots between mutations.
 
 import type { ComponentType, ReactNode } from 'react';
-import type { DocAttachment, DocInfo, DocTypeMeta, FormController } from '../types';
+import type { DocAttachment, DocInfo, DocTypeMeta, Document, FormController } from '../types';
 import { createSubscribable } from './createSubscribable';
+
+export type FormWizardMode = 'always' | 'new-only' | 'never';
+
+export interface FormWizardStep {
+  id: string;
+  title: string;
+  description?: string;
+  /** Explicit fieldnames included in this step. */
+  fields?: readonly string[];
+  /** Frappe Tab Break labels or fieldnames whose sections belong in this step. */
+  tabs?: readonly string[];
+  /** Optional predicate evaluated against live `doc` to hide conditional steps. */
+  condition?: (doc: Document) => boolean;
+  /** Optional label override for the Next button on this step. */
+  nextLabel?: string;
+}
+
+export interface FormWizardConfig {
+  /** When wizard mode is active: `'always'`, `'new-only'` (default), or `'never'`. */
+  mode?: FormWizardMode;
+  /** Explicit step definitions. Omit to auto-generate steps from Frappe Tabs or Sections. */
+  steps?: readonly FormWizardStep[];
+  /** Auto-split strategy when `steps` is omitted (`'tabs'` falls back to `'sections'`). */
+  autoSplitBy?: 'tabs' | 'sections';
+  /** Minimum visible steps required before auto-activating (default 2 for explicit DocType config). */
+  minSteps?: number;
+  /** Allow switching between Wizard and Full Form views (default `true`). */
+  allowSwitchToFullForm?: boolean;
+  /** Validate required fields on the current step before advancing Next (default `true`). */
+  validateOnNext?: boolean;
+  /** Allow clicking any step pill freely vs linear progression (default `false` on new, `true` on existing). */
+  allowFreeJump?: boolean;
+  /** Where to place mandatory fields omitted from explicit `steps`: `'last-step'` (default) or `'extra-step'`. */
+  unassignedMandatory?: 'last-step' | 'extra-step';
+}
 
 export interface FormButton {
   label: string;
@@ -69,6 +104,8 @@ class FormRegistryImpl {
   private attachmentsByDocType = new Map<string, RegisteredFormComponent<FormAttachmentsProps>>();
   private sidebarComponent: RegisteredFormComponent<FormSidebarProps> | null = null;
   private sidebarByDocType = new Map<string, RegisteredFormComponent<FormSidebarProps>>();
+  private visibleFieldsByDocType = new Map<string, readonly string[]>();
+  private wizardByDocType = new Map<string, FormWizardConfig>();
   private subscribable = createSubscribable();
 
   subscribe = this.subscribable.subscribe;
@@ -235,6 +272,43 @@ class FormRegistryImpl {
     return this.sidebarByDocType.get(doctype) ?? this.sidebarComponent;
   }
 
+  /**
+   * Declare an explicit allowlist of fieldnames to display on `SmartForm` for `doctype`.
+   * Fields outside this list are skipped unless effectively mandatory (`reqd` or `mandatory_depends_on`).
+   */
+  setVisibleFields(doctype: string, fields: readonly string[]): () => void {
+    const frozen = Object.freeze([...fields]);
+    this.visibleFieldsByDocType.set(doctype, frozen);
+    this.subscribable.notify();
+    return () => {
+      if (this.visibleFieldsByDocType.get(doctype) === frozen) {
+        this.visibleFieldsByDocType.delete(doctype);
+        this.subscribable.notify();
+      }
+    };
+  }
+
+  getVisibleFields(doctype: string): readonly string[] | null {
+    return this.visibleFieldsByDocType.get(doctype) ?? null;
+  }
+
+  /** Configure multi-step wizard mode for a DocType's `SmartForm`. */
+  configureWizard(doctype: string, config: FormWizardConfig): () => void {
+    const frozen = Object.freeze({ ...config });
+    this.wizardByDocType.set(doctype, frozen);
+    this.subscribable.notify();
+    return () => {
+      if (this.wizardByDocType.get(doctype) === frozen) {
+        this.wizardByDocType.delete(doctype);
+        this.subscribable.notify();
+      }
+    };
+  }
+
+  getWizardConfig(doctype: string): FormWizardConfig | null {
+    return this.wizardByDocType.get(doctype) ?? null;
+  }
+
   clear(): void {
     this.buttons.clear();
     this.slots.clear();
@@ -242,6 +316,8 @@ class FormRegistryImpl {
     this.attachmentsByDocType.clear();
     this.sidebarComponent = null;
     this.sidebarByDocType.clear();
+    this.visibleFieldsByDocType.clear();
+    this.wizardByDocType.clear();
     this.subscribable.notify();
   }
 }

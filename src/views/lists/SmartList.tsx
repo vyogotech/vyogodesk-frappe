@@ -7,6 +7,7 @@ import {
     useListBulkActions,
     useListRowActions,
     useListToolbarButtons,
+    useListVisibleColumns,
 } from '../../hooks/useRegistry';
 import { ListRegistry } from '../../core/registry/ListRegistry';
 import { loadAndRunListClientScripts, type ListViewClientSettings } from '../../lib/scripts';
@@ -129,13 +130,15 @@ export interface SmartListProps {
     doctype?: string;
     /** Optional initial view mode (e.g. from `/doctype/:doctype/kanban` or `/calendar` routes). */
     initialView?: ListViewMode;
+    /** Explicit allowlist (and order) of columns to fetch and render. */
+    columns?: readonly string[];
 }
 
 /**
  * SmartList - SMVC-based dynamic list component with List, Kanban, and Calendar views
  * sharing server-side filters, date ranges, submittable tabs, and the split-view Sheet.
  */
-const SmartList: React.FC<SmartListProps> = ({ doctype: doctypeProp, initialView }) => {
+const SmartList: React.FC<SmartListProps> = ({ doctype: doctypeProp, initialView, columns }) => {
     const { doctype: paramDoctype } = useParams<{ doctype: string }>();
     const doctype = doctypeProp ?? paramDoctype ?? '';
     const navigate = useNavigate();
@@ -182,6 +185,7 @@ const SmartList: React.FC<SmartListProps> = ({ doctype: doctypeProp, initialView
             doctype={doctype}
             readOnly={defaultView === 'readonly'}
             initialView={initialView}
+            columns={columns}
         />
     );
 };
@@ -633,9 +637,15 @@ interface DefaultListProps {
     doctype: string;
     readOnly?: boolean;
     initialView?: ListViewMode;
+    columns?: readonly string[];
 }
 
-const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, initialView }) => {
+const DefaultList: React.FC<DefaultListProps> = ({
+    doctype,
+    readOnly = false,
+    initialView,
+    columns: propColumns,
+}) => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const { toast } = useToast();
@@ -645,6 +655,8 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
     const bulkActions = useListBulkActions(doctype);
     const rowActions = useListRowActions(doctype);
     const toolbarButtons = useListToolbarButtons(doctype);
+    const registryColumns = useListVisibleColumns(doctype);
+    const allowedColumns = propColumns ?? registryColumns;
     const [listClientSettings, setListClientSettings] = useState<ListViewClientSettings | null>(null);
 
     // Sheet State (JIRA-style split view, shared across List, Kanban, and Calendar)
@@ -717,7 +729,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         clearFilters,
         deleteItem,
         deleteItems,
-    } = useListController({ doctype });
+    } = useListController({ doctype, allowedColumns });
 
     const handleSortColumn = useCallback(
         (fieldname: string) => {
@@ -822,8 +834,8 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         [docperms]
     );
     const columns = useMemo(
-        () => resolveListColumns(meta, listSettings, permCtx),
-        [meta, listSettings, permCtx]
+        () => resolveListColumns(meta, listSettings, permCtx, allowedColumns),
+        [meta, listSettings, permCtx, allowedColumns]
     );
 
     // Derived from `columns`, NOT captured once by useState — `meta` is null on first render, so

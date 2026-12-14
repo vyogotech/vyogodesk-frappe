@@ -21,6 +21,7 @@ import {
   type FormButton,
   type FormSidebarComponent,
   type FormSlotName,
+  type FormWizardConfig,
 } from './FormRegistry';
 import { ListRegistry, type ListBulkAction, type ListRowAction } from './ListRegistry';
 import { CommandRegistry, type Command } from './CommandRegistry';
@@ -73,10 +74,16 @@ export interface ExtensionHost {
     registerAttachmentsFor: (doctype: string, component: FormAttachmentsComponent) => () => void;
     registerSidebar: (component: FormSidebarComponent) => () => void;
     registerSidebarFor: (doctype: string, component: FormSidebarComponent) => () => void;
+    /** Allowlist of visible fieldnames for a DocType form (mandatory fields are always preserved). */
+    setVisibleFields: (doctype: string, fields: readonly string[]) => () => void;
+    /** Configure multi-step wizard layout for a DocType form. */
+    configureWizard: (doctype: string, config: FormWizardConfig) => () => void;
   };
   lists: {
     addBulkAction: (doctype: string, action: ListBulkAction) => () => void;
     addRowAction: (doctype: string, action: ListRowAction) => () => void;
+    /** Allowlist (and column order) for a DocType list view. */
+    setVisibleColumns: (doctype: string, columns: readonly string[]) => () => void;
   };
   commands: { add: (command: Command) => () => void };
   widgets: { register: <P>(type: string, component: ComponentType<P>) => void };
@@ -151,10 +158,13 @@ export function createExtensionHost(
       registerSidebar: (component) => FormRegistry.registerSidebar(component, extensionName),
       registerSidebarFor: (doctype, component) =>
         FormRegistry.registerSidebarFor(doctype, component, extensionName),
+      setVisibleFields: (doctype, fields) => FormRegistry.setVisibleFields(doctype, fields),
+      configureWizard: (doctype, config) => FormRegistry.configureWizard(doctype, config),
     },
     lists: {
       addBulkAction: (doctype, action) => ListRegistry.addBulkAction(doctype, action),
       addRowAction: (doctype, action) => ListRegistry.addRowAction(doctype, action),
+      setVisibleColumns: (doctype, columns) => ListRegistry.setVisibleColumns(doctype, columns),
     },
     commands: { add: (command) => CommandRegistry.add(command) },
     widgets: { register: (type, component) => WidgetRegistry.register(type, component) },

@@ -5,6 +5,7 @@ import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
 import { useFormStore } from '../../store/formStore';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import { getPermissionSession, resolveFieldPermission } from '../../lib/perm/evaluate';
+import { isFieldAllowedByList } from '../forms/wizardModel';
 
 // Fallback component if no renderer is found
 const FallbackField: React.FC<FieldRendererProps<any>> = ({ field, value, onChange, disabled, error }) => (
@@ -47,10 +48,20 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
 }) => {
     const fieldOverrides = useFormStore((s) => s.overrides);
     const docperms = useFormStore((s) => s.docperms);
+    const visibleFields = useFormStore((s) => s.visibleFields);
 
     // Apply field overrides from store
     const overrides = fieldOverrides.get(field.fieldname) || {};
     const effectiveField = { ...field, ...overrides };
+
+    // Client-configured field allowlist applies to parent DocType fields only (never child rows)
+    // and always preserves fields that are effectively mandatory (`reqd` / `mandatory_depends_on`).
+    if (visibleFields && (!frm || frm.doctype === doctype)) {
+        const allowedSet = new Set(visibleFields);
+        if (!isFieldAllowedByList(effectiveField, doc ?? {}, allowedSet)) {
+            return null;
+        }
+    }
 
     // Field-level permlevel & v16 mask gating (hide unreadable permlevel >= 1 fields; lock
     // read-only permlevel >= 1 or masked fields so saving cannot overwrite protected values).

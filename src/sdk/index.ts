@@ -15,6 +15,7 @@ export type {
   ShellBrand,
   ShellConfig,
   ShellDensity,
+  ShellFormWizardConfig,
   ShellTheme,
   ShellUserMenuItem,
 } from '../core/registry/ShellRegistry';
@@ -36,7 +37,13 @@ export type {
   PageComponent,
   PageOverrideProps,
 } from '../core/registry/PageRegistry';
-export type { FormButton, FormSlotName } from '../core/registry/FormRegistry';
+export type {
+  FormButton,
+  FormSlotName,
+  FormWizardConfig,
+  FormWizardMode,
+  FormWizardStep,
+} from '../core/registry/FormRegistry';
 export type {
   ApprovalAction,
   ApprovalSource,

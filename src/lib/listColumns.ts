@@ -56,7 +56,8 @@ export function parseSettingsFieldOrder(settings: ListViewSettings | null | unde
 export function resolveListColumns(
   meta: DocTypeMeta | null,
   settings?: ListViewSettings | null,
-  permCtx?: PermissionContext
+  permCtx?: PermissionContext,
+  allowedColumns?: readonly string[] | null
 ): string[] {
   if (!meta?.fields) return [];
 
@@ -66,6 +67,18 @@ export function resolveListColumns(
     if (!df || df.hidden || NON_VALUE_FIELDTYPES.has(df.fieldtype)) return false;
     return !permCtx || resolveFieldPermission(df, permCtx).visible;
   };
+
+  // Explicit client-configured column allowlist wins and preserves declared order.
+  if (allowedColumns && allowedColumns.length > 0) {
+    const chosen: string[] = [];
+    for (const fieldname of allowedColumns) {
+      if (!fieldname || fieldname === 'name' || chosen.includes(fieldname)) continue;
+      if (isUsable(fieldname) || fieldname === 'status' || fieldname === 'modified' || fieldname === 'creation') {
+        chosen.push(fieldname);
+      }
+    }
+    return chosen;
+  }
 
   const ordered: string[] = [];
   const push = (fieldname: string | undefined) => {

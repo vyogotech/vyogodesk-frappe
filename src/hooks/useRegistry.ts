@@ -18,8 +18,13 @@ import {
   type FormButton,
   type FormSidebarProps,
   type FormSlotName,
+  type FormWizardConfig,
   type RegisteredFormComponent,
 } from '../core/registry/FormRegistry';
+import {
+  ShellRegistry,
+  type ShellFormWizardConfig,
+} from '../core/registry/ShellRegistry';
 import {
   ListRegistry,
   type ListBulkAction,
@@ -103,6 +108,30 @@ export function useFormSidebarComponent(
 ): RegisteredFormComponent<FormSidebarProps> | null {
   const getSnapshot = useCallback(() => FormRegistry.getSidebarComponent(doctype), [doctype]);
   return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive client-configured field allowlist for a DocType form, or null. */
+export function useFormVisibleFields(doctype: string): readonly string[] | null {
+  const getSnapshot = useCallback(() => FormRegistry.getVisibleFields(doctype), [doctype]);
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive per-DocType wizard config, or null. */
+export function useFormWizardConfig(doctype: string): FormWizardConfig | null {
+  const getSnapshot = useCallback(() => FormRegistry.getWizardConfig(doctype), [doctype]);
+  return useSyncExternalStore(FormRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive app-wide shell form-wizard default settings, or undefined. */
+export function useShellFormWizardConfig(): ShellFormWizardConfig | undefined {
+  const getSnapshot = useCallback(() => ShellRegistry.getConfig().formWizard, []);
+  return useSyncExternalStore(ShellRegistry.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Reactive client-configured column allowlist for a DocType list, or null. */
+export function useListVisibleColumns(doctype: string): readonly string[] | null {
+  const getSnapshot = useCallback(() => ListRegistry.getVisibleColumns(doctype), [doctype]);
+  return useSyncExternalStore(ListRegistry.subscribe, getSnapshot, getSnapshot);
 }
 
 /** Reactive extension-contributed bulk actions for a DocType list. */

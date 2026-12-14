@@ -67,6 +67,21 @@ export interface ShellAuthConfig {
   heroDescription?: string;
 }
 
+export interface ShellFormWizardConfig {
+  /** Enable automatic multi-step wizard mode for large forms across the app (default `false`). */
+  enabled?: boolean;
+  /** When wizard mode activates automatically: `'new-only'` (default) or `'always'`. */
+  mode?: 'new-only' | 'always';
+  /** Minimum visible tabs/sections required before auto-activating wizard mode (default `3`). */
+  minSteps?: number;
+  /** Auto-split strategy: `'tabs'` (default, falls back to sections) or `'sections'`. */
+  autoSplitBy?: 'tabs' | 'sections';
+  /** Allow switching between Wizard and Full Form views (default `true`). */
+  allowSwitchToFullForm?: boolean;
+  /** Validate required fields on the current step before advancing Next (default `true`). */
+  validateOnNext?: boolean;
+}
+
 export interface ShellConfig {
   brand?: ShellBrand;
   homeRoute?: string;
@@ -83,6 +98,8 @@ export interface ShellConfig {
   deskRuntime?: boolean;
   /** Enable the built-in Personal Dashboard (`/my-day`) and default home redirect. Defaults to `true`. */
   personalDashboard?: boolean;
+  /** App-wide default settings for multi-step `SmartForm` wizards on large forms. */
+  formWizard?: ShellFormWizardConfig;
 }
 
 function mergeBrand(current: ShellBrand | undefined, patch: ShellBrand | undefined): ShellBrand | undefined {
@@ -117,6 +134,14 @@ function mergeAuth(
   return current ? { ...current, ...patch } : { ...patch };
 }
 
+function mergeFormWizard(
+  current: ShellFormWizardConfig | undefined,
+  patch: ShellFormWizardConfig | undefined
+): ShellFormWizardConfig | undefined {
+  if (!patch) return current;
+  return current ? { ...current, ...patch } : { ...patch };
+}
+
 class ShellRegistryImpl {
   private config: ShellConfig = {};
   private subscribable = createSubscribable<Readonly<ShellConfig>>(() => ({ ...this.config }));
@@ -129,6 +154,7 @@ class ShellRegistryImpl {
     const brand = mergeBrand(this.config.brand, patch.brand);
     const theme = mergeTheme(this.config.theme, patch.theme);
     const auth = mergeAuth(this.config.auth, patch.auth);
+    const formWizard = mergeFormWizard(this.config.formWizard, patch.formWizard);
 
     this.config = {
       ...this.config,
@@ -136,6 +162,7 @@ class ShellRegistryImpl {
       ...(brand !== undefined ? { brand } : {}),
       ...(theme !== undefined ? { theme } : {}),
       ...(auth !== undefined ? { auth } : {}),
+      ...(formWizard !== undefined ? { formWizard } : {}),
     };
     this.subscribable.notify();
   }

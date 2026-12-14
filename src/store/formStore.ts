@@ -29,6 +29,8 @@ export interface FormState {
   userSettings: Record<string, unknown>;
   /** Configured `DocPerm` rows returned by `getdoctype` for field-level `permlevel` & action gating. */
   docperms: DocPerm[];
+  /** Optional client-configured field allowlist (mandatory fields remain visible regardless). */
+  visibleFields: readonly string[] | null;
   /** Optional Desk-style form intro/headline banner set by `frm.set_intro(...)`. */
   intro: FormIntro | null;
   /** Controlled by `frm.disable_save()` / `frm.enable_save()`. */
@@ -46,6 +48,7 @@ export interface FormState {
   setIntro(message: string | null, color?: string): void;
   setSaveDisabled(disabled: boolean): void;
   setDocInfo(docinfo: DocInfo | null): void;
+  setVisibleFields(fields: readonly string[] | null): void;
   /** Flush in-place mutations from Desk client scripts into React state without clearing errors/overrides. */
   syncFromScript(nextDoc: Document, markDirty?: boolean): void;
   /** The ONLY thing that clears dirty/errors/overrides — a fresh load or a completed save. */
@@ -61,6 +64,7 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
     childMetas: {},
     userSettings: {},
     docperms: [],
+    visibleFields: null,
     intro: null,
     saveDisabled: false,
     docinfo: null,
@@ -103,6 +107,10 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
 
     setDocInfo(docinfo) {
       set({ docinfo });
+    },
+
+    setVisibleFields(fields) {
+      set({ visibleFields: fields ? [...fields] : null });
     },
 
     syncFromScript(nextDoc, markDirty) {

@@ -1,5 +1,6 @@
 import type { DocPerm, Document, DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../core/types';
 import { EventBus } from '../core/eventbus/EventBus';
+import { ListRegistry } from '../core/registry/ListRegistry';
 import { getFrappeClient } from '../lib/api/client';
 import { getPermissionSession, resolveFieldPermission } from '../lib/perm/evaluate';
 import {
@@ -54,11 +55,13 @@ export class ListController {
     private currentOrderBy?: string;
     private currentOrderDir?: 'asc' | 'desc';
     private currentFields?: string[];
+    private allowedColumns?: readonly string[] | null;
     private loadSeq = 0;
     private suppressEventRefresh = false;
 
-    constructor(doctype: string) {
+    constructor(doctype: string, allowedColumns?: readonly string[] | null) {
         this.doctype = doctype;
+        this.allowedColumns = allowedColumns ?? null;
         this.state = {
             data: [],
             total: null,
@@ -136,6 +139,14 @@ export class ListController {
             const df = fieldByName.get(fieldname);
             return !df || resolveFieldPermission(df, permCtx).visible;
         };
+
+        const configuredColumns = this.allowedColumns ?? ListRegistry.getVisibleColumns(this.doctype);
+        if (configuredColumns && configuredColumns.length > 0) {
+            const allowedReadable = configuredColumns.filter(
+                (f) => typeof f === 'string' && f.trim().length > 0 && isReadable(f)
+            );
+            return Array.from(new Set(['name', 'docstatus', 'modified', ...allowedReadable]));
+        }
 
         const inListView = fields
             .filter((f) => f.in_list_view && resolveFieldPermission(f, permCtx).visible)
@@ -340,6 +351,9 @@ export class ListController {
     }
 }
 
-export function createListController(doctype: string): ListController {
-    return new ListController(doctype);
+export function createListController(
+    doctype: string,
+    allowedColumns?: readonly string[] | null
+): ListController {
+    return new ListController(doctype, allowedColumns);
 }

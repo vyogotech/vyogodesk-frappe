@@ -6,6 +6,7 @@ import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { EventBus } from '../core/eventbus/EventBus';
 import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
 import { getPermissionSession, resolveFieldPermission } from '../lib/perm/evaluate';
+import { isFieldAllowedByList } from '../views/forms/wizardModel';
 import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
 import {
     generateLocalDocName,
@@ -157,20 +158,32 @@ export class FormControllerImpl implements IFormController {
      * Break is hidden — the form drops those breaks wholesale, so the field is just as unreachable.
      */
     validate(): Record<string, string> {
-        const errors: Record<string, string> = {
-            ...validateDocumentName(this._meta, this.doc, this._isNew),
-        };
+        return this.validateFields();
+    }
+
+    /**
+     * Validates either the entire form (when `subset` is omitted) or only a specific set of
+     * fieldnames (used by `FormWizard` per-step validation before advancing Next).
+     */
+    validateFields(subset?: ReadonlySet<string>): Record<string, string> {
+        const errors: Record<string, string> =
+            !subset || subset.has('__newname')
+                ? { ...validateDocumentName(this._meta, this.doc, this._isNew) }
+                : {};
         const doc = this.doc;
-        const { overrides, docperms } = this.store.getState();
+        const { overrides, docperms, visibleFields } = this.store.getState();
+        const visibleSet = visibleFields ? new Set(visibleFields) : null;
         const permCtx = { docperms, ...getPermissionSession() };
         const layoutHidden = collectLayoutHiddenFields(this._meta.fields, doc);
 
         for (const field of this._meta.fields) {
             if (LAYOUT_FIELDTYPES.has(field.fieldtype)) continue;
+            if (subset && !subset.has(field.fieldname)) continue;
 
             const effectiveField = { ...field, ...(overrides.get(field.fieldname) ?? {}) };
             const fieldPerm = resolveFieldPermission(effectiveField, permCtx);
             if (!fieldPerm.visible || !fieldPerm.editable) continue;
+            if (!isFieldAllowedByList(effectiveField, doc, visibleSet)) continue;
 
             const { hidden, reqd } = evaluateFieldVisibility(effectiveField, doc);
             if (!reqd || hidden || layoutHidden.has(field.fieldname)) continue;
@@ -181,6 +194,17 @@ export class FormControllerImpl implements IFormController {
             }
         }
         return errors;
+    }
+
+    /** Validates a single wizard step's fields and syncs their inline errors in the form store. */
+    validateStep(fieldnames: readonly string[]): Record<string, string> {
+        const subset = new Set(fieldnames);
+        const stepErrors = this.validateFields(subset);
+        const storeState = this.store.getState();
+        for (const fieldname of fieldnames) {
+            storeState.setError(fieldname, stepErrors[fieldname] ?? null);
+        }
+        return stepErrors;
     }
 
     async save(action: DocstatusAction = 'Save'): Promise<void> {

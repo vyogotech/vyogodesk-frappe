@@ -14,6 +14,8 @@ export interface UseListControllerOptions {
     pageSize?: number;
     autoLoad?: boolean;
     initialFilters?: ListFilter[];
+    /** Optional explicit column allowlist (fetches only these columns + name/docstatus/modified). */
+    allowedColumns?: readonly string[] | null;
 }
 
 export interface UseListControllerReturn extends ListState {
@@ -35,11 +37,12 @@ export interface UseListControllerReturn extends ListState {
  * useListController — React hook for managing list views
  */
 export function useListController(options: UseListControllerOptions): UseListControllerReturn {
-    const { doctype, pageSize = 20, autoLoad = true, initialFilters } = options;
+    const { doctype, pageSize = 20, autoLoad = true, initialFilters, allowedColumns } = options;
 
     const controllerRef = useRef<ListController | null>(null);
     const initialFiltersRef = useRef<ListFilter[] | undefined>(initialFilters);
     initialFiltersRef.current = initialFilters;
+    const allowedColumnsKey = allowedColumns ? allowedColumns.join(',') : '';
 
     const [state, setState] = useState<ListState>({
         data: [],
@@ -57,7 +60,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
     // Initialize controller
     useEffect(() => {
         let cancelled = false;
-        const controller = createListController(doctype);
+        const controller = createListController(doctype, allowedColumns);
         controllerRef.current = controller;
 
         // Subscribe to state changes and cross-component document mutations
@@ -100,7 +103,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
             unsubscribe();
             unsubscribeEvents();
         };
-    }, [doctype, pageSize, autoLoad]);
+    }, [doctype, pageSize, autoLoad, allowedColumnsKey]);
 
     const refresh = useCallback(async () => {
         await controllerRef.current?.refresh();

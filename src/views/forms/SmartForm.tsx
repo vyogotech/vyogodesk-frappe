@@ -7,9 +7,18 @@ import {
     useFormButtons,
     useFormSidebarComponent,
     useFormSlot,
+    useFormVisibleFields,
+    useFormWizardConfig,
+    useShellFormWizardConfig,
 } from '../../hooks/useRegistry';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
-import type { FormButton, FormSlotName } from '../../core/registry/FormRegistry';
+import type { FormButton, FormSlotName, FormWizardConfig } from '../../core/registry/FormRegistry';
+import { FormWizard } from './FormWizard';
+import {
+    buildWizardSteps,
+    isFieldAllowedByList,
+    resolveEffectiveWizardConfig,
+} from './wizardModel';
 import { FieldDispatcher } from '../fields/FieldDispatcher';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -39,6 +48,7 @@ import {
     MoreHorizontal,
     Paperclip,
     Printer,
+    Sparkles,
     Trash2,
     X,
 } from 'lucide-react';
@@ -81,6 +91,10 @@ export interface SmartFormProps {
     doctype?: string;
     name?: string;
     prefill?: Record<string, unknown>;
+    /** Explicit allowlist of fieldnames to render (mandatory fields are always preserved). */
+    visibleFields?: readonly string[];
+    /** Enable or configure multi-step wizard mode (`true` = always, `false` = disabled, or config). */
+    wizard?: FormWizardConfig | boolean;
     onSave?: (doc: Document) => void;
     onClose?: () => void;
 }
@@ -89,6 +103,8 @@ const SmartForm: React.FC<SmartFormProps> = ({
     doctype: propDoctype,
     name: propName,
     prefill,
+    visibleFields,
+    wizard,
     onSave,
     onClose,
 }) => {
@@ -135,6 +151,8 @@ const SmartForm: React.FC<SmartFormProps> = ({
             doctype={doctype!}
             name={name}
             prefill={prefill}
+            visibleFields={visibleFields}
+            wizard={wizard}
             onSave={onSave}
             onClose={onClose}
             readOnly={defaultView === 'readonly'}
@@ -146,6 +164,8 @@ interface DefaultFormProps {
     doctype: string;
     name?: string;
     prefill?: Record<string, unknown>;
+    visibleFields?: readonly string[];
+    wizard?: FormWizardConfig | boolean;
     onSave?: (doc: Document) => void;
     onClose?: () => void;
     readOnly?: boolean;
@@ -155,6 +175,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     doctype,
     name,
     prefill: propPrefill,
+    visibleFields: propVisibleFields,
+    wizard: propWizard,
     onSave: onSavedProp,
     onClose,
     readOnly = false,
@@ -168,7 +190,11 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const [detailsSheetOpen, setDetailsSheetOpen] = React.useState<boolean>(false);
     const [detailsTab, setDetailsTab] = React.useState<DocInfoSidebarTab>('attachments');
     const [deleteDialogOpen, setDeleteDialogOpen] = React.useState<boolean>(false);
+    const [preferFullForm, setPreferFullForm] = React.useState<boolean>(false);
     const customButtons = useFormButtons(doctype);
+    const registryVisibleFields = useFormVisibleFields(doctype);
+    const registryWizard = useFormWizardConfig(doctype);
+    const shellWizard = useShellFormWizardConfig();
     const beforeFieldsSlots = useFormSlot(doctype, 'before-fields');
     const afterFieldsSlots = useFormSlot(doctype, 'after-fields');
     const sidebarSlots = useFormSlot(doctype, 'sidebar');
@@ -189,6 +215,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         isSaving,
         isDirty,
         errors,
+        fieldOverrides,
         intro,
         saveDisabled,
         save,
@@ -217,6 +244,32 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
             });
         },
     });
+
+    const effectiveVisibleFields = propVisibleFields ?? registryVisibleFields;
+
+    React.useEffect(() => {
+        store?.getState().setVisibleFields(effectiveVisibleFields ?? null);
+    }, [store, effectiveVisibleFields]);
+
+    React.useEffect(() => {
+        setPreferFullForm(false);
+    }, [doctype, name]);
+
+    const visibleFieldsSet = React.useMemo(
+        () => (effectiveVisibleFields ? new Set(effectiveVisibleFields) : null),
+        [effectiveVisibleFields]
+    );
+
+    const effectiveWizardConfig = React.useMemo(
+        () =>
+            resolveEffectiveWizardConfig({
+                propWizard,
+                registryWizard,
+                shellWizard,
+                isNew,
+            }),
+        [propWizard, registryWizard, shellWizard, isNew]
+    );
 
     if (isLoading) {
         return <FormSkeleton embedded={Boolean(onClose)} onClose={onClose} />;
@@ -353,6 +406,27 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
     const canOpenFullView = Boolean(onClose && !isNew);
     const canShowDashboard = doctype === 'Dashboard' && !isNew && Boolean(name);
     const showOverflowMenu = canOpenFullView || canShowDashboard || canDelete;
+
+    const { tabs: layoutTabs, sections: layoutSections } = groupFieldsByStructure(
+        meta.fields,
+        doc,
+        permCtx,
+        visibleFieldsSet
+    );
+    const wizardSteps = effectiveWizardConfig
+        ? buildWizardSteps({
+              tabs: layoutTabs,
+              sections: layoutSections,
+              allFields: meta.fields,
+              doc,
+              config: effectiveWizardConfig,
+              overrides: fieldOverrides,
+              permCtx,
+              visibleFields: visibleFieldsSet,
+          })
+        : [];
+    const hasWizardAvailable = Boolean(effectiveWizardConfig && wizardSteps.length > 0);
+    const isWizardActive = hasWizardAvailable && !preferFullForm;
 
     return (
         <FormStoreProvider value={store!}>
@@ -584,7 +658,19 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                     </AlertDialogContent>
                                 </AlertDialog>
                             )}
-                            {isEditable && (
+                            {hasWizardAvailable && preferFullForm && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 gap-1.5 text-xs"
+                                    onClick={() => setPreferFullForm(false)}
+                                >
+                                    <Sparkles className="size-3.5" />
+                                    Guided Wizard
+                                </Button>
+                            )}
+                            {isEditable && !isWizardActive && (
                                 <Button
                                     size="sm"
                                     variant={canSubmit && !isDirty ? 'outline' : 'default'}
@@ -674,16 +760,50 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                             </div>
                                         )}
 
-                                        <FormContent
-                                            meta={meta}
-                                            doc={doc}
-                                            errors={errors}
-                                            setValue={setValue}
-                                            doctype={doctype}
-                                            frm={frm}
-                                            readOnly={!isEditable}
-                                            permCtx={permCtx}
-                                        />
+                                        {isWizardActive ? (
+                                            <FormWizard
+                                                steps={wizardSteps}
+                                                errors={errors}
+                                                isEditable={isEditable}
+                                                isSaving={isSaving}
+                                                saveDisabled={saveDisabled}
+                                                isNew={isNew}
+                                                validateOnNext={effectiveWizardConfig!.validateOnNext}
+                                                allowFreeJump={effectiveWizardConfig!.allowFreeJump}
+                                                allowSwitchToFullForm={effectiveWizardConfig!.allowSwitchToFullForm}
+                                                onValidateStep={(fieldnames) => frm?.validateStep(fieldnames) ?? {}}
+                                                onSwitchToFullForm={() => setPreferFullForm(true)}
+                                                onCancel={() =>
+                                                    onClose ? onClose() : navigate(`/doctype/${doctype}`)
+                                                }
+                                                renderSections={(stepSections) =>
+                                                    stepSections.map((section) => (
+                                                        <SectionRenderer
+                                                            key={section.key}
+                                                            section={section}
+                                                            doc={doc}
+                                                            errors={errors}
+                                                            setValue={setValue}
+                                                            doctype={doctype}
+                                                            frm={frm}
+                                                            readOnly={!isEditable}
+                                                        />
+                                                    ))
+                                                }
+                                            />
+                                        ) : (
+                                            <FormContent
+                                                meta={meta}
+                                                doc={doc}
+                                                errors={errors}
+                                                setValue={setValue}
+                                                doctype={doctype}
+                                                frm={frm}
+                                                readOnly={!isEditable}
+                                                permCtx={permCtx}
+                                                visibleFields={visibleFieldsSet}
+                                            />
+                                        )}
 
                                         {afterFieldsSlots.length > 0 && (
                                             <div className="space-y-4">
@@ -695,22 +815,24 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                             </div>
                                         )}
 
-                                        {/* Actions */}
-                                        <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-border">
-                                            {isEditable && (
-                                                <Button type="submit" disabled={isSaving} size="sm">
-                                                    {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
+                                        {/* Actions (hidden when FormWizard renders its own step footer) */}
+                                        {!isWizardActive && (
+                                            <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-border">
+                                                {isEditable && (
+                                                    <Button type="submit" disabled={isSaving || saveDisabled} size="sm">
+                                                        {isSaving ? 'Saving...' : isNew ? 'Create' : 'Update'}
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}
+                                                >
+                                                    Cancel
                                                 </Button>
-                                            )}
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => onClose ? onClose() : navigate(`/doctype/${doctype}`)}
-                                            >
-                                                Cancel
-                                            </Button>
-                                        </div>
+                                            </div>
+                                        )}
                                     </form>
                                 </CardContent>
                             </Card>
@@ -807,6 +929,7 @@ interface FieldContext {
 interface FormContentProps extends FieldContext {
     meta: DocTypeMeta;
     permCtx?: PermissionContext;
+    visibleFields?: ReadonlySet<string> | null;
 }
 
 const FormTabSlot: React.FC<{ doctype: string; tabLabel: string }> = ({ doctype, tabLabel }) => {
@@ -860,13 +983,13 @@ const TabbedSections: React.FC<FieldContext & { tabs: FormTab[] }> = ({ tabs, ..
     );
 };
 
-const FormContent: React.FC<FormContentProps> = ({ meta, permCtx, ...ctx }) => {
+const FormContent: React.FC<FormContentProps> = ({ meta, permCtx, visibleFields, ...ctx }) => {
     const { doc } = ctx;
-    // Grouping now depends on `doc` and `permCtx` — Tab/Section Break depends_on and field-level
-    // permlevel rules both prune unreachable fields so empty sections/tabs never render.
+    // Grouping now depends on `doc`, `permCtx`, and `visibleFields` — Tab/Section Break depends_on,
+    // permlevel rules, and client allowlists all prune unreachable fields so empty sections/tabs never render.
     const { tabs, sections } = React.useMemo(
-        () => groupFieldsByStructure(meta.fields, doc, permCtx),
-        [meta.fields, doc, permCtx]
+        () => groupFieldsByStructure(meta.fields, doc, permCtx, visibleFields),
+        [meta.fields, doc, permCtx, visibleFields]
     );
 
     // Sections declared before the first Tab Break (including implicit opening sections matching
@@ -964,7 +1087,8 @@ function pruneSections(sections: FormSection[]): FormSection[] {
 function groupFieldsByStructure(
     fields: DocField[],
     doc: Document,
-    permCtx?: PermissionContext
+    permCtx?: PermissionContext,
+    visibleFields?: ReadonlySet<string> | null
 ) {
     const tabs: FormTab[] = [];
     const sections: FormSection[] = [];
@@ -1024,7 +1148,8 @@ function groupFieldsByStructure(
         } else if (
             !field.hidden &&
             field.fieldtype !== 'HTML' &&
-            (!permCtx || resolveFieldPermission(field, permCtx).visible)
+            (!permCtx || resolveFieldPermission(field, permCtx).visible) &&
+            isFieldAllowedByList(field, doc, visibleFields)
         ) {
             if (currentSection) {
                 if (!currentSection.columns[currentColumnIndex]) {
