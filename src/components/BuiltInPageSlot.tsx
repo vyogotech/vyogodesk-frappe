@@ -27,8 +27,11 @@ export const BuiltInPageSlot: React.FC<BuiltInPageSlotProps> = ({
     const CustomPage = override.component;
     const pageName = pageNameParam ? params[pageNameParam] : pageId;
     return (
-      <ExtensionErrorBoundary extensionName={override.extensionName}>
-        <CustomPage key={`${pageId}:${pageName ?? ''}`} pageName={pageName} params={params} />
+      <ExtensionErrorBoundary
+        key={`${override.extensionName}:${pageId}:${pageName ?? ''}`}
+        extensionName={override.extensionName}
+      >
+        <CustomPage pageName={pageName} params={params} />
       </ExtensionErrorBoundary>
     );
   }

@@ -46,6 +46,7 @@ export interface AIPageContext {
   docname?: string;
   workspace?: string;
   report?: string;
+  page?: string;
 }
 
 export interface AISessionSummary {

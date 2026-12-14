@@ -9,7 +9,8 @@ import { ChartWidget } from './widgets/ChartWidget';
 import { OnboardingWidget } from './widgets/OnboardingWidget';
 import { resolveLucideIcon } from '../lib/icons';
 import { decodeHtmlText } from '../lib/html';
-import { useCustomWidget } from '../hooks/useRegistry';
+import { useCustomWidget, usePageRegistryVersion } from '../hooks/useRegistry';
+import { PageRegistry } from '../core/registry/PageRegistry';
 import { ExtensionErrorBoundary } from '../core/registry/ExtensionErrorBoundary';
 import {
   FileText,
@@ -79,6 +80,7 @@ function getColSpanClass(col: number): string {
 
 const WorkspaceWidgetItem: React.FC<CustomWidgetProps> = ({ widget, workspace, onShortcutClick }) => {
   const customWidget = useCustomWidget(widget.type);
+  usePageRegistryVersion();
   const colClass = getColSpanClass(widget.data.col || 12);
 
   if (customWidget) {
@@ -102,23 +104,33 @@ const WorkspaceWidgetItem: React.FC<CustomWidgetProps> = ({ widget, workspace, o
         </div>
       );
 
-    case 'shortcut':
+    case 'shortcut': {
+      const shortcutName = widget.data.shortcut_name || '';
+      const matchedShortcut = workspace.shortcuts.find(
+        (sc) => sc.label === shortcutName || sc.link_to === shortcutName
+      );
+      const shortcutTarget = matchedShortcut?.link_to || shortcutName;
+      const isInertPageShortcut =
+        matchedShortcut?.type === 'Page' &&
+        (!shortcutTarget || !PageRegistry.has(shortcutTarget));
       return (
         <div className={colClass}>
           <Button
             variant="outline"
+            disabled={isInertPageShortcut}
             className="w-full h-auto py-6 flex flex-col items-center justify-center gap-3 bg-card hover:bg-accent/50 hover:border-primary/50 transition-all duration-200 border-border group shadow-sm"
-            onClick={() => onShortcutClick(widget.data.shortcut_name || '')}
+            onClick={() => onShortcutClick(shortcutName)}
           >
             <div className="p-3 rounded-full bg-primary/5 text-primary group-hover:bg-primary/10 transition-colors">
-              <IconForShortcut name={widget.data.shortcut_name || widget.data.label || ''} />
+              <IconForShortcut name={shortcutName || widget.data.label || ''} />
             </div>
             <span className="text-sm font-medium text-foreground whitespace-normal text-center leading-snug">
-              {widget.data.label || widget.data.shortcut_name}
+              {widget.data.label || shortcutName}
             </span>
           </Button>
         </div>
       );
+    }
 
     case 'card':
       return (

@@ -12,6 +12,17 @@ export interface ExtensionRoute {
   extensionName?: string;
 }
 
+/**
+ * Normalizes a React Router path for duplicate / override comparison
+ * (`'files'`, `'/files/'`, and `'/FILES'` all normalize to `'/files'`).
+ */
+export function normalizeRoutePath(path: string | undefined): string {
+  const trimmed = (path ?? '').trim();
+  if (!trimmed || trimmed === '*' || trimmed === '/') return trimmed;
+  const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeadingSlash.replace(/\/+$/, '').toLowerCase();
+}
+
 class RouteRegistryImpl {
   private routes: ExtensionRoute[] = [];
   private subscribable = createSubscribable<readonly ExtensionRoute[]>(() => [...this.routes]);
@@ -22,7 +33,8 @@ class RouteRegistryImpl {
   add(route: ExtensionRoute, extensionName?: string): () => void {
     const entry: ExtensionRoute =
       extensionName && !route.extensionName ? { ...route, extensionName } : route;
-    const existingIndex = this.routes.findIndex((r) => r.path === entry.path);
+    const targetPath = normalizeRoutePath(entry.path);
+    const existingIndex = this.routes.findIndex((r) => normalizeRoutePath(r.path) === targetPath);
     if (existingIndex !== -1) {
       console.warn(`[RouteRegistry] Duplicate route path "${entry.path}" — replacing previous registration.`);
       this.routes[existingIndex] = entry;

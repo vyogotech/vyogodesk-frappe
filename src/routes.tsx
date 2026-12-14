@@ -3,7 +3,7 @@ import type { RouteObject } from 'react-router-dom';
 import { HomeRedirect } from './components/HomeRedirect';
 import { BuiltInPageSlot } from './components/BuiltInPageSlot';
 import { ExtensionErrorBoundary } from './core/registry/ExtensionErrorBoundary';
-import type { ExtensionRoute } from './core/registry/RouteRegistry';
+import { normalizeRoutePath, type ExtensionRoute } from './core/registry/RouteRegistry';
 import NotFound from './pages/NotFound';
 
 const WorkspaceView = lazy(() => import('./components/WorkspaceView'));
@@ -31,12 +31,6 @@ function withSuspense(element: ReactNode): ReactNode {
   );
 }
 
-function normalizeRoutePath(path: string | undefined): string {
-  const trimmed = (path ?? '').trim();
-  if (!trimmed || trimmed === '*' || trimmed === '/') return trimmed;
-  return trimmed.replace(/\/+$/, '').toLowerCase();
-}
-
 /**
  * Merges extension-registered routes with the core route table.
  *
@@ -54,15 +48,17 @@ export function mergeAppRoutes(
   const extCatchAll: RouteObject[] = [];
 
   for (const extRoute of extensionRoutes) {
+    const extName = extRoute.extensionName ?? 'route';
+    const normPath = normalizeRoutePath(extRoute.path);
     const wrapped: RouteObject = {
       path: extRoute.path,
       element: (
-        <ExtensionErrorBoundary extensionName={extRoute.extensionName ?? 'route'}>
+        <ExtensionErrorBoundary key={`${extName}:${normPath}`} extensionName={extName}>
           {extRoute.element}
         </ExtensionErrorBoundary>
       ),
     };
-    if (normalizeRoutePath(extRoute.path) === '*') {
+    if (normPath === '*') {
       extCatchAll.push(wrapped);
     } else {
       extNonCatchAll.push(wrapped);
