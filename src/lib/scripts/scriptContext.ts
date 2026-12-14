@@ -117,6 +117,9 @@ export function resolveDeskRoute(args: unknown[]): string {
   if ((head === 'query-report' || head === 'report') && flat[1]) {
     return `/reports/${encodeURIComponent(flat[1])}`;
   }
+  if (head === 'page' && flat[1]) {
+    return `/page/${encodeURIComponent(flat[1])}`;
+  }
   if (head === 'workspaces' || head === 'workspace') {
     return flat[1] ? `/workspace/${encodeURIComponent(flat[1])}` : '/';
   }

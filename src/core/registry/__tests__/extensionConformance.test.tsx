@@ -9,13 +9,14 @@ import { installExtension } from '../installExtension';
 import { DocTypeRegistry } from '../DocTypeRegistry';
 import { FieldRegistry } from '../FieldRegistry';
 import { NavRegistry } from '../NavRegistry';
+import { PageRegistry } from '../PageRegistry';
+import { ReportRegistry } from '../ReportRegistry';
 import { RouteRegistry } from '../RouteRegistry';
 import { FormRegistry } from '../FormRegistry';
 import { ListRegistry } from '../ListRegistry';
 import { CommandRegistry } from '../CommandRegistry';
 import { WidgetRegistry } from '../WidgetRegistry';
 import { ScriptRegistry } from '../ScriptRegistry';
-import { ExtensionErrorBoundary } from '../ExtensionErrorBoundary';
 import { registerDefaultFieldRenderers } from '../../../views/fields/FieldRenderers';
 import { SmartForm } from '../../../views/forms';
 import { SmartList } from '../../../views/lists';
@@ -26,7 +27,7 @@ import { WorkspaceDashboard } from '../../../components/WorkspaceDashboard';
 import { SidebarProvider } from '../../../components/ui/sidebar';
 import { NavPanel } from '../../../components/nav/NavPanel';
 import { useExtensionRoutes } from '../../../hooks/useRegistry';
-import { routes as coreRoutes } from '../../../routes';
+import { mergeAppRoutes, routes as coreRoutes } from '../../../routes';
 import type { DocTypeMeta, Document, FieldRendererProps } from '../../types';
 import type { Workspace, WorkspaceWidget } from '../../../hooks/useWorkspaces';
 
@@ -322,6 +323,8 @@ describe('Phase 1 Extension Conformance', () => {
     DocTypeRegistry.clear();
     FieldRegistry.clear();
     NavRegistry.clear();
+    PageRegistry.clear();
+    ReportRegistry.clear();
     RouteRegistry.clear();
     FormRegistry.clear();
     ListRegistry.clear();
@@ -332,6 +335,8 @@ describe('Phase 1 Extension Conformance', () => {
 
   it('maintains stable snapshots between mutations across all subscribable registries', () => {
     expect(RouteRegistry.getSnapshot()).toBe(RouteRegistry.getSnapshot());
+    expect(ReportRegistry.getSnapshot()).toBe(ReportRegistry.getSnapshot());
+    expect(PageRegistry.getSnapshot()).toBe(PageRegistry.getSnapshot());
     expect(CommandRegistry.getSnapshot()).toBe(CommandRegistry.getSnapshot());
     expect(DocTypeRegistry.getSnapshot()).toBe(DocTypeRegistry.getSnapshot());
     expect(WidgetRegistry.getSnapshot()).toBe(WidgetRegistry.getSnapshot());
@@ -572,18 +577,10 @@ describe('Phase 1 Extension Conformance', () => {
 
     const TestRouterView: React.FC = () => {
       const extensionRoutes = useExtensionRoutes();
-      const merged = useMemo<RouteObject[]>(() => {
-        const wrapped: RouteObject[] = extensionRoutes.map((r) => ({
-          path: r.path,
-          element: <ExtensionErrorBoundary extensionName="route">{r.element}</ExtensionErrorBoundary>,
-        }));
-        const catchAllIdx = coreRoutes.findIndex((r) => r.path === '*');
-        return [
-          ...coreRoutes.slice(0, catchAllIdx),
-          ...wrapped,
-          ...coreRoutes.slice(catchAllIdx),
-        ];
-      }, [extensionRoutes]);
+      const merged = useMemo<RouteObject[]>(
+        () => mergeAppRoutes(coreRoutes, extensionRoutes),
+        [extensionRoutes]
+      );
       return useRoutes(merged);
     };
 

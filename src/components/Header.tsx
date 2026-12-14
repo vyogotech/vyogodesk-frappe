@@ -107,6 +107,15 @@ function getBreadcrumbTrail(pathname: string): { label: string; to?: string }[] 
     return [{ label: 'Reports' }, { label: decodeURIComponent(reportMatch[1]) }];
   }
 
+  const pageMatch = pathname.match(/^\/page\/([^/]+)/);
+  if (pageMatch) {
+    return [{ label: 'Pages' }, { label: decodeURIComponent(pageMatch[1]) }];
+  }
+
+  if (pathname === '/files' || pathname.startsWith('/files/')) {
+    return [{ label: 'Files' }];
+  }
+
   return [];
 }
 

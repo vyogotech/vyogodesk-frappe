@@ -52,6 +52,7 @@ const VYOGO_SPA_PREFIXES = new Set([
   'workspace',
   'doctype',
   'reports',
+  'page',
   'files',
   'banking',
   'login',

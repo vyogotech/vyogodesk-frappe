@@ -18,6 +18,7 @@
 // Manufacturing and Build each end with a top-level `child: 0` link (usually "Settings") sitting
 // after their last Section Break. The proximity rule wrongly swallows it into that group.
 
+import { PageRegistry } from '../../core/registry/PageRegistry';
 import { RouteRegistry, type ExtensionRoute } from '../../core/registry/RouteRegistry';
 
 /** One row of the `Workspace Sidebar Item` child table (istable=1). */
@@ -46,6 +47,8 @@ export interface SidebarLinkNode {
   route: string | null;
   icon?: string;
   linkType: string;
+  /** Target name (`link_to`) for dynamic resolution such as registered Frappe Pages. */
+  linkTo?: string;
   /** Children of an indented section render without an icon, matching Desk. */
   indented: boolean;
 }
@@ -72,8 +75,8 @@ const DEFAULT_ICON = 'list';
  * That is deliberate: a link to nowhere is worse than a visibly-disabled one, and silently
  * dropping the row would misrepresent what the workspace contains.
  *
- * `Page` is the real gap — Desk routes those to bundled Desk JS pages (POS, Shop Floor,
- * Permission Manager, Backups) that this SPA has no equivalent of.
+ * `Page` links route to `/page/<name>` only when an extension registers an override in
+ * `PageRegistry`; unregistered Desk JS pages remain inert so they never open a dead page.
  */
 export function routeForSidebarItem(row: SidebarItemRow): string | null {
   if (row.type !== 'Link') return null;
@@ -90,6 +93,9 @@ export function routeForSidebarItem(row: SidebarItemRow): string | null {
     case 'Dashboard':
       // Mirror Frappe Desk's `/app/dashboard-view/<name>` page via dedicated DashboardView.
       return target ? `/dashboard/${target}` : null;
+    case 'Page':
+      // Route to `/page/<name>` only when an extension registered a view for this Page.
+      return target && PageRegistry.has(target) ? `/page/${target}` : null;
     case 'URL':
       return row.url?.trim() || null;
     default:
@@ -98,6 +104,7 @@ export function routeForSidebarItem(row: SidebarItemRow): string | null {
 }
 
 function toLinkNode(row: SidebarItemRow, indented: boolean): SidebarLinkNode {
+  const linkTo = row.link_to?.trim() || undefined;
   return {
     kind: 'link',
     label: row.label || row.link_to || '',
@@ -105,6 +112,7 @@ function toLinkNode(row: SidebarItemRow, indented: boolean): SidebarLinkNode {
     // An indented child gets no icon in Desk — the indent already conveys the nesting.
     icon: indented ? undefined : row.icon || DEFAULT_ICON,
     linkType: row.link_type || '',
+    ...(linkTo ? { linkTo } : {}),
     indented,
   };
 }
