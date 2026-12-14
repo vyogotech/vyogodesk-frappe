@@ -109,7 +109,7 @@ export function resolveDeskRoute(args: unknown[]): string {
   if (head === 'list' && flat[1]) {
     const dt = encodeURIComponent(flat[1]);
     const view = flat[2]?.toLowerCase();
-    if (view === 'kanban' || view === 'calendar' || view === 'sheet') {
+    if (view === 'kanban' || view === 'calendar' || view === 'sheet' || view === 'gantt') {
       return `/doctype/${dt}/${view}`;
     }
     return `/doctype/${dt}`;

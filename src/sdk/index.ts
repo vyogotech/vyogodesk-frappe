@@ -58,6 +58,7 @@ export {
 export {
   resolveKanbanConfig,
   resolveCalendarConfig,
+  resolveGanttConfig,
   getFilterableFields,
   getPrimaryDateFilterField,
   type ListViewMode,
@@ -67,7 +68,35 @@ export {
   type CalendarConfig,
   type CalendarDateFieldOption,
   type SavedCalendarView,
+  type GanttConfig,
 } from '../lib/views/viewConfig';
+export {
+  GanttChart,
+  GanttCommandSchema,
+  GanttCommandBatchSchema,
+  applyGanttCommands,
+  createGanttState,
+  computeCriticalPath,
+  buildGanttAiSnapshot,
+  type GanttAiSnapshot,
+  type GanttChartProps,
+  type GanttCommand,
+  type GanttCriticalPathResult,
+  type GanttDataAdapter,
+  type GanttDependency,
+  type GanttDependencyType,
+  type GanttState,
+  type GanttTask,
+  type GanttZoom,
+} from '../components/ui/gantt';
+export {
+  GanttView,
+  type GanttViewProps,
+} from '../components/views/GanttView';
+export {
+  createFrappeDocTypeGanttAdapter,
+  type FrappeDocTypeGanttAdapterOptions,
+} from '../lib/views/frappeGanttAdapter';
 export {
   EditableGrid,
   GridCommandSchema,
