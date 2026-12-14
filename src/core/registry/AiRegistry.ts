@@ -9,6 +9,7 @@ import type {
   RendererCapabilities,
 } from '@a2ui/web_core';
 import type { GridAiSnapshot } from '../../components/ui/editable-grid/types';
+import type { GanttAiSnapshot } from '../../components/ui/gantt/types';
 import { createSubscribable } from './createSubscribable';
 
 export interface AIModelOption {
@@ -50,6 +51,8 @@ export interface AIPageContext {
   page?: string;
   /** Compact live snapshot of an active `EditableGrid` / `SheetView` when mounted. */
   grid?: GridAiSnapshot;
+  /** Compact live snapshot of an active `GanttChart` / `GanttView` when mounted. */
+  gantt?: GanttAiSnapshot;
 }
 
 export interface AISessionSummary {

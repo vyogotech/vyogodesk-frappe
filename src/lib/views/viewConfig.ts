@@ -8,7 +8,7 @@ import { getFrappeClient } from '../api/client';
 // Exported Types
 // ============================================================================
 
-export type ListViewMode = 'list' | 'kanban' | 'calendar' | 'sheet';
+export type ListViewMode = 'list' | 'kanban' | 'calendar' | 'sheet' | 'gantt';
 
 export interface KanbanColumnConfig {
     name: string;
@@ -77,6 +77,19 @@ export interface CalendarConfig {
     savedViews: SavedCalendarView[];
 }
 
+export interface GanttConfig {
+    startField: string;
+    endField?: string;
+    titleField: string;
+    parentField?: string;
+    isGroupField?: string;
+    progressField?: string;
+    statusField?: string;
+    isMilestoneField?: string;
+    assigneeField?: string;
+    candidateDateFields: CalendarDateFieldOption[];
+}
+
 // ============================================================================
 // Constants
 // ============================================================================
@@ -111,6 +124,32 @@ const CALENDAR_PRIORITY_SINGLE_FIELDS: readonly string[] = [
     'date',
     'due_date',
     'schedule_date',
+];
+
+const GANTT_DATE_PAIRS: ReadonlyArray<readonly [start: string, end: string]> = [
+    ['exp_start_date', 'exp_end_date'],
+    ['starts_on', 'ends_on'],
+    ['from_date', 'to_date'],
+    ['start_date', 'end_date'],
+    ['planned_start_date', 'planned_end_date'],
+    ['expected_start_date', 'expected_end_date'],
+    ['posting_date', 'due_date'],
+    ['transaction_date', 'delivery_date'],
+];
+
+const GANTT_PRIORITY_TITLE_FIELDS: readonly string[] = [
+    'subject',
+    'title',
+    'task_name',
+    'project_name',
+    'item_name',
+];
+
+const GANTT_PRIORITY_PROGRESS_FIELDS: readonly string[] = [
+    'progress',
+    'percent_complete',
+    'per_completed',
+    'completion_percent',
 ];
 
 const PRIMARY_DATE_FILTER_PRIORITY: readonly string[] = [
@@ -491,6 +530,144 @@ export function resolveCalendarConfig(
         isSavedView: false,
         candidateDateFields,
         savedViews,
+    };
+}
+
+/**
+ * Auto-detects Gantt schedule configuration (start/end date pairs, WBS parent & group fields,
+ * completion progress field, milestone flag, status, and title field) from `DocTypeMeta`.
+ */
+export function resolveGanttConfig(
+    meta: DocTypeMeta | null,
+    options?: {
+        preferredStartField?: string;
+        preferredEndField?: string;
+        preferredProgressField?: string;
+    }
+): GanttConfig {
+    const candidateDateFields = getCalendarDateFields(meta);
+    const dateFieldMap = new Map(candidateDateFields.map((f) => [f.fieldname, f]));
+    const fields = meta?.fields ?? [];
+    const fieldByName = new Map(fields.map((f) => [f.fieldname, f]));
+
+    let inferredStart: string | undefined;
+    let inferredEnd: string | undefined;
+
+    for (const [start, end] of GANTT_DATE_PAIRS) {
+        if (dateFieldMap.has(start) && dateFieldMap.has(end)) {
+            inferredStart = start;
+            inferredEnd = end;
+            break;
+        }
+    }
+
+    if (!inferredStart) {
+        for (const fieldname of ['exp_start_date', 'start_date', 'starts_on', ...CALENDAR_PRIORITY_SINGLE_FIELDS]) {
+            if (dateFieldMap.has(fieldname)) {
+                inferredStart = fieldname;
+                break;
+            }
+        }
+    }
+
+    if (!inferredStart) {
+        const firstCustom = candidateDateFields.find(
+            (f) => f.fieldname !== 'creation' && f.fieldname !== 'modified'
+        );
+        inferredStart = firstCustom?.fieldname ?? 'creation';
+    }
+
+    const validPreferredStart =
+        options?.preferredStartField && dateFieldMap.has(options.preferredStartField)
+            ? options.preferredStartField
+            : undefined;
+
+    const startField = validPreferredStart ?? inferredStart;
+
+    let endField: string | undefined;
+    if (options?.preferredEndField !== undefined) {
+        endField =
+            options.preferredEndField && dateFieldMap.has(options.preferredEndField)
+                ? options.preferredEndField
+                : undefined;
+    } else if (!validPreferredStart || validPreferredStart === inferredStart) {
+        endField = inferredEnd;
+    }
+
+    // Resolve title field
+    let titleField = meta?.title_field?.trim() || '';
+    if (!titleField || (!fieldByName.has(titleField) && titleField !== 'name')) {
+        titleField = '';
+        for (const candidate of GANTT_PRIORITY_TITLE_FIELDS) {
+            if (fieldByName.has(candidate)) {
+                titleField = candidate;
+                break;
+            }
+        }
+    }
+    if (!titleField) titleField = 'name';
+
+    // Resolve hierarchy parent field (`parent_task`, self-Link `parent_*`, etc.)
+    let parentField: string | undefined;
+    if (fieldByName.has('parent_task')) {
+        parentField = 'parent_task';
+    } else {
+        const selfParentLink = fields.find(
+            (f) =>
+                f.fieldtype === 'Link' &&
+                ((meta?.name && f.options === meta.name) || f.fieldname.startsWith('parent_'))
+        );
+        if (selfParentLink && selfParentLink.fieldname.startsWith('parent_')) {
+            parentField = selfParentLink.fieldname;
+        }
+    }
+
+    const isGroupField = fieldByName.has('is_group') ? 'is_group' : undefined;
+    const isMilestoneField = fieldByName.has('is_milestone') ? 'is_milestone' : undefined;
+
+    // Resolve progress field
+    let progressField: string | undefined =
+        options?.preferredProgressField && fieldByName.has(options.preferredProgressField)
+            ? options.preferredProgressField
+            : undefined;
+    if (!progressField) {
+        for (const candidate of GANTT_PRIORITY_PROGRESS_FIELDS) {
+            if (fieldByName.has(candidate)) {
+                progressField = candidate;
+                break;
+            }
+        }
+    }
+    if (!progressField) {
+        const pctField = fields.find(
+            (f) => f.fieldtype === 'Percent' && /progress|complete/i.test(f.fieldname)
+        );
+        if (pctField) progressField = pctField.fieldname;
+    }
+
+    const statusField = fieldByName.has('status')
+        ? 'status'
+        : fieldByName.has('workflow_state')
+          ? 'workflow_state'
+          : undefined;
+
+    const assigneeField = fieldByName.has('assigned_to')
+        ? 'assigned_to'
+        : fieldByName.has('completed_by')
+          ? 'completed_by'
+          : undefined;
+
+    return {
+        startField,
+        endField,
+        titleField,
+        ...(parentField ? { parentField } : {}),
+        ...(isGroupField ? { isGroupField } : {}),
+        ...(progressField ? { progressField } : {}),
+        ...(statusField ? { statusField } : {}),
+        ...(isMilestoneField ? { isMilestoneField } : {}),
+        ...(assigneeField ? { assigneeField } : {}),
+        candidateDateFields,
     };
 }
 

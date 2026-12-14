@@ -631,7 +631,8 @@ export function parsePageContextFromRoute(pathname: string): AIPageContext {
       third !== 'print' &&
       third !== 'kanban' &&
       third !== 'calendar' &&
-      third !== 'sheet'
+      third !== 'sheet' &&
+      third !== 'gantt'
     ) {
       return { route: pathname, doctype, docname: third };
     }

@@ -60,6 +60,18 @@ import {
   type GridRowData,
   type GridSummaryType,
 } from '../../components/ui/editable-grid';
+import {
+  createGanttState,
+  GanttChart,
+  getPendingRemovedTaskIds,
+  toIsoDateString,
+  type GanttCommand,
+  type GanttDependency,
+  type GanttDependencyType,
+  type GanttState,
+  type GanttTask,
+  type GanttZoom,
+} from '../../components/ui/gantt';
 import type { StatusTone } from '../indicator';
 import { cn } from '../utils';
 import { FRAPPE_A2UI_CATALOG_ID, type KeyValueDisplayItem } from './a2uiAdapters';
@@ -1274,6 +1286,231 @@ export const FrappeEditableGridComponent = createComponentImplementation(
   }
 );
 
+function normalizeA2uiGanttTasks(raw: unknown): GanttTask[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GanttTask[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const id =
+      typeof rec.id === 'string' && rec.id.trim()
+        ? rec.id.trim()
+        : typeof rec.name === 'string' && rec.name.trim()
+          ? rec.name.trim()
+          : `gantt-task-${i + 1}`;
+    const title =
+      typeof rec.title === 'string' && rec.title.trim()
+        ? rec.title.trim()
+        : typeof rec.subject === 'string' && rec.subject.trim()
+          ? rec.subject.trim()
+          : id;
+    const start = toIsoDateString(typeof rec.start === 'string' ? rec.start : undefined);
+    const end = toIsoDateString(
+      typeof rec.end === 'string' ? rec.end : undefined,
+      start
+    );
+    const progress =
+      typeof rec.progress === 'number' && Number.isFinite(rec.progress)
+        ? Math.max(0, Math.min(100, Math.round(rec.progress)))
+        : 0;
+
+    out.push({
+      id,
+      title,
+      start,
+      end: end < start ? start : end,
+      progress,
+      ...(typeof rec.parentId === 'string' && rec.parentId ? { parentId: rec.parentId } : {}),
+      ...(typeof rec.isGroup === 'boolean' ? { isGroup: rec.isGroup } : {}),
+      ...(typeof rec.isMilestone === 'boolean' ? { isMilestone: rec.isMilestone } : {}),
+      ...(typeof rec.status === 'string' ? { status: rec.status } : {}),
+      ...(typeof rec.baselineStart === 'string' ? { baselineStart: rec.baselineStart } : {}),
+      ...(typeof rec.baselineEnd === 'string' ? { baselineEnd: rec.baselineEnd } : {}),
+    });
+  }
+  return out;
+}
+
+function normalizeA2uiGanttDependencies(raw: unknown): GanttDependency[] {
+  if (!Array.isArray(raw)) return [];
+  const validTypes = new Set<GanttDependencyType>(['FS', 'SS', 'FF', 'SF']);
+  const out: GanttDependency[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const fromTaskId = typeof rec.fromTaskId === 'string' ? rec.fromTaskId.trim() : '';
+    const toTaskId = typeof rec.toTaskId === 'string' ? rec.toTaskId.trim() : '';
+    if (!fromTaskId || !toTaskId) continue;
+    const rawType = typeof rec.type === 'string' ? (rec.type as GanttDependencyType) : 'FS';
+    const type: GanttDependencyType = validTypes.has(rawType) ? rawType : 'FS';
+    const id =
+      typeof rec.id === 'string' && rec.id.trim()
+        ? rec.id.trim()
+        : `dep-${fromTaskId}-${toTaskId}-${i + 1}`;
+    out.push({
+      id,
+      fromTaskId,
+      toTaskId,
+      type,
+      ...(typeof rec.lagDays === 'number' && Number.isFinite(rec.lagDays)
+        ? { lagDays: Math.trunc(rec.lagDays) }
+        : {}),
+    });
+  }
+  return out;
+}
+
+export const FrappeGanttChartApi = {
+  name: 'FrappeGanttChart',
+  schema: z.object({
+    title: CommonSchemas.DynamicString.optional(),
+    tasks: CommonSchemas.DynamicValue,
+    dependencies: CommonSchemas.DynamicValue.optional(),
+    commands: CommonSchemas.DynamicValue.optional(),
+    applyLabel: CommonSchemas.DynamicString.optional(),
+    defaultZoom: CommonSchemas.DynamicString.optional(),
+    readOnly: CommonSchemas.DynamicValue.optional(),
+  }),
+};
+
+export const FrappeGanttChartComponent = createComponentImplementation(
+  FrappeGanttChartApi,
+  ({ props }) => {
+    const surface = useA2uiSurface();
+    const initialTasks = useMemo(() => normalizeA2uiGanttTasks(props.tasks), [props.tasks]);
+    const initialDeps = useMemo(
+      () => normalizeA2uiGanttDependencies(props.dependencies),
+      [props.dependencies]
+    );
+    const zoom: GanttZoom =
+      props.defaultZoom === 'day' ||
+      props.defaultZoom === 'week' ||
+      props.defaultZoom === 'month' ||
+      props.defaultZoom === 'quarter'
+        ? props.defaultZoom
+        : 'week';
+
+    const [ganttState, setGanttState] = useState<GanttState>(() =>
+      createGanttState({
+        tasks: initialTasks,
+        dependencies: initialDeps,
+        zoom,
+        showCriticalPath: true,
+      })
+    );
+
+    const payloadSignature = useMemo(
+      () => `${initialTasks.map((t) => `${t.id}:${t.start}:${t.end}`).join('|')}#${initialDeps.length}`,
+      [initialTasks, initialDeps.length]
+    );
+    const [lastSignature, setLastSignature] = useState(payloadSignature);
+    if (payloadSignature !== lastSignature) {
+      setLastSignature(payloadSignature);
+      setGanttState(
+        createGanttState({
+          tasks: initialTasks,
+          dependencies: initialDeps,
+          zoom,
+          showCriticalPath: true,
+        })
+      );
+    }
+
+    const handleApplySchedule = () => {
+      if (!surface) return;
+      const pendingRemoved = getPendingRemovedTaskIds(ganttState.aiDiffs);
+      const activeTasks = ganttState.tasks.filter((t) => !pendingRemoved.has(t.id));
+
+      const hasExplicitCommands =
+        Array.isArray(props.commands) &&
+        props.commands.length > 0 &&
+        ganttState.dirtyTaskIds.length === 0 &&
+        ganttState.deletedTaskIds.length === 0;
+
+      const synthesizedCommands: GanttCommand[] = [
+        ...(activeTasks.length > 0
+          ? [
+              {
+                type: 'upsertTasks' as const,
+                tasks: activeTasks.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  start: t.start,
+                  end: t.end,
+                  progress: t.progress,
+                  ...(t.parentId ? { parentId: t.parentId } : {}),
+                  ...(t.isGroup ? { isGroup: t.isGroup } : {}),
+                  ...(t.isMilestone ? { isMilestone: t.isMilestone } : {}),
+                })),
+              },
+            ]
+          : []),
+        ...ganttState.dependencies.map((d) => ({
+          type: 'addDependency' as const,
+          id: d.id,
+          fromTaskId: d.fromTaskId,
+          toTaskId: d.toTaskId,
+          linkType: d.type,
+          ...(d.lagDays !== undefined ? { lagDays: d.lagDays } : {}),
+        })),
+      ];
+
+      const commands: unknown[] = hasExplicitCommands
+        ? (props.commands as unknown[])
+        : synthesizedCommands;
+
+      void surface.dispatchAction(
+        {
+          event: {
+            name: 'gantt.applyCommands',
+            context: { commands },
+          },
+        },
+        'frappe-gantt-chart'
+      );
+    };
+
+    const isReadOnly = props.readOnly === true;
+
+    return (
+      <Card
+        data-testid="a2ui-frappe-gantt-chart"
+        className="flex flex-col gap-2.5 overflow-hidden bg-card p-3 text-card-foreground shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Sparkles className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate text-xs font-semibold text-foreground">
+              {props.title || 'Schedule Proposal'}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            data-testid="a2ui-gantt-apply"
+            onClick={handleApplySchedule}
+            className="h-7 gap-1 px-2.5 text-xs"
+          >
+            <span>{props.applyLabel || 'Apply Schedule'}</span>
+          </Button>
+        </div>
+
+        <GanttChart
+          state={ganttState}
+          onStateChange={setGanttState}
+          readOnly={isReadOnly}
+          compact
+          publishAiContext={false}
+          listenAiCommands={false}
+          heightClassName="h-60"
+        />
+      </Card>
+    );
+  }
+);
+
 export const FRAPPE_A2UI_COMPONENTS: ReadonlyArray<ReactCatalogComponent> = [
   FrappeStatusBadgeComponent,
   FrappeKeyValueListComponent,
@@ -1284,6 +1521,7 @@ export const FRAPPE_A2UI_COMPONENTS: ReadonlyArray<ReactCatalogComponent> = [
   FrappeStatusListComponent,
   FrappeChartCardComponent,
   FrappeEditableGridComponent,
+  FrappeGanttChartComponent,
 ];
 
 /**
