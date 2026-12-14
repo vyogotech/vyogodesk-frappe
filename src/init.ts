@@ -12,6 +12,8 @@ import { ExtensionRegistry } from './core/registry/ExtensionRegistry';
 import { DocTypeRegistry } from './core/registry/DocTypeRegistry';
 import { FieldRegistry } from './core/registry/FieldRegistry';
 import { FormRegistry } from './core/registry/FormRegistry';
+import { PageRegistry } from './core/registry/PageRegistry';
+import { ReportRegistry } from './core/registry/ReportRegistry';
 import { RouteRegistry } from './core/registry/RouteRegistry';
 import { ScriptRegistry, registerClientScript } from './core/registry/ScriptRegistry';
 import { EventBus } from './core/eventbus/EventBus';
@@ -94,6 +96,8 @@ export function initializeFramework(): void {
             DocTypeRegistry,
             FieldRegistry,
             FormRegistry,
+            PageRegistry,
+            ReportRegistry,
             RouteRegistry,
             ScriptRegistry,
             EventBus,

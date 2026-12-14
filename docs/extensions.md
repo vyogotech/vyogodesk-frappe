@@ -92,7 +92,18 @@ Inject links/slots or replace navigation panes (overrides resolve most-specific-
 - `registerPanelFor(workspace, Component)` — Replace the sidebar panel for a single workspace.
 
 ### `host.routes`
-- `add({ path, element })` — Register a React Router route matched **before** the catch-all `*` 404 route and wrapped in `ExtensionErrorBoundary`. Returns an unsubscribe function.
+- `add({ path, element })` — Register a React Router route wrapped in `ExtensionErrorBoundary`. If `path` matches a built-in route (for example `/files` or `/dashboard`), the extension route replaces the built-in route. All other extension routes match before the catch-all `*` route. Returns an unsubscribe function.
+
+### `host.reports`
+Replace Frappe report views at `/reports/:reportName` with layered precedence (`register(reportName)` -> `registerDefault()` -> built-in `ReportRunner`):
+- `register(reportName, Component)` — Replace a specific Frappe Report (for example `'General Ledger'`). Props: `{ reportName }`. Returns an unsubscribe function.
+- `registerDefault(Component)` — Replace the fallback report view for every report without a per-report override. Override components can compose `<ReportRunner reportName={reportName} />` from `vyogodesk-frappe/ui` without recursion. Returns an unsubscribe function.
+
+### `host.pages`
+Register custom views for named Frappe `Page` links (`/page/:pageName`) or replace built-in pages:
+- `register(pageName, Component)` — Register a view for a Frappe `Page` name (for example `'point-of-sale'`). Props: `{ pageName, params }`. Registered pages activate matching `link_type: "Page"` items in sidebars, workspace cards, shortcuts, and desktop icons. Returns an unsubscribe function.
+- `registerDefault(Component)` — Register a fallback view for any `/page/:pageName` route without a specific registration. Returns an unsubscribe function.
+- `registerBuiltIn(pageId, Component)` — Replace a built-in page (`'desktop' | 'my-day' | 'dashboard' | 'workspace' | 'files' | 'not-found'`) inside `ExtensionErrorBoundary`. Props: `{ pageName, params }`. Returns an unsubscribe function.
 
 ### `host.forms`
 - `addButton(doctype, { label, onClick, group?, condition? })` — Add an action button to `SmartForm`'s toolbar.
