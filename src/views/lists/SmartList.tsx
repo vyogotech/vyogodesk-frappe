@@ -68,12 +68,14 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { DatePicker, DateTimePicker, DateRangePicker } from '../../components/ui/date-picker';
 import { CalendarView } from '../../components/views/CalendarView';
+import { GanttView } from '../../components/views/GanttView';
 import { KanbanView } from '../../components/views/KanbanView';
 import { SheetView } from '../../components/views/SheetView';
 import {
     ArrowDown,
     ArrowUp,
     ArrowUpDown,
+    ChartGantt,
     ChevronLeft,
     ChevronRight,
     ChevronsLeft,
@@ -244,6 +246,7 @@ const VIEW_MODE_OPTIONS: ReadonlyArray<{
     { mode: 'kanban', label: 'Kanban', icon: Kanban },
     { mode: 'calendar', label: 'Calendar', icon: Calendar },
     { mode: 'sheet', label: 'Sheet', icon: Table2 },
+    { mode: 'gantt', label: 'Gantt', icon: ChartGantt },
 ];
 
 const NUMERIC_FIELDTYPES = new Set<FrappeFieldType>([
@@ -300,7 +303,13 @@ function parseSelectOptions(raw: string | undefined): string[] {
 }
 
 function parseViewParam(param: string | null): ListViewMode | null {
-    if (param === 'list' || param === 'kanban' || param === 'calendar' || param === 'sheet') {
+    if (
+        param === 'list' ||
+        param === 'kanban' ||
+        param === 'calendar' ||
+        param === 'sheet' ||
+        param === 'gantt'
+    ) {
         return param;
     }
     return null;
@@ -1269,6 +1278,24 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                         meta={meta}
                         filters={combinedFilters}
                         columns={visibleColumns}
+                        readOnly={readOnly}
+                        embedded
+                        onSelectRecord={handleRowClick}
+                        onSaved={refresh}
+                    />
+                ) : (
+                    <Card>
+                        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                            Loading {doctype}...
+                        </CardContent>
+                    </Card>
+                )
+            ) : activeView === 'gantt' ? (
+                meta ? (
+                    <GanttView
+                        doctype={doctype}
+                        meta={meta}
+                        filters={combinedFilters}
                         readOnly={readOnly}
                         embedded
                         onSelectRecord={handleRowClick}

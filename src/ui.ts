@@ -15,6 +15,41 @@ export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
 export { KanbanView, type KanbanViewProps } from './components/views/KanbanView';
 export { SheetView, type SheetViewProps } from './components/views/SheetView';
+export { GanttView, type GanttViewProps } from './components/views/GanttView';
+export {
+  GanttChart,
+  GanttCommandSchema,
+  GanttCommandBatchSchema,
+  applyGanttCommands,
+  createGanttState,
+  computeCriticalPath,
+  buildGanttAiSnapshot,
+  recalculateWbsRollups,
+  computeBaselineVarianceDays,
+  computeTaskDurationDays,
+  type GanttAiSnapshot,
+  type GanttAiTaskDiff,
+  type GanttChartProps,
+  type GanttCommand,
+  type GanttCriticalPathResult,
+  type GanttDataAdapter,
+  type GanttDependency,
+  type GanttDependencyType,
+  type GanttHistorySnapshot,
+  type GanttSavePayload,
+  type GanttState,
+  type GanttTask,
+  type GanttValidationIssue,
+  type GanttZoom,
+} from './components/ui/gantt';
+export {
+  createFrappeDocTypeGanttAdapter,
+  type FrappeDocTypeGanttAdapterOptions,
+} from './lib/views/frappeGanttAdapter';
+export {
+  resolveGanttConfig,
+  type GanttConfig,
+} from './lib/views/viewConfig';
 export {
   EditableGrid,
   GridCommandSchema,
