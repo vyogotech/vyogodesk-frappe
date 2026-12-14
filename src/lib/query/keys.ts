@@ -12,6 +12,7 @@ export const qk = {
   list: (dt: string, p: GetListArgs) => ['list', dt, p] as const,
   linkSearch: (dt: string, txt: string) => ['linkSearch', dt, txt] as const,
   personalTodos: (user: string) => ['personalDashboard', 'todos', user] as const,
+  personalTasks: (user: string) => ['personalDashboard', 'tasks', user] as const,
   personalApprovals: (user?: string) =>
     user
       ? (['personalDashboard', 'approvals', user] as const)

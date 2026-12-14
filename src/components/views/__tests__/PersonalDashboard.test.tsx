@@ -353,4 +353,83 @@ describe('PersonalDashboard ("My Day")', () => {
       );
     });
   });
+
+  it('displays assigned ERPNext Tasks alongside deduplicated ToDos, opens Tasks in Sheet, and marks Tasks completed', async () => {
+    const user = userEvent.setup();
+
+    mockGetList.mockImplementation(async ({ doctype }: { doctype: string }) => {
+      if (doctype === 'Task') {
+        return {
+          rows: [
+            {
+              name: 'TASK-042',
+              subject: 'Inspect Rebar Cage L2',
+              project: 'PROJ-0001',
+              status: 'Working',
+              priority: 'Urgent',
+              exp_end_date: '2020-01-01',
+              progress: 65,
+            },
+          ],
+          keys: [],
+          totalCount: 1,
+          hasMore: false,
+        };
+      }
+      if (doctype === 'ToDo') {
+        return {
+          rows: [
+            {
+              name: 'TD-DUP-TASK',
+              description: 'Assignment for TASK-042',
+              status: 'Open',
+              priority: 'Medium',
+              reference_type: 'Task',
+              reference_name: 'TASK-042',
+            },
+            {
+              name: 'TD-PERSONAL',
+              description: 'Call structural consultant',
+              status: 'Open',
+              priority: 'Medium',
+            },
+          ],
+          keys: [],
+          totalCount: 2,
+          hasMore: false,
+        };
+      }
+      return { rows: [], keys: [], totalCount: 0, hasMore: false };
+    });
+
+    renderDashboard();
+
+    // Assigned Task renders with Project, status, progress, and duplicate Task ToDo is deduplicated
+    expect(await screen.findByText('Inspect Rebar Cage L2')).toBeInTheDocument();
+    expect(screen.getByText('PROJ-0001')).toBeInTheDocument();
+    expect(screen.getByText('65%')).toBeInTheDocument();
+    expect(screen.getByText('Call structural consultant')).toBeInTheDocument();
+    expect(screen.queryByText('Assignment for TASK-042')).not.toBeInTheDocument();
+
+    // Source tabs switch cleanly between Tasks and ToDos
+    const sourceGroup = screen.getByRole('group', { name: 'Work item source' });
+    await user.click(within(sourceGroup).getByRole('button', { name: /Tasks/i }));
+    expect(screen.getByText('Inspect Rebar Cage L2')).toBeInTheDocument();
+    expect(screen.queryByText('Call structural consultant')).not.toBeInTheDocument();
+
+    // Clicking Task opens it in the slide-over SmartForm Sheet
+    await user.click(screen.getByRole('button', { name: 'Inspect Rebar Cage L2' }));
+    expect(await screen.findByText('SmartForm:Task:TASK-042')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close Sheet Form' }));
+
+    // Completing the Task sends frappe.client.set_value with status Completed & progress 100
+    await user.click(screen.getByRole('button', { name: 'Complete Task: Inspect Rebar Cage L2' }));
+    await waitFor(() => {
+      expect(mockCall).toHaveBeenCalledWith('frappe.client.set_value', {
+        doctype: 'Task',
+        name: 'TASK-042',
+        fieldname: { status: 'Completed', progress: 100 },
+      });
+    });
+  });
 });

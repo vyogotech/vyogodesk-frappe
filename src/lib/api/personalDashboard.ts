@@ -24,6 +24,19 @@ export interface PersonalTodoItem {
   modified?: string;
 }
 
+export interface AssignedTaskItem {
+  name: string;
+  subject: string;
+  project?: string;
+  status: string;
+  priority: string;
+  exp_start_date?: string;
+  exp_end_date?: string;
+  progress: number;
+  is_milestone?: 0 | 1 | boolean;
+  modified?: string;
+}
+
 export interface WorkflowTransitionOption {
   action: string;
   next_state: string;
@@ -253,6 +266,89 @@ export async function completeTodo(name: string): Promise<void> {
     fieldname: 'status',
     value: 'Closed',
   });
+}
+
+/**
+ * Fetches open ERPNext `Task` records assigned to `user` via Frappe's `_assign` JSON list.
+ * Fails gracefully with `[]` on Frappe-only benches where `Task` is not installed or inaccessible.
+ */
+export async function fetchMyAssignedTasks(user: string, limit = 25): Promise<AssignedTaskItem[]> {
+  try {
+    const res = await getFrappeClient().getList<Record<string, unknown>>({
+      doctype: 'Task',
+      fields: [
+        'name',
+        'subject',
+        'project',
+        'status',
+        'priority',
+        'exp_start_date',
+        'exp_end_date',
+        'progress',
+        'is_milestone',
+        'modified',
+      ],
+      filters: [
+        ['_assign', 'like', `%"${user}"%`],
+        ['status', 'not in', ['Completed', 'Cancelled']],
+      ],
+      orderBy: 'exp_end_date asc, modified desc',
+      pageLength: limit,
+    });
+
+    return res.rows.slice(0, limit).map((row) => {
+      const rawProgress = Number(row.progress ?? 0);
+      const progress = Number.isFinite(rawProgress)
+        ? Math.max(0, Math.min(100, Math.round(rawProgress)))
+        : 0;
+      const name = String(row.name ?? '');
+      return {
+        name,
+        subject:
+          typeof row.subject === 'string' && row.subject.trim()
+            ? row.subject.trim()
+            : name || 'Untitled task',
+        project: typeof row.project === 'string' && row.project ? row.project : undefined,
+        status: typeof row.status === 'string' && row.status ? row.status : 'Open',
+        priority: typeof row.priority === 'string' && row.priority ? row.priority : 'Medium',
+        exp_start_date:
+          typeof row.exp_start_date === 'string' && row.exp_start_date
+            ? row.exp_start_date
+            : undefined,
+        exp_end_date:
+          typeof row.exp_end_date === 'string' && row.exp_end_date ? row.exp_end_date : undefined,
+        progress,
+        is_milestone:
+          row.is_milestone === 1 || row.is_milestone === true ? 1 : 0,
+        modified: typeof row.modified === 'string' ? row.modified : undefined,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function completeAssignedTask(name: string): Promise<void> {
+  await getFrappeClient().call('frappe.client.set_value', {
+    doctype: 'Task',
+    name,
+    fieldname: { status: 'Completed', progress: 100 },
+  });
+}
+
+/**
+ * Excludes `ToDo` rows pointing to a `Task` already shown in `tasks` so Frappe's Assign To
+ * records do not appear twice in My Day.
+ */
+export function dedupeTodosAgainstTasks(
+  todos: readonly PersonalTodoItem[],
+  tasks: readonly AssignedTaskItem[]
+): PersonalTodoItem[] {
+  if (tasks.length === 0) return [...todos];
+  const taskNames = new Set(tasks.map((t) => t.name));
+  return todos.filter(
+    (todo) => !(todo.reference_type === 'Task' && todo.reference_name && taskNames.has(todo.reference_name))
+  );
 }
 
 export async function fetchPendingApprovals(

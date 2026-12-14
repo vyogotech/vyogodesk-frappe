@@ -4,11 +4,13 @@ import { qk } from './keys';
 import { getSocket } from '../realtime/socket';
 import { ApprovalRegistry } from '../../core/registry/ApprovalRegistry';
 import {
+  completeAssignedTask,
   completeTodo,
   createQuickTodo,
   executeWorkflowAction,
   fetchIncomingCommunications,
   fetchMonthEvents,
+  fetchMyAssignedTasks,
   fetchMyTodos,
   fetchNotifications,
   fetchPendingApprovals,
@@ -26,6 +28,15 @@ export function useMyTodos(user?: string) {
   return useQuery({
     queryKey: qk.personalTodos(user ?? ''),
     queryFn: () => fetchMyTodos(user!),
+    enabled: Boolean(user),
+    retry: false,
+  });
+}
+
+export function useMyAssignedTasks(user?: string) {
+  return useQuery({
+    queryKey: qk.personalTasks(user ?? ''),
+    queryFn: () => fetchMyAssignedTasks(user!),
     enabled: Boolean(user),
     retry: false,
   });
@@ -124,6 +135,22 @@ export function useCompleteTodo(user?: string) {
         void queryClient.invalidateQueries({ queryKey: qk.personalTodos(user) });
       }
       void queryClient.invalidateQueries({ queryKey: ['personalDashboard', 'todos'] });
+    },
+  });
+}
+
+export function useCompleteAssignedTask(user?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => completeAssignedTask(name),
+    onSuccess: (_, name) => {
+      if (user) {
+        void queryClient.invalidateQueries({ queryKey: qk.personalTasks(user) });
+        void queryClient.invalidateQueries({ queryKey: qk.personalTodos(user) });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['personalDashboard', 'tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['personalDashboard', 'todos'] });
+      void queryClient.invalidateQueries({ queryKey: qk.doc('Task', name) });
     },
   });
 }

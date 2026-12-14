@@ -23,8 +23,10 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../hooks/use-toast';
 import { prettyDate } from '../../lib/format/prettyDate';
 import {
+  dedupeTodosAgainstTasks,
   toIsoDateString,
   type ApprovalAction,
+  type AssignedTaskItem,
   type IncomingCommunicationItem,
   type NotificationLogItem,
   type PendingApprovalItem,
@@ -33,6 +35,7 @@ import {
 } from '../../lib/api/personalDashboard';
 import {
   useApplyWorkflowAction,
+  useCompleteAssignedTask,
   useCompleteTodo,
   useCreateQuickTodo,
   useExecuteApprovalAction,
@@ -40,6 +43,7 @@ import {
   useMarkAllNotificationsRead,
   useMarkCommunicationSeen,
   useMarkNotificationRead,
+  useMyAssignedTasks,
   useMyTodos,
   useNotificationRealtime,
   useNotifications,
@@ -87,6 +91,7 @@ import { PersonalDashboardCalendar } from './PersonalDashboardCalendar';
 import { cn } from '../../lib/utils';
 
 type TodoFilter = 'all' | 'high' | 'overdue';
+type TaskSourceTab = 'all' | 'tasks' | 'todos';
 
 interface SheetTarget {
   doctype: string;
@@ -106,8 +111,15 @@ function isDestructiveAction(action: string): boolean {
 }
 
 function priorityTone(priority: string): 'danger' | 'warning' | 'neutral' {
-  if (priority === 'High') return 'danger';
+  if (priority === 'High' || priority === 'Urgent') return 'danger';
   if (priority === 'Medium') return 'warning';
+  return 'neutral';
+}
+
+function taskStatusTone(status: string): 'danger' | 'warning' | 'info' | 'neutral' {
+  if (status === 'Overdue') return 'danger';
+  if (status === 'Pending Review') return 'warning';
+  if (status === 'Working') return 'info';
   return 'neutral';
 }
 
@@ -325,6 +337,7 @@ const ApprovalRow: React.FC<ApprovalRowProps> = ({ item, onReview, onActionAppli
 };
 
 const EMPTY_TODOS: PersonalTodoItem[] = [];
+const EMPTY_TASKS: AssignedTaskItem[] = [];
 const EMPTY_APPROVALS: PendingApprovalItem[] = [];
 const EMPTY_COMMS: IncomingCommunicationItem[] = [];
 const EMPTY_NOTIFICATIONS: NotificationLogItem[] = [];
@@ -341,6 +354,7 @@ export const PersonalDashboard: React.FC = () => {
   const todayIso = toIsoDateString(new Date());
 
   const [todoFilter, setTodoFilter] = useState<TodoFilter>('all');
+  const [taskSource, setTaskSource] = useState<TaskSourceTab>('all');
   const [newTodoText, setNewTodoText] = useState('');
   const [newTodoPriority, setNewTodoPriority] = useState<TodoPriority>('Medium');
   const [unreadCommsOnly, setUnreadCommsOnly] = useState(false);
@@ -351,35 +365,69 @@ export const PersonalDashboard: React.FC = () => {
   useNotificationRealtime(Boolean(currentUserId));
 
   const todosQuery = useMyTodos(currentUserId);
+  const assignedTasksQuery = useMyAssignedTasks(currentUserId);
   const approvalsQuery = usePendingApprovals(currentUserId);
   const commsQuery = useIncomingCommunications(unreadCommsOnly, Boolean(currentUserId));
   const notificationsQuery = useNotifications(25, Boolean(currentUserId));
 
   const createTodo = useCreateQuickTodo(currentUserId);
   const completeTodo = useCompleteTodo(currentUserId);
+  const completeAssignedTask = useCompleteAssignedTask(currentUserId);
   const markCommSeen = useMarkCommunicationSeen();
   const markNotifRead = useMarkNotificationRead();
   const markAllNotifsRead = useMarkAllNotificationsRead();
 
   const todos = todosQuery.data ?? EMPTY_TODOS;
+  const assignedTasks = assignedTasksQuery.data ?? EMPTY_TASKS;
   const approvals = approvalsQuery.data ?? EMPTY_APPROVALS;
   const comms = commsQuery.data ?? EMPTY_COMMS;
   const notifications = notificationsQuery.data ?? EMPTY_NOTIFICATIONS;
 
-  const overdueTodoCount = useMemo(
-    () => todos.filter((t) => Boolean(t.date && t.date < todayIso)).length,
-    [todos, todayIso]
+  const dedupedTodos = useMemo(
+    () => dedupeTodosAgainstTasks(todos, assignedTasks),
+    [todos, assignedTasks]
   );
+
+  const overdueTodoCount = useMemo(
+    () => dedupedTodos.filter((t) => Boolean(t.date && t.date < todayIso)).length,
+    [dedupedTodos, todayIso]
+  );
+
+  const overdueTaskCount = useMemo(
+    () =>
+      assignedTasks.filter(
+        (t) => t.status === 'Overdue' || Boolean(t.exp_end_date && t.exp_end_date < todayIso)
+      ).length,
+    [assignedTasks, todayIso]
+  );
+
+  const totalOpenWorkCount = assignedTasks.length + dedupedTodos.length;
+  const totalOverdueCount = overdueTaskCount + overdueTodoCount;
+
+  const filteredTasks = useMemo(() => {
+    if (todoFilter === 'high') {
+      return assignedTasks.filter((t) => t.priority === 'High' || t.priority === 'Urgent');
+    }
+    if (todoFilter === 'overdue') {
+      return assignedTasks.filter(
+        (t) => t.status === 'Overdue' || Boolean(t.exp_end_date && t.exp_end_date < todayIso)
+      );
+    }
+    return assignedTasks;
+  }, [assignedTasks, todoFilter, todayIso]);
 
   const filteredTodos = useMemo(() => {
     if (todoFilter === 'high') {
-      return todos.filter((t) => t.priority === 'High');
+      return dedupedTodos.filter((t) => t.priority === 'High');
     }
     if (todoFilter === 'overdue') {
-      return todos.filter((t) => Boolean(t.date && t.date < todayIso));
+      return dedupedTodos.filter((t) => Boolean(t.date && t.date < todayIso));
     }
-    return todos;
-  }, [todos, todoFilter, todayIso]);
+    return dedupedTodos;
+  }, [dedupedTodos, todoFilter, todayIso]);
+
+  const visibleTasks = taskSource === 'todos' ? EMPTY_TASKS : filteredTasks;
+  const visibleTodos = taskSource === 'tasks' ? EMPTY_TODOS : filteredTodos;
 
   const unreadCommCount = useMemo(
     () => comms.filter((c) => Number(c.seen) === 0).length,
@@ -419,6 +467,16 @@ export const PersonalDashboard: React.FC = () => {
     }
   };
 
+  const handleCompleteAssignedTask = async (task: AssignedTaskItem) => {
+    try {
+      await completeAssignedTask.mutateAsync(task.name);
+      toast({ title: 'Task completed', description: task.subject });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unable to complete Task.';
+      toast({ title: 'Error', description: msg, variant: 'destructive' });
+    }
+  };
+
   const handleOpenCommunication = (comm: IncomingCommunicationItem) => {
     setSelectedComm(comm);
     if (Number(comm.seen) === 0) {
@@ -449,6 +507,7 @@ export const PersonalDashboard: React.FC = () => {
 
   const isAnyRefreshing =
     todosQuery.isFetching ||
+    assignedTasksQuery.isFetching ||
     approvalsQuery.isFetching ||
     commsQuery.isFetching ||
     notificationsQuery.isFetching;
@@ -495,14 +554,16 @@ export const PersonalDashboard: React.FC = () => {
         <Card className="border shadow-sm">
           <CardContent className="px-4 py-2.5 flex items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <p className="text-xs font-medium text-muted-foreground">Open ToDos</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {assignedTasks.length > 0 ? 'Tasks & ToDos' : 'Open ToDos'}
+              </p>
               <div className="flex items-baseline gap-2">
                 <p className="text-xl font-bold tabular-nums leading-tight text-foreground">
-                  {todosQuery.isLoading ? '—' : todos.length}
+                  {todosQuery.isLoading && assignedTasksQuery.isLoading ? '—' : totalOpenWorkCount}
                 </p>
-                {overdueTodoCount > 0 && (
+                {totalOverdueCount > 0 && (
                   <span className="text-[11px] font-medium text-destructive">
-                    {overdueTodoCount} overdue
+                    {totalOverdueCount} overdue
                   </span>
                 )}
               </div>
@@ -604,21 +665,23 @@ export const PersonalDashboard: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* My ToDos */}
+          {/* My Tasks & ToDos */}
           <Card className="border shadow-sm flex flex-col min-h-0 min-w-0">
             <CardHeader className="px-4 py-3 flex flex-row items-center justify-between gap-2 space-y-0 shrink-0">
               <div className="min-w-0">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <ListTodo className="size-4 text-primary shrink-0" />
-                  <span>My ToDos</span>
-                  {todos.length > 0 && (
+                  <span>{assignedTasks.length > 0 ? 'My Tasks & ToDos' : 'My ToDos'}</span>
+                  {totalOpenWorkCount > 0 && (
                     <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
-                      {todos.length}
+                      {totalOpenWorkCount}
                     </Badge>
                   )}
                 </CardTitle>
                 <CardDescription className="text-xs truncate">
-                  Tasks assigned to you across documents
+                  {assignedTasks.length > 0
+                    ? 'Assigned ERPNext tasks and personal ToDos'
+                    : 'Tasks assigned to you across documents'}
                 </CardDescription>
               </div>
 
@@ -636,7 +699,10 @@ export const PersonalDashboard: React.FC = () => {
                   </Button>
                 ))}
                 <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                  <Link to="/doctype/ToDo" aria-label="All ToDos">
+                  <Link
+                    to={taskSource === 'tasks' ? '/doctype/Task' : '/doctype/ToDo'}
+                    aria-label={taskSource === 'tasks' ? 'All Tasks' : 'All ToDos'}
+                  >
                     <ExternalLink className="size-3" />
                   </Link>
                 </Button>
@@ -644,6 +710,45 @@ export const PersonalDashboard: React.FC = () => {
             </CardHeader>
 
             <CardContent className="px-4 pb-4 pt-0 flex flex-col flex-1 min-h-0 gap-3">
+              {assignedTasks.length > 0 && (
+                <div className="flex items-center justify-between gap-2 shrink-0">
+                  <div
+                    role="group"
+                    aria-label="Work item source"
+                    className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5"
+                  >
+                    {(
+                      [
+                        { key: 'all', label: 'All', count: totalOpenWorkCount },
+                        { key: 'tasks', label: 'Tasks', count: assignedTasks.length },
+                        { key: 'todos', label: 'ToDos', count: dedupedTodos.length },
+                      ] as const
+                    ).map(({ key, label, count }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setTaskSource(key)}
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
+                          taskSource === key
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        <span>{label}</span>
+                        <span className="tabular-nums opacity-75">{count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <Link
+                    to="/doctype/Task"
+                    className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    All Tasks
+                  </Link>
+                </div>
+              )}
+
               <form onSubmit={handleCreateTodo} className="flex gap-1.5 shrink-0">
                 <Input
                   placeholder="Add a quick ToDo..."
@@ -680,17 +785,17 @@ export const PersonalDashboard: React.FC = () => {
               </form>
 
               <div className="flex-1 min-h-0 overflow-y-auto">
-                {todosQuery.isLoading ? (
+                {todosQuery.isLoading && assignedTasksQuery.isLoading ? (
                   <div className="space-y-2">
                     <Skeleton className="h-11 w-full" />
                     <Skeleton className="h-11 w-full" />
                   </div>
-                ) : todosQuery.isError ? (
+                ) : todosQuery.isError && assignedTasks.length === 0 ? (
                   <div className="flex items-center gap-2 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
                     <AlertCircle className="size-4 shrink-0" />
                     <span>ToDos unavailable for your current permissions.</span>
                   </div>
-                ) : filteredTodos.length === 0 ? (
+                ) : visibleTasks.length === 0 && visibleTodos.length === 0 ? (
                   <div className="h-full min-h-[100px] flex flex-col items-center justify-center rounded-lg border border-dashed border-border p-4 text-center space-y-1">
                     <p className="text-sm font-medium text-foreground">No matching tasks</p>
                     <p className="text-xs text-muted-foreground">
@@ -699,7 +804,87 @@ export const PersonalDashboard: React.FC = () => {
                   </div>
                 ) : (
                   <div className="space-y-2 pr-0.5">
-                    {filteredTodos.map((todo) => {
+                    {visibleTasks.map((task) => {
+                      const isOverdue =
+                        task.status === 'Overdue' ||
+                        Boolean(task.exp_end_date && task.exp_end_date < todayIso);
+                      return (
+                        <div
+                          key={`task-${task.name}`}
+                          className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-card p-2.5 transition-colors hover:bg-muted/40"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => void handleCompleteAssignedTask(task)}
+                            disabled={completeAssignedTask.isPending}
+                            aria-label={`Complete Task: ${task.subject}`}
+                            title="Mark Task Completed"
+                            className="mt-0.5 text-muted-foreground hover:text-primary transition-colors shrink-0"
+                          >
+                            <Circle className="size-4" />
+                          </button>
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => setSheetTarget({ doctype: 'Task', name: task.name })}
+                              className="text-left text-xs font-medium text-foreground leading-snug hover:text-primary transition-colors"
+                            >
+                              {task.subject}
+                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <StatusBadge
+                                tone={taskStatusTone(task.status)}
+                                className="text-[10px] py-0"
+                              >
+                                {task.status}
+                              </StatusBadge>
+                              <StatusBadge
+                                tone={priorityTone(task.priority)}
+                                className="text-[10px] py-0"
+                              >
+                                {task.priority}
+                              </StatusBadge>
+                              {task.exp_end_date && (
+                                <span
+                                  className={cn(
+                                    'text-muted-foreground',
+                                    isOverdue && 'font-medium text-destructive'
+                                  )}
+                                >
+                                  Due {task.exp_end_date}
+                                </span>
+                              )}
+                              {task.project && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSheetTarget({ doctype: 'Project', name: task.project! })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted/80"
+                                >
+                                  <span>Project</span>
+                                  <span className="text-muted-foreground">·</span>
+                                  <span>{task.project}</span>
+                                </button>
+                              )}
+                              {task.progress > 0 && (
+                                <span className="inline-flex items-center gap-1.5 text-[10px] tabular-nums text-muted-foreground">
+                                  <span className="h-1.5 w-10 overflow-hidden rounded-full bg-muted">
+                                    <span
+                                      className="block h-full rounded-full bg-primary"
+                                      style={{ width: `${task.progress}%` }}
+                                    />
+                                  </span>
+                                  <span>{task.progress}%</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {visibleTodos.map((todo) => {
                       const isOverdue = Boolean(todo.date && todo.date < todayIso);
                       return (
                         <div

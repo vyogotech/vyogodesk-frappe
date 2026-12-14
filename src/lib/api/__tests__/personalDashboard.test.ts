@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  completeAssignedTask,
   completeTodo,
   createQuickTodo,
+  dedupeTodosAgainstTasks,
   eventCoversDate,
   executeWorkflowAction,
   extractPlainText,
   fetchIncomingCommunications,
   fetchMonthEvents,
+  fetchMyAssignedTasks,
   fetchMyTodos,
   fetchNotifications,
   fetchPendingApprovals,
@@ -282,5 +285,80 @@ describe('personalDashboard API helpers', () => {
       end: '2026-12-31',
     });
     expect(events[0].subject).toBe('Weekly Sync');
+  });
+
+  it('fetches assigned ERPNext Tasks, completes them, deduplicates linked ToDos, and fails gracefully when Task is unavailable', async () => {
+    mockGetList.mockResolvedValueOnce({
+      rows: [
+        {
+          name: 'TASK-001',
+          subject: 'RCC Raft Footing Pour',
+          project: 'PROJ-0001',
+          status: 'Working',
+          priority: 'Urgent',
+          exp_end_date: '2026-12-20',
+          progress: 55.4,
+        },
+      ],
+      keys: [],
+      totalCount: 1,
+      hasMore: false,
+    });
+
+    const tasks = await fetchMyAssignedTasks('alice@acme.com');
+    expect(mockGetList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        doctype: 'Task',
+        filters: [
+          ['_assign', 'like', '%"alice@acme.com"%'],
+          ['status', 'not in', ['Completed', 'Cancelled']],
+        ],
+      })
+    );
+    expect(tasks).toEqual([
+      expect.objectContaining({
+        name: 'TASK-001',
+        subject: 'RCC Raft Footing Pour',
+        project: 'PROJ-0001',
+        status: 'Working',
+        priority: 'Urgent',
+        progress: 55,
+      }),
+    ]);
+
+    const deduped = dedupeTodosAgainstTasks(
+      [
+        {
+          name: 'TD-DUP',
+          description: 'Assigned TASK-001',
+          plainDescription: 'Assigned TASK-001',
+          status: 'Open',
+          priority: 'Medium',
+          reference_type: 'Task',
+          reference_name: 'TASK-001',
+        },
+        {
+          name: 'TD-KEEP',
+          description: 'Follow up with vendor',
+          plainDescription: 'Follow up with vendor',
+          status: 'Open',
+          priority: 'High',
+        },
+      ],
+      tasks
+    );
+    expect(deduped.map((t) => t.name)).toEqual(['TD-KEEP']);
+
+    mockCall.mockResolvedValueOnce({});
+    await completeAssignedTask('TASK-001');
+    expect(mockCall).toHaveBeenCalledWith('frappe.client.set_value', {
+      doctype: 'Task',
+      name: 'TASK-001',
+      fieldname: { status: 'Completed', progress: 100 },
+    });
+
+    // Frappe-only bench without ERPNext Task DocType returns [] cleanly
+    mockGetList.mockRejectedValueOnce(new Error('DocType Task not found'));
+    await expect(fetchMyAssignedTasks('alice@acme.com')).resolves.toEqual([]);
   });
 });
