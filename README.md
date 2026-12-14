@@ -42,6 +42,16 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 | :---: | :---: |
 | ![General Ledger Report](docs/screenshots/10-report-general-ledger.png) | ![System Health Report](docs/screenshots/11-system-health-report.png) |
 
+### Multi-Step Form Wizards, Sheet & Gantt Views, and Field Permissions
+
+| Multi-Step Form Wizard (Auto from Tabs / Custom Steps) | Field Allowlists, `permlevel` & v16 Masking |
+| :---: | :---: |
+| ![Multi-Step Form Wizard](docs/screenshots/16-form-wizard.png) | ![Field Allowlists and Permission Enforcement](docs/screenshots/19-form-allowlist-permissions.png) |
+
+| Spreadsheet-Grade Sheet View (`EditableGrid`) | Interactive Gantt View (`GanttChart` + CPM) |
+| :---: | :---: |
+| ![SmartList Sheet View](docs/screenshots/17-sheet-view.png) | ![SmartList Gantt View](docs/screenshots/18-gantt-view.png) |
+
 ### Diagnostics, Keyboard Navigation & AI
 
 | Command Palette (`⌘K`) | Dockable AI Assistant (`⌘J`) |
@@ -56,7 +66,9 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 
 ## Core Capabilities
 
-- **Metadata-Driven Desk Views:** `SmartForm` (with Desk-parity child-table column & `GridView` width resolution and full Frappe Document Naming support), `SmartList` (List / `KanbanView` / `CalendarView` switcher, `/doctype/:doctype/{kanban,calendar}` routes, shared server-side filters, date ranges, and submittable tabs), `SingleDocType` (including read-only/virtual singles), `ReportRunner` (compact Desk-style filter bar, searchable `Link`/`Dynamic Link`/`MultiSelectList` pickers, clickable Link cells), `PrintPreview`, `WorkspaceDashboard`, `DashboardView`, `DesktopView` (Frappe v16 Desktop App Icons), and `SystemHealthReportView`.
+- **Metadata-Driven Desk Views:** `SmartForm` (with Desk-parity child-table column & `GridView` width resolution, full Frappe Document Naming support, and optional multi-step **`FormWizard`** mode), `SmartList` (List / `KanbanView` / `CalendarView` / **`SheetView`** / **`GanttView`** switcher, shared server-side filters, date ranges, and submittable tabs), `SingleDocType` (including read-only/virtual singles), `ReportRunner` (compact Desk-style filter bar, searchable `Link`/`Dynamic Link`/`MultiSelectList` pickers, clickable Link cells), `PrintPreview`, `WorkspaceDashboard`, `DashboardView`, `DesktopView` (Frappe v16 Desktop App Icons), and `SystemHealthReportView`.
+- **Native Multi-Step Form Wizards & Field/Column Allowlists:** Break large DocTypes into guided steps automatically from Frappe Tabs/Sections or via explicit custom steps (`host.forms.configureWizard` / base-app `host.shell.configure({ formWizard })` / `<SmartForm wizard />`), with per-step validation, mandatory-field safety nets, and a **Wizard ↔ Full Form** toggle. Clients can also define focused field/column allowlists (`host.forms.setVisibleFields`, `host.lists.setVisibleColumns`) that skip unrequested optional fields while always preserving static (`reqd`) and dynamic (`mandatory_depends_on`) mandatory fields.
+- **Role, `permlevel` & Frappe v16 Mask Enforcement:** Enforces Frappe `User Permission` row isolation, `permlevel >= 1` field hiding and read-only locking across forms, child tables, lists, and sheets, Frappe v16 field masking (`DocField.mask` / `DocPerm.mask`), `docinfo.permissions` toolbar gating (`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Print`), and `ignore_user_permissions` on Link searches.
 - **Theme-Driven Charts & Dashboards:** Dedicated `/dashboard/:name` page mirroring Frappe Desk (`get_permitted_cards`, `get_permitted_charts`, Dashboard Switcher, Refresh All) powered by Recharts + shadcn CSS chart tokens (`--chart-1`..`--chart-8`) that automatically adapt between light and dark themes.
 - **Frappe Client Script & Desk Compatibility:** Runs Frappe `Client Script` records (Form + List views), `frappe.ui.form.on`, `frm.set_query`, `frappe.call`, `frappe.set_route`, child-table hooks, and bundled Desk runtime APIs cleanly inside React.
 - **Keyboard-First & AI-Ready:** Global `⌘K` Command Palette, retained workspace context across sidebar navigation, and a switchable/dockable AI Assistant (`hidden` / `panel` / `sidebar` / `floating`, `⌘J`).
@@ -157,6 +169,26 @@ export const myExtension = defineExtension({
         cssVars: { primary: '221 83% 53%', ring: '221 83% 53%' },
         density: 'compact',
       },
+      // Optional: enable guided multi-step wizards automatically on large new forms
+      formWizard: {
+        enabled: true,
+        mode: 'new-only',
+        minSteps: 3,
+      },
+    });
+
+    // Focused field/column allowlists (mandatory fields are always preserved automatically)
+    host.forms.setVisibleFields('Project', ['project_name', 'project_type', 'expected_start_date', 'expected_end_date']);
+    host.lists.setVisibleColumns('Project', ['project_name', 'status', 'percent_complete', 'estimated_costing']);
+
+    // Or define custom wizard steps for a specific DocType
+    host.forms.configureWizard('Project', {
+      mode: 'new-only',
+      steps: [
+        { id: 'basics', title: 'Project Basics', fields: ['project_name', 'project_type', 'company'] },
+        { id: 'schedule', title: 'Schedule', tabs: ['Schedule & Dates'] },
+        { id: 'costing', title: 'Costing', fields: ['estimated_costing', 'cost_center'] },
+      ],
     });
 
     host.doctypes.registerList('Sales Invoice', MyInvoiceList);

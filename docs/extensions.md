@@ -12,7 +12,7 @@
 | --- | --- |
 | `vyogodesk-frappe` | `createFrappeApp`, `FrappeApp`, `bootstrapFrappeApp`, and core option/extension types |
 | `vyogodesk-frappe/sdk` | `defineExtension`, `ExtensionHost`, registry/DocType types, `ListFilter`, view-config resolvers (`resolveKanbanConfig`, `resolveCalendarConfig`, `getFilterableFields`, `getPrimaryDateFilterField`), `useAuth`, `useShellConfig`, `getFrappeClient`, `getRuntimeConfig`, TanStack Query hooks (`useList`, `useDoc`, `useMeta`, `useSaveDoc`, `useDeleteDoc`, `qk`) |
-| `vyogodesk-frappe/ui` | SMVC views (`SmartList`, `SmartForm`, `SingleDocType`, `CalendarView`, `KanbanView`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, date pickers (`DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`), `Popover`, and shared shadcn/ui primitives |
+| `vyogodesk-frappe/ui` | SMVC views (`SmartList`, `SmartForm`, `FormWizard`, `SingleDocType`, `CalendarView`, `KanbanView`, `SheetView`, `GanttView`, `PrintPreview`, `ReportRunner`, `WorkspaceDashboard`, `ExtensionErrorBoundary`), token-driven `StatusBadge` + `indicatorClasses` / `docstatusTone`, date pickers (`DatePicker`, `DateTimePicker`, `DateRangePicker`, `Calendar`), `Popover`, and shared shadcn/ui primitives |
 | `vyogodesk-frappe/styles.css` | Base Tailwind directives and design tokens (`--primary`, `--success`/`--warning`/`--info`, `--indicator-*`, density, `--font-sans`, `.dark` tokens) — see [theming.md](./theming.md) |
 | `vyogodesk-frappe/themes/*.css` | Optional theme presets (`blue.css`, `compact.css`), imported after `styles.css` |
 | `vyogodesk-frappe/tailwind-preset` | `frappeTailwindPreset` for consumer `tailwind.config.ts` |
@@ -110,11 +110,14 @@ Register custom views for named Frappe `Page` links (`/page/:pageName`) or repla
 - `addSlot(doctype, slot, content)` — Inject custom UI into `'before-fields' | 'after-fields' | 'sidebar' | 'tab:<name>'`.
 - `registerAttachments(Component)` / `registerAttachmentsFor(doctype, Component)` — Replace the built-in `DocumentAttachments` panel globally or for a single DocType (layered precedence: `for(doctype) -> global -> built-in`).
 - `registerSidebar(Component)` / `registerSidebarFor(doctype, Component)` — Replace the built-in `DocInfoSidebar` (Activity & Attachments) globally or for a single DocType.
+- `setVisibleFields(doctype, fieldnames)` — Define an explicit allowlist of fieldnames to display on `SmartForm` (also available as `<SmartForm visibleFields={...} />`). Optional fields outside the list are skipped and empty sections/tabs are pruned, while effectively mandatory fields (`reqd` or dynamic `mandatory_depends_on`) are always preserved so saves are never blocked. Returns an unsubscribe function.
+- `configureWizard(doctype, config)` — Enable or customize multi-step `FormWizard` mode for a DocType (also available as `<SmartForm wizard={...} />`). Supports `mode: 'new-only' | 'always' | 'never'`, auto-splitting by Frappe Tabs or Sections (`autoSplitBy: 'tabs' | 'sections'`), explicit `steps` (`{ id, title, description?, fields?, tabs?, condition?, nextLabel? }`), per-step validation (`validateOnNext`), `allowSwitchToFullForm`, and `unassignedMandatory: 'last-step' | 'extra-step'` safety net. Returns an unsubscribe function.
 
 ### `host.lists`
 - `addBulkAction(doctype, { label, onClick, condition? })` — Add a bulk action for selected row names in `SmartList`.
 - `addRowAction(doctype, { label, onClick })` — Add a per-row action in `SmartList`.
-- Built-in `SmartList` also provides a List / Kanban / Calendar view switcher (also reachable directly at `/doctype/:doctype/kanban` and `/doctype/:doctype/calendar`), shared server-side field & date-range filters (`DateRangePicker` + filter popover), and `All` / `Drafts` / `Submitted` / `Cancelled` tabs for submittable DocTypes.
+- `setVisibleColumns(doctype, columns)` — Define an explicit allowlist and column order for `SmartList` (also available as `<SmartList columns={...} />`). Restricts both rendered columns and `frappe.desk.reportview.get` fetched fields while respecting `permlevel` rules. Returns an unsubscribe function.
+- Built-in `SmartList` also provides a List / Kanban / Calendar / Sheet / Gantt view switcher, shared server-side field & date-range filters (`DateRangePicker` + filter popover), and `All` / `Drafts` / `Submitted` / `Cancelled` tabs for submittable DocTypes.
 
 ### `host.commands`
 - `add({ label, onRun, group?, icon?, shortcut? })` — Add an entry to the `⌘K` Command Palette.
@@ -144,6 +147,14 @@ host.shell.configure({
     fontFamily: 'Inter, sans-serif',
     density: 'compact', // 'comfortable' (default) | 'compact'
     radius: '0.375rem',
+  },
+  formWizard: {
+    enabled: true, // auto-enable multi-step wizard on large forms app-wide
+    mode: 'new-only', // 'new-only' | 'always'
+    minSteps: 3, // minimum tabs/sections required before activating
+    autoSplitBy: 'tabs', // 'tabs' (falls back to sections) | 'sections'
+    allowSwitchToFullForm: true,
+    validateOnNext: true,
   },
 });
 ```
