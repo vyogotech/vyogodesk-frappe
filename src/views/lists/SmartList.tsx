@@ -69,6 +69,7 @@ import {
 import { DatePicker, DateTimePicker, DateRangePicker } from '../../components/ui/date-picker';
 import { CalendarView } from '../../components/views/CalendarView';
 import { KanbanView } from '../../components/views/KanbanView';
+import { SheetView } from '../../components/views/SheetView';
 import {
     ArrowDown,
     ArrowUp,
@@ -87,6 +88,7 @@ import {
     LayoutList,
     Kanban,
     Calendar,
+    Table2,
     Filter,
     RefreshCw,
     Search,
@@ -241,6 +243,7 @@ const VIEW_MODE_OPTIONS: ReadonlyArray<{
     { mode: 'list', label: 'List', icon: LayoutList },
     { mode: 'kanban', label: 'Kanban', icon: Kanban },
     { mode: 'calendar', label: 'Calendar', icon: Calendar },
+    { mode: 'sheet', label: 'Sheet', icon: Table2 },
 ];
 
 const NUMERIC_FIELDTYPES = new Set<FrappeFieldType>([
@@ -297,7 +300,7 @@ function parseSelectOptions(raw: string | undefined): string[] {
 }
 
 function parseViewParam(param: string | null): ListViewMode | null {
-    if (param === 'list' || param === 'kanban' || param === 'calendar') {
+    if (param === 'list' || param === 'kanban' || param === 'calendar' || param === 'sheet') {
         return param;
     }
     return null;
@@ -1251,6 +1254,25 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                         filters={combinedFilters}
                         embedded
                         onSelectRecord={handleRowClick}
+                    />
+                ) : (
+                    <Card>
+                        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                            Loading {doctype}...
+                        </CardContent>
+                    </Card>
+                )
+            ) : activeView === 'sheet' ? (
+                meta ? (
+                    <SheetView
+                        doctype={doctype}
+                        meta={meta}
+                        filters={combinedFilters}
+                        columns={visibleColumns}
+                        readOnly={readOnly}
+                        embedded
+                        onSelectRecord={handleRowClick}
+                        onSaved={refresh}
                     />
                 ) : (
                     <Card>
