@@ -15,7 +15,7 @@ import {
   type SidebarLinkNode,
 } from '../../lib/frappe/sidebarItems';
 import { getRuntimeConfig } from '../../lib/api/config';
-import { useExtensionRoutes } from '../../hooks/useRegistry';
+import { useExtensionRoutes, usePageOverride } from '../../hooks/useRegistry';
 
 interface NavLinkRowProps {
   item: SidebarLinkNode;
@@ -33,14 +33,25 @@ interface NavLinkRowProps {
 export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowProps) {
   const Icon = !subItem && item.icon ? resolveLucideIcon(item.icon, FileText) : null;
   const extensionRoutes = useExtensionRoutes();
-  const isExternal = isExternalOrServerUrl(item, extensionRoutes);
-  const externalHref = item.route && isExternal
-    ? resolveExternalHref(item.route, getRuntimeConfig().backendUrl)
-    : undefined;
-  const isActive = !isExternal && matchesNavRoute(currentPath, item.route);
+  const isPageLink = item.linkType === 'Page' && Boolean(item.linkTo);
+  const pageOverride = usePageOverride(isPageLink ? item.linkTo : undefined);
+  const resolvedRoute = isPageLink
+    ? pageOverride
+      ? `/page/${item.linkTo}`
+      : null
+    : item.route;
+  const isExternal = isExternalOrServerUrl(
+    { route: resolvedRoute, linkType: item.linkType },
+    extensionRoutes
+  );
+  const externalHref =
+    resolvedRoute && isExternal
+      ? resolveExternalHref(resolvedRoute, getRuntimeConfig().backendUrl)
+      : undefined;
+  const isActive = !isExternal && matchesNavRoute(currentPath, resolvedRoute);
 
   if (subItem) {
-    if (!item.route) {
+    if (!resolvedRoute) {
       return (
         <SidebarMenuSubItem>
           <SidebarMenuSubButton
@@ -63,7 +74,7 @@ export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowPro
               <ExternalLink className="size-3 shrink-0 opacity-50" />
             </a>
           ) : (
-            <Link to={item.route}>
+            <Link to={resolvedRoute}>
               <span>{item.label}</span>
             </Link>
           )}
@@ -72,7 +83,7 @@ export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowPro
     );
   }
 
-  if (!item.route) {
+  if (!resolvedRoute) {
     return (
       <SidebarMenuItem>
         <SidebarMenuButton
@@ -99,7 +110,7 @@ export function NavLinkRow({ item, currentPath, subItem = false }: NavLinkRowPro
             <ExternalLink className="size-3 shrink-0 opacity-50" />
           </a>
         ) : (
-          <Link to={item.route}>
+          <Link to={resolvedRoute}>
             {Icon && <Icon />}
             <span>{item.label}</span>
           </Link>

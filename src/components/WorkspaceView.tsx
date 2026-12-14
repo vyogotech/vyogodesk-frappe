@@ -1,5 +1,6 @@
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { PageRegistry } from '../core/registry/PageRegistry';
 import { useWorkspaces } from '../hooks/useWorkspaces';
 import { WorkspaceDashboard } from './WorkspaceDashboard';
 
@@ -21,6 +22,12 @@ const WorkspaceView: React.FC = () => {
     }
     if (matched?.type === 'Report') {
       navigate(`/reports/${encodeURIComponent(target)}`);
+      return;
+    }
+    if (matched?.type === 'Page') {
+      if (PageRegistry.has(target)) {
+        navigate(`/page/${encodeURIComponent(target)}`);
+      }
       return;
     }
     if (shortcutName === 'Dashboard') {

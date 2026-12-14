@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageRegistry } from '../core/registry/PageRegistry';
 import { getFrappeClient } from '../lib/api/client';
+import { usePageRegistryVersion } from './useRegistry';
 import { useWorkspaces, type Workspace } from './useWorkspaces';
 
 export interface FrappeInstalledApp {
@@ -180,6 +182,11 @@ export function resolveDesktopIconRoute(
   if (linkType === 'Report' && linkTo) {
     return { route: `/reports/${encodeURIComponent(linkTo)}`, external: false };
   }
+  if (linkType === 'Page') {
+    return linkTo && PageRegistry.has(linkTo)
+      ? { route: `/page/${encodeURIComponent(linkTo)}`, external: false }
+      : { route: undefined, external: false };
+  }
 
   // Workspace Sidebar or label match
   const candidates = [linkTo, record.sidebar, record.label, record.name]
@@ -314,6 +321,7 @@ export function buildDesktopTiles(
 
 export function useDesktopIcons() {
   const { workspaces, isLoading: workspacesLoading } = useWorkspaces();
+  const pageRegistryVersion = usePageRegistryVersion();
   const [apps, setApps] = useState<FrappeInstalledApp[]>([]);
   const [iconRecords, setIconRecords] = useState<FrappeDesktopIconRecord[]>([]);
   const [moduleDefs, setModuleDefs] = useState<ModuleDefRow[]>([]);
@@ -387,10 +395,10 @@ export function useDesktopIcons() {
     return map;
   }, [moduleDefs]);
 
-  const { appTiles, iconTiles } = useMemo(
-    () => buildDesktopTiles(apps, iconRecords, workspaces, appModules),
-    [apps, iconRecords, workspaces, appModules]
-  );
+  const { appTiles, iconTiles } = useMemo(() => {
+    void pageRegistryVersion;
+    return buildDesktopTiles(apps, iconRecords, workspaces, appModules);
+  }, [apps, iconRecords, workspaces, appModules, pageRegistryVersion]);
 
   const togglePin = useCallback((tileId: string) => {
     setPinnedIds((prev) => {

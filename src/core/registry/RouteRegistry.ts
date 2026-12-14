@@ -8,6 +8,19 @@ import { createSubscribable } from './createSubscribable';
 export interface ExtensionRoute {
   path: string;
   element: ReactElement;
+  /** Optional extension identifier used by ExtensionErrorBoundary when rendering this route. */
+  extensionName?: string;
+}
+
+/**
+ * Normalizes a React Router path for duplicate / override comparison
+ * (`'files'`, `'/files/'`, and `'/FILES'` all normalize to `'/files'`).
+ */
+export function normalizeRoutePath(path: string | undefined): string {
+  const trimmed = (path ?? '').trim();
+  if (!trimmed || trimmed === '*' || trimmed === '/') return trimmed;
+  const withLeadingSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeadingSlash.replace(/\/+$/, '').toLowerCase();
 }
 
 class RouteRegistryImpl {
@@ -17,18 +30,21 @@ class RouteRegistryImpl {
   subscribe = this.subscribable.subscribe;
   getSnapshot = this.subscribable.getSnapshot;
 
-  add(route: ExtensionRoute): () => void {
-    const existingIndex = this.routes.findIndex((r) => r.path === route.path);
+  add(route: ExtensionRoute, extensionName?: string): () => void {
+    const entry: ExtensionRoute =
+      extensionName && !route.extensionName ? { ...route, extensionName } : route;
+    const targetPath = normalizeRoutePath(entry.path);
+    const existingIndex = this.routes.findIndex((r) => normalizeRoutePath(r.path) === targetPath);
     if (existingIndex !== -1) {
-      console.warn(`[RouteRegistry] Duplicate route path "${route.path}" — replacing previous registration.`);
-      this.routes[existingIndex] = route;
+      console.warn(`[RouteRegistry] Duplicate route path "${entry.path}" — replacing previous registration.`);
+      this.routes[existingIndex] = entry;
     } else {
-      this.routes.push(route);
+      this.routes.push(entry);
     }
     this.subscribable.notify();
 
     return () => {
-      const next = this.routes.filter((r) => r !== route);
+      const next = this.routes.filter((r) => r !== entry);
       if (next.length !== this.routes.length) {
         this.routes = next;
         this.subscribable.notify();

@@ -8,6 +8,12 @@ import type { ClientScriptHooks, DocTypeComponents, FieldRenderer, FrappeFieldTy
 import { DocTypeRegistry, type DefaultViewMode } from './DocTypeRegistry';
 import { FieldRegistry } from './FieldRegistry';
 import { NavRegistry, type NavItem, type NavSlot, type NavPaneComponent } from './NavRegistry';
+import {
+  PageRegistry,
+  type BuiltInPageId,
+  type PageComponent,
+} from './PageRegistry';
+import { ReportRegistry, type ReportComponent } from './ReportRegistry';
 import { RouteRegistry, type ExtensionRoute } from './RouteRegistry';
 import {
   FormRegistry,
@@ -49,6 +55,17 @@ export interface ExtensionHost {
     registerPanelFor: (workspace: string, component: NavPaneComponent) => () => void;
   };
   routes: { add: (route: ExtensionRoute) => () => void };
+  /** Report overrides for `/reports/:reportName` (most-specific-first: reportName -> default -> built-in ReportRunner). */
+  reports: {
+    register: (reportName: string, component: ReportComponent) => () => void;
+    registerDefault: (component: ReportComponent) => () => void;
+  };
+  /** Page-level overrides for named Frappe Pages (`/page/:pageName`) and built-in Desk pages. */
+  pages: {
+    register: (pageName: string, component: PageComponent) => () => void;
+    registerDefault: (component: PageComponent) => () => void;
+    registerBuiltIn: (pageId: BuiltInPageId, component: PageComponent) => () => void;
+  };
   forms: {
     addButton: (doctype: string, button: FormButton) => () => void;
     addSlot: (doctype: string, slot: FormSlotName, content: ReactNode) => () => void;
@@ -113,7 +130,18 @@ export function createExtensionHost(
       registerPanelFor: (workspace, component) =>
         NavRegistry.registerPanelFor(workspace, component, extensionName),
     },
-    routes: { add: (route) => RouteRegistry.add(route) },
+    routes: { add: (route) => RouteRegistry.add(route, extensionName) },
+    reports: {
+      register: (reportName, component) =>
+        ReportRegistry.register(reportName, component, extensionName),
+      registerDefault: (component) => ReportRegistry.registerDefault(component, extensionName),
+    },
+    pages: {
+      register: (pageName, component) => PageRegistry.register(pageName, component, extensionName),
+      registerDefault: (component) => PageRegistry.registerDefault(component, extensionName),
+      registerBuiltIn: (pageId, component) =>
+        PageRegistry.registerBuiltIn(pageId, component, extensionName),
+    },
     forms: {
       addButton: (doctype, button) => FormRegistry.addButton(doctype, button),
       addSlot: (doctype, slot, content) => FormRegistry.addSlot(doctype, slot, content),

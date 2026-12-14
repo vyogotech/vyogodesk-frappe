@@ -2,6 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ArrowUpRight } from 'lucide-react';
+import { PageRegistry } from '../../core/registry/PageRegistry';
+import { usePageRegistryVersion } from '../../hooks/useRegistry';
 import type { Workspace, WorkspaceWidget, WorkspaceLink } from '../../hooks/useWorkspaces';
 
 interface WorkspaceCardProps {
@@ -14,9 +16,8 @@ interface WorkspaceCardProps {
  * the link types that actually occur in workspaces (verified across this bench: DocType, Report —
  * both query and standard — and Page).
  *
- * Page links return null: Desk routes them to a bundled JS page (`/app/<page>`), which is a
- * server-rendered Desk view this SPA has no equivalent of. Rendering one as a link would navigate
- * to a 404, so the row is shown as plain, non-clickable text instead.
+ * Page links route to `/page/<name>` when registered in `PageRegistry`. Unregistered Desk JS
+ * pages return null and stay non-clickable rather than navigating to a missing page.
  */
 function routeForLink(link: WorkspaceLink): string | null {
   const target = link.link_to;
@@ -31,6 +32,8 @@ function routeForLink(link: WorkspaceLink): string | null {
       return `/dashboard/${target}`;
     case 'Workspace':
       return `/workspace/${target}`;
+    case 'Page':
+      return PageRegistry.has(target) ? `/page/${target}` : null;
     default:
       return null;
   }
@@ -46,6 +49,8 @@ function routeForLink(link: WorkspaceLink): string | null {
  * to be usable, and is empty on most rows, so filtering on it produced cards with no links at all.
  */
 export function WorkspaceCard({ workspace, widget }: WorkspaceCardProps) {
+  // Subscribe so Page links activate reactively when runtime extensions register overrides.
+  usePageRegistryVersion();
   const cardName = widget.data.card_name || '';
   const group = workspace.cards?.find((c) => c.label === cardName);
   const links = group?.links ?? [];
