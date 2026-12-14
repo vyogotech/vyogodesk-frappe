@@ -8,6 +8,7 @@ import type {
   ProcessableMessage,
   RendererCapabilities,
 } from '@a2ui/web_core';
+import type { GridAiSnapshot } from '../../components/ui/editable-grid/types';
 import { createSubscribable } from './createSubscribable';
 
 export interface AIModelOption {
@@ -47,6 +48,8 @@ export interface AIPageContext {
   workspace?: string;
   report?: string;
   page?: string;
+  /** Compact live snapshot of an active `EditableGrid` / `SheetView` when mounted. */
+  grid?: GridAiSnapshot;
 }
 
 export interface AISessionSummary {
@@ -165,6 +168,7 @@ class AiRegistryImpl {
   private transport: AIChatTransport | null = null;
   private actionHandlers: readonly A2uiActionHandler[] = EMPTY_HANDLERS;
   private models: readonly AIModelOption[] | null = null;
+  private activePageContextPatch: Partial<AIPageContext> | null = null;
   private subscribable = createSubscribable();
 
   subscribe = this.subscribable.subscribe;
@@ -252,12 +256,61 @@ class AiRegistryImpl {
     return this.actionHandlers;
   }
 
+  /** Dispatch an action payload directly to all subscribed `AiRegistry.onAction` handlers. */
+  async dispatchAction(action: ActionPayload): Promise<void> {
+    for (const handler of this.actionHandlers) {
+      await handler(action);
+    }
+  }
+
+  /**
+   * Publish live view metadata (such as `grid` snapshot) into `AIPageContext`
+   * so `AIChatBar` has real-time context without DOM scraping. Returns a cleanup disposer.
+   */
+  setActivePageContextPatch(patch: Partial<AIPageContext> | null): () => void {
+    if (patch === null) {
+      if (this.activePageContextPatch !== null) {
+        this.activePageContextPatch = null;
+        this.subscribable.notify();
+      }
+      return () => {};
+    }
+
+    const nextPatch: Partial<AIPageContext> = {
+      ...(this.activePageContextPatch ?? {}),
+      ...patch,
+    };
+    this.activePageContextPatch = nextPatch;
+    this.subscribable.notify();
+
+    return () => {
+      if (!this.activePageContextPatch) return;
+      const copy: Partial<AIPageContext> = { ...this.activePageContextPatch };
+      let changed = false;
+      for (const key of Object.keys(patch) as Array<keyof AIPageContext>) {
+        if (copy[key] === patch[key]) {
+          delete copy[key];
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.activePageContextPatch = Object.keys(copy).length > 0 ? copy : null;
+        this.subscribable.notify();
+      }
+    };
+  }
+
+  getActivePageContextPatch(): Partial<AIPageContext> | null {
+    return this.activePageContextPatch;
+  }
+
   /** Reset all AI registrations (primarily for tests). */
   clear(): void {
     this.components = EMPTY_COMPONENTS;
     this.transport = null;
     this.actionHandlers = EMPTY_HANDLERS;
     this.models = null;
+    this.activePageContextPatch = null;
     this.subscribable.notify();
   }
 }

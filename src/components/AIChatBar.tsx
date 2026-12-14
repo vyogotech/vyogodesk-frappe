@@ -25,6 +25,7 @@ import {
   type AIChatPromptContext,
   type AIChatResponse,
   type AIModelOption,
+  type AIPageContext,
   type AISessionSummary,
 } from '../core/registry/AiRegistry';
 import { getFrappeClient } from '../lib/api/client';
@@ -258,9 +259,17 @@ export const AIChatBar: React.FC<AIChatBarProps> = ({ mode: modeProp }) => {
     return availableModels[0]?.id ?? '';
   }, [aiModel, availableModels]);
 
-  const pageContext = useMemo(
-    () => parsePageContextFromRoute(location.pathname),
-    [location.pathname]
+  const livePageContextPatch = useMemo(() => {
+    void registryVersion;
+    return AiRegistry.getActivePageContextPatch();
+  }, [registryVersion]);
+
+  const pageContext = useMemo<AIPageContext>(
+    () => ({
+      ...parsePageContextFromRoute(location.pathname),
+      ...(livePageContextPatch ?? {}),
+    }),
+    [location.pathname, livePageContextPatch]
   );
 
   if (!resolvedMode) {

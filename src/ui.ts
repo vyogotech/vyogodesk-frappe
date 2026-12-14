@@ -14,6 +14,46 @@ export {
 export { SingleDocType } from './views/single/SingleDocType';
 export { CalendarView, type CalendarViewProps } from './components/views/CalendarView';
 export { KanbanView, type KanbanViewProps } from './components/views/KanbanView';
+export { SheetView, type SheetViewProps } from './components/views/SheetView';
+export {
+  EditableGrid,
+  GridCommandSchema,
+  GridCommandBatchSchema,
+  applyGridCommands,
+  createGridState,
+  buildGridAiSnapshot,
+  pasteTsvIntoGrid,
+  fillDownGridSelection,
+  evaluateFormulaExpression,
+  recalculateGridRows,
+  computeColumnSummary,
+  serializeRangeToTsv,
+  parseTsvToMatrix,
+  coerceCellInput,
+  type EditableGridProps,
+  type EditableGridState,
+  type GridAiCellDiff,
+  type GridAiRowDiff,
+  type GridAiSnapshot,
+  type GridCellCoord,
+  type GridColumnDef,
+  type GridColumnType,
+  type GridCommand,
+  type GridDataAdapter,
+  type GridHistorySnapshot,
+  type GridLinkOption,
+  type GridRowData,
+  type GridSavePayload,
+  type GridSelectionRange,
+  type GridSummaryType,
+  type GridValidationIssue,
+} from './components/ui/editable-grid';
+export {
+  createFrappeDocTypeGridAdapter,
+  deriveGridColumnsFromMeta,
+  docFieldToGridColumn,
+  type FrappeDocTypeGridAdapterOptions,
+} from './lib/views/frappeGridAdapter';
 export { PrintPreview } from './components/print/PrintPreview';
 export {
   DocumentAttachments,

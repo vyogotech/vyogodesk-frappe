@@ -130,6 +130,7 @@ export const routes: RouteObject[] = [
   { path: '/doctype/:doctype', element: withSuspense(<SmartList />) },
   { path: '/doctype/:doctype/kanban', element: withSuspense(<SmartList initialView="kanban" />) },
   { path: '/doctype/:doctype/calendar', element: withSuspense(<SmartList initialView="calendar" />) },
+  { path: '/doctype/:doctype/sheet', element: withSuspense(<SmartList initialView="sheet" />) },
   { path: '/doctype/:doctype/print/:name', element: withSuspense(<PrintView />) },
   { path: '/doctype/:doctype/:name', element: withSuspense(<SmartForm />) },
   { path: '/reports/:reportName', element: withSuspense(<ReportView />) },

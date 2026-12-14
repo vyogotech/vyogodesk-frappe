@@ -625,7 +625,14 @@ export function parsePageContextFromRoute(pathname: string): AIPageContext {
   if (segments[0] === 'doctype' && segments[1]) {
     const doctype = segments[1];
     const third = segments[2];
-    if (third && third !== 'new' && third !== 'print') {
+    if (
+      third &&
+      third !== 'new' &&
+      third !== 'print' &&
+      third !== 'kanban' &&
+      third !== 'calendar' &&
+      third !== 'sheet'
+    ) {
       return { route: pathname, doctype, docname: third };
     }
     if (third === 'print' && segments[3]) {

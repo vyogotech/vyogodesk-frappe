@@ -68,6 +68,32 @@ export {
   type CalendarDateFieldOption,
   type SavedCalendarView,
 } from '../lib/views/viewConfig';
+export {
+  EditableGrid,
+  GridCommandSchema,
+  GridCommandBatchSchema,
+  applyGridCommands,
+  createGridState,
+  buildGridAiSnapshot,
+  type EditableGridProps,
+  type EditableGridState,
+  type GridAiSnapshot,
+  type GridColumnDef,
+  type GridColumnType,
+  type GridCommand,
+  type GridDataAdapter,
+  type GridRowData,
+} from '../components/ui/editable-grid';
+export {
+  SheetView,
+  type SheetViewProps,
+} from '../components/views/SheetView';
+export {
+  createFrappeDocTypeGridAdapter,
+  deriveGridColumnsFromMeta,
+  docFieldToGridColumn,
+  type FrappeDocTypeGridAdapterOptions,
+} from '../lib/views/frappeGridAdapter';
 export type { Command } from '../core/registry/CommandRegistry';
 export {
   AiRegistry,
