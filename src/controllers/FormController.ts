@@ -5,6 +5,7 @@ import type { FrappeClient } from '../lib/api/client';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { EventBus } from '../core/eventbus/EventBus';
 import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
+import { getPermissionSession, resolveFieldPermission } from '../lib/perm/evaluate';
 import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
 import {
     generateLocalDocName,
@@ -160,13 +161,17 @@ export class FormControllerImpl implements IFormController {
             ...validateDocumentName(this._meta, this.doc, this._isNew),
         };
         const doc = this.doc;
-        const overrides = this.store.getState().overrides;
+        const { overrides, docperms } = this.store.getState();
+        const permCtx = { docperms, ...getPermissionSession() };
         const layoutHidden = collectLayoutHiddenFields(this._meta.fields, doc);
 
         for (const field of this._meta.fields) {
             if (LAYOUT_FIELDTYPES.has(field.fieldtype)) continue;
 
             const effectiveField = { ...field, ...(overrides.get(field.fieldname) ?? {}) };
+            const fieldPerm = resolveFieldPermission(effectiveField, permCtx);
+            if (!fieldPerm.visible || !fieldPerm.editable) continue;
+
             const { hidden, reqd } = evaluateFieldVisibility(effectiveField, doc);
             if (!reqd || hidden || layoutHidden.has(field.fieldname)) continue;
 

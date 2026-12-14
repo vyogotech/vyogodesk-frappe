@@ -10,7 +10,7 @@
 
 import { createContext, useContext } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
-import type { Document, DocField, DocInfo, DocTypeMeta } from '../core/types';
+import type { Document, DocField, DocInfo, DocPerm, DocTypeMeta } from '../core/types';
 
 export interface FormIntro {
   message: string;
@@ -27,6 +27,8 @@ export interface FormState {
   childMetas: Record<string, DocTypeMeta>;
   /** Parsed `user_settings` from parent `getdoctype` (e.g. `GridView` child-table column settings). */
   userSettings: Record<string, unknown>;
+  /** Configured `DocPerm` rows returned by `getdoctype` for field-level `permlevel` & action gating. */
+  docperms: DocPerm[];
   /** Optional Desk-style form intro/headline banner set by `frm.set_intro(...)`. */
   intro: FormIntro | null;
   /** Controlled by `frm.disable_save()` / `frm.enable_save()`. */
@@ -36,7 +38,11 @@ export interface FormState {
   setValue<K extends string>(fieldname: K, value: unknown): void;
   setError(fieldname: string, msg: string | null): void;
   setOverride(fieldname: string, prop: keyof DocField, value: unknown): void;
-  setMetaBundle(childMetas: Record<string, DocTypeMeta>, userSettings?: Record<string, unknown>): void;
+  setMetaBundle(
+    childMetas: Record<string, DocTypeMeta>,
+    userSettings?: Record<string, unknown>,
+    docperms?: DocPerm[]
+  ): void;
   setIntro(message: string | null, color?: string): void;
   setSaveDisabled(disabled: boolean): void;
   setDocInfo(docinfo: DocInfo | null): void;
@@ -54,6 +60,7 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
     overrides: new Map(),
     childMetas: {},
     userSettings: {},
+    docperms: [],
     intro: null,
     saveDisabled: false,
     docinfo: null,
@@ -82,8 +89,8 @@ export function createFormStore(initial: Document): StoreApi<FormState> {
       set({ overrides });
     },
 
-    setMetaBundle(childMetas, userSettings = {}) {
-      set({ childMetas, userSettings });
+    setMetaBundle(childMetas, userSettings = {}, docperms = []) {
+      set({ childMetas, userSettings, docperms });
     },
 
     setIntro(message, color) {
@@ -148,4 +155,10 @@ export function useOptionalFormMetaBundle(): {
   const childMetas = useStore(store ?? DUMMY_FORM_STORE, (state) => state.childMetas);
   const userSettings = useStore(store ?? DUMMY_FORM_STORE, (state) => state.userSettings);
   return { childMetas, userSettings };
+}
+
+/** Safe docperms reader so fields and child tables can evaluate parent `permlevel` rules. */
+export function useOptionalFormDocPerms(): DocPerm[] {
+  const store = useContext(FormStoreContext);
+  return useStore(store ?? DUMMY_FORM_STORE, (state) => state.docperms);
 }

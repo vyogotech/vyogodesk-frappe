@@ -72,6 +72,10 @@ export interface DocField {
     read_only_depends_on?: string;
     /** Field-level permission tier; 0 = accessible per the DocType's base DocPerm rows. */
     permlevel?: number;
+    /** Desk `ControlLink`: bypasses User Permission filters on link search when set. */
+    ignore_user_permissions?: boolean | FrappeBool;
+    /** Frappe v16 field masking: masks value for roles whose DocPerm has `mask: 1`. */
+    mask?: boolean | FrappeBool;
     precision?: string;
     /** Dotted `link_field.source_field` this value auto-populates from. */
     fetch_from?: string;

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
-import type { Document, DocInfo, DocTypeMeta } from '../core/types';
+import type { Document, DocInfo, DocPerm, DocTypeMeta } from '../core/types';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { loadAndRunClientScripts } from '../lib/scripts';
 import { getFrappeClient } from '../lib/api/client';
@@ -35,6 +35,7 @@ interface UseFormControllerReturn {
     store: StoreApi<FormState> | null;
     doc: Document | null;
     docinfo: DocInfo | null;
+    docperms: DocPerm[];
     meta: DocTypeMeta | null;
     isLoading: boolean;
     isSaving: boolean;
@@ -71,7 +72,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         () => createFormStore({ name: name ?? '', doctype, docstatus: 0 }),
         [doctype, name]
     );
-    const { draft, isDirty, errors, overrides, intro, saveDisabled, docinfo } = useStore(store, (s) => s);
+    const { draft, isDirty, errors, overrides, intro, saveDisabled, docinfo, docperms } = useStore(store, (s) => s);
 
     useEffect(() => {
         let mounted = true;
@@ -87,10 +88,10 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                     await awaitDeskRuntimeIfBooting().catch(() => undefined);
                 }
 
-                const { meta: docMeta, childMetas, userSettings } = await client.getMeta(doctype);
+                const { meta: docMeta, childMetas, docperms: metaDocPerms, userSettings } = await client.getMeta(doctype);
                 if (!mounted) return;
                 setMeta(docMeta);
-                store.getState().setMetaBundle(childMetas ?? {}, userSettings ?? {});
+                store.getState().setMetaBundle(childMetas ?? {}, userSettings ?? {}, metaDocPerms ?? []);
                 if (isDeskRuntimeEnabled()) {
                     registerDocTypeMeta(docMeta, childMetas ?? {});
                 }
@@ -259,6 +260,7 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         store,
         doc: draft,
         docinfo,
+        docperms,
         meta,
         isLoading,
         isSaving,

@@ -9,7 +9,16 @@ import {
 import { docFieldToGridColumn } from '../../lib/views/frappeGridAdapter';
 import { ScriptRegistry } from '../../core/registry/ScriptRegistry';
 import { getChildRowCdn } from '../../lib/scripts/scriptContext';
-import { useOptionalFormMetaBundle, useOptionalFormOverrides } from '../../store/formStore';
+import {
+    useOptionalFormDocPerms,
+    useOptionalFormMetaBundle,
+    useOptionalFormOverrides,
+} from '../../store/formStore';
+import {
+    getPermissionSession,
+    resolveFieldPermission,
+    type PermissionContext,
+} from '../../lib/perm/evaluate';
 import { getFrappeApp } from '../../lib/frappe';
 import { getFrappeClient } from '../../lib/api/client';
 import { Button } from '../../components/ui/button';
@@ -109,10 +118,14 @@ export function getGridColumnWidth(df: DocField, explicitWidth?: number): number
  */
 export function resolveChildTableColumns(
     fields: readonly DocField[],
-    gridViewColumns?: readonly GridViewColumnConfig[]
+    gridViewColumns?: readonly GridViewColumnConfig[],
+    permCtx?: PermissionContext
 ): { columns: ResolvedGridColumn[]; editableFields: DocField[] } {
+    const isPermitted = (df: DocField): boolean =>
+        !permCtx || resolveFieldPermission(df, permCtx).visible;
+
     const editableFields = fields.filter(
-        (f) => !f.hidden && !NON_GRID_FIELDTYPES.has(f.fieldtype)
+        (f) => !f.hidden && !NON_GRID_FIELDTYPES.has(f.fieldtype) && isPermitted(f)
     );
 
     if (Array.isArray(gridViewColumns) && gridViewColumns.length > 0) {
@@ -120,7 +133,7 @@ export function resolveChildTableColumns(
         const configured: ResolvedGridColumn[] = [];
         for (const entry of gridViewColumns) {
             const df = byName.get(entry.fieldname);
-            if (!df || df.hidden || NON_GRID_FIELDTYPES.has(df.fieldtype)) continue;
+            if (!df || df.hidden || NON_GRID_FIELDTYPES.has(df.fieldtype) || !isPermitted(df)) continue;
             const merged = entry.columns !== undefined ? { ...df, columns: entry.columns } : df;
             configured.push({
                 field: merged,
@@ -133,7 +146,7 @@ export function resolveChildTableColumns(
     }
 
     const listFields = fields.filter(
-        (f) => Boolean(f.in_list_view) && !f.hidden && !NON_GRID_FIELDTYPES.has(f.fieldtype)
+        (f) => Boolean(f.in_list_view) && !f.hidden && !NON_GRID_FIELDTYPES.has(f.fieldtype) && isPermitted(f)
     );
     const chosen = listFields.length > 0 ? listFields : editableFields.slice(0, 5);
     return {
@@ -165,7 +178,12 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
     frm,
 }) => {
     const formOverrides = useOptionalFormOverrides();
+    const formDocPerms = useOptionalFormDocPerms();
     const { childMetas: formChildMetas, userSettings: formUserSettings } = useOptionalFormMetaBundle();
+    const permCtx = useMemo<PermissionContext>(
+        () => ({ docperms: formDocPerms, ...getPermissionSession() }),
+        [formDocPerms]
+    );
     const [columns, setColumns] = useState<ResolvedGridColumn[]>([]);
     const [allEditableFields, setAllEditableFields] = useState<DocField[]>([]);
     const [loading, setLoading] = useState(false);
@@ -215,7 +233,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
                 }
             }
             if (meta?.fields) {
-                const resolved = resolveChildTableColumns(meta.fields, gridViewColumns);
+                const resolved = resolveChildTableColumns(meta.fields, gridViewColumns, permCtx);
                 setAllEditableFields(resolved.editableFields);
                 setColumns(resolved.columns);
             }
@@ -224,7 +242,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [permCtx]);
 
     const parentDocType = frm?.doctype || (typeof doc?.doctype === 'string' ? doc.doctype : undefined);
 
@@ -233,14 +251,14 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
         // Fast path matching Frappe Desk's `locals.DocType` bundle cache: reuse parent's bundled
         // childMeta + `user_settings.GridView` with zero extra network calls.
         if (bundledChildMeta?.fields) {
-            const resolved = resolveChildTableColumns(bundledChildMeta.fields, bundledGridViewCols);
+            const resolved = resolveChildTableColumns(bundledChildMeta.fields, bundledGridViewCols, permCtx);
             setAllEditableFields(resolved.editableFields);
             setColumns(resolved.columns);
             setLoading(false);
             return;
         }
         void loadMeta(childDocType, parentDocType);
-    }, [childDocType, parentDocType, bundledChildMeta, bundledGridViewCols, loadMeta]);
+    }, [childDocType, parentDocType, bundledChildMeta, bundledGridViewCols, permCtx, loadMeta]);
 
     const reindexRows = (nextRows: Record<string, unknown>[]): Record<string, unknown>[] =>
         nextRows.map((row, idx) => ({ ...row, idx: idx + 1 }));
@@ -345,13 +363,14 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
         () =>
             columns.map(({ field: col, widthPx }) => {
                 const resolved = resolveChildField(col);
+                const colPerm = resolveFieldPermission(resolved, permCtx);
                 return docFieldToGridColumn(resolved, {
                     width: widthPx,
-                    editable: !isReadOnly && !resolved.read_only,
+                    editable: !isReadOnly && !resolved.read_only && colPerm.editable && !colPerm.masked,
                 });
             }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [columns, formOverrides, field.fieldname, isReadOnly]
+        [columns, formOverrides, field.fieldname, isReadOnly, permCtx]
     );
 
     const sheetGridRows = useMemo<GridRowData[]>(

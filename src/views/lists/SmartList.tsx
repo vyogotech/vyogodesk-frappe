@@ -102,6 +102,11 @@ import { formatDate } from '../../lib/format/formatDate';
 import { formatNumber } from '../../lib/format/formatNumber';
 import { exportList } from '../../lib/export';
 import { resolveListColumns, type ListViewSettings } from '../../lib/listColumns';
+import {
+    getPermissionSession,
+    resolveListPermissions,
+    type PermissionContext,
+} from '../../lib/perm/evaluate';
 import { getFrappeClient } from '../../lib/api/client';
 import { cn } from '../../lib/utils';
 import {
@@ -703,6 +708,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         isLoading,
         error,
         meta,
+        docperms,
         refresh,
         goToPage,
         setPageSize,
@@ -811,7 +817,14 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
         };
     }, [doctype, meta?.__list_js, meta?.__custom_list_js]);
 
-    const columns = useMemo(() => resolveListColumns(meta, listSettings), [meta, listSettings]);
+    const permCtx = useMemo<PermissionContext>(
+        () => ({ docperms, ...getPermissionSession() }),
+        [docperms]
+    );
+    const columns = useMemo(
+        () => resolveListColumns(meta, listSettings, permCtx),
+        [meta, listSettings, permCtx]
+    );
 
     // Derived from `columns`, NOT captured once by useState — `meta` is null on first render, so
     // seeding this from useState's initializer froze it at the pre-meta value forever and the
@@ -933,7 +946,14 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
     // headed "Status". Show the real field when it exists, fall back to the badge when it doesn't.
     const hasStatusColumn = visibleColumns.includes('status');
     const isSubmittable = Boolean(meta?.is_submittable);
-    const canCreate = !readOnly && !meta?.in_create;
+    const listPerms = resolveListPermissions({
+        readOnly,
+        meta,
+        docperms,
+        ...getPermissionSession(),
+    });
+    const canCreate = listPerms.canCreate;
+    const canDelete = listPerms.canDelete;
 
     if (meta && meta.issingle) {
         return <SingleDocType doctype={doctype} />;
@@ -1058,7 +1078,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                     )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {!readOnly && selectedItems.size > 0 && (
+                    {canDelete && selectedItems.size > 0 && (
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
                                 <Button variant="destructive" size="sm" className="h-9 gap-1.5">
@@ -1276,6 +1296,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                     <SheetView
                         doctype={doctype}
                         meta={meta}
+                        docperms={docperms}
                         filters={combinedFilters}
                         columns={visibleColumns}
                         readOnly={readOnly}
@@ -1634,7 +1655,7 @@ const DefaultList: React.FC<DefaultListProps> = ({ doctype, readOnly = false, in
                                                                     {action.label}
                                                                 </DropdownMenuItem>
                                                             ))}
-                                                            {!readOnly && (
+                                                            {canDelete && (
                                                                 <>
                                                                     <DropdownMenuSeparator />
                                                                     <AlertDialog>

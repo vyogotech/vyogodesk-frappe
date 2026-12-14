@@ -1,5 +1,6 @@
 import type {
   DocField,
+  DocPerm,
   DocTypeMeta,
   Document,
   FrappeFieldType,
@@ -8,6 +9,11 @@ import type {
 import type { ListFilter } from '../../controllers/ListController';
 import { getFrappeClient, type FrappeClient } from '../api/client';
 import { resolveListColumns } from '../listColumns';
+import {
+  getPermissionSession,
+  resolveFieldPermission,
+  type PermissionContext,
+} from '../perm/evaluate';
 import type {
   GridColumnDef,
   GridColumnType,
@@ -100,17 +106,20 @@ export function docFieldToGridColumn(
 export function deriveGridColumnsFromMeta(
   meta: DocTypeMeta | null,
   explicitColumns?: readonly string[],
-  options?: { includeNameColumn?: boolean; readOnly?: boolean }
+  options?: { includeNameColumn?: boolean; readOnly?: boolean; docperms?: readonly DocPerm[] }
 ): GridColumnDef[] {
   const includeName = options?.includeNameColumn ?? true;
   const forceReadOnly = options?.readOnly ?? false;
+  const permCtx: PermissionContext | undefined = options?.docperms
+    ? { docperms: options.docperms, ...getPermissionSession() }
+    : undefined;
   const fields = meta?.fields ?? [];
   const fieldByName = new Map(fields.map((f) => [f.fieldname, f]));
 
   const resolvedKeys =
     explicitColumns && explicitColumns.length > 0
       ? [...explicitColumns]
-      : resolveListColumns(meta, null);
+      : resolveListColumns(meta, null, permCtx);
 
   const columns: GridColumnDef[] = [];
 
@@ -131,9 +140,12 @@ export function deriveGridColumnsFromMeta(
     const df = fieldByName.get(key);
     if (df) {
       if (df.hidden || NON_DATA_FIELDTYPES.has(df.fieldtype)) continue;
+      const fieldPerm = permCtx ? resolveFieldPermission(df, permCtx) : null;
+      if (fieldPerm && !fieldPerm.visible) continue;
       seen.add(key);
+      const colReadOnly = forceReadOnly || (fieldPerm ? !fieldPerm.editable || fieldPerm.masked : false);
       columns.push(
-        docFieldToGridColumn(df, forceReadOnly ? { editable: false } : undefined)
+        docFieldToGridColumn(df, colReadOnly ? { editable: false } : undefined)
       );
     } else if (key === 'status' || key === 'modified' || key === 'creation') {
       seen.add(key);
@@ -152,9 +164,12 @@ export function deriveGridColumnsFromMeta(
       if (seen.has(df.fieldname) || df.hidden || NON_DATA_FIELDTYPES.has(df.fieldtype)) {
         continue;
       }
+      const fieldPerm = permCtx ? resolveFieldPermission(df, permCtx) : null;
+      if (fieldPerm && !fieldPerm.visible) continue;
       seen.add(df.fieldname);
+      const colReadOnly = forceReadOnly || (fieldPerm ? !fieldPerm.editable || fieldPerm.masked : false);
       columns.push(
-        docFieldToGridColumn(df, forceReadOnly ? { editable: false } : undefined)
+        docFieldToGridColumn(df, colReadOnly ? { editable: false } : undefined)
       );
       if (columns.length >= (includeName ? 7 : 6)) break;
     }
@@ -187,6 +202,7 @@ function isUnsavedRowId(id: string, row?: GridRowData): boolean {
 export interface FrappeDocTypeGridAdapterOptions {
   doctype: string;
   meta?: DocTypeMeta | null;
+  docperms?: readonly DocPerm[];
   columns?: readonly string[];
   filters?: readonly ListFilter[] | readonly FrappeFilter[];
   pageLength?: number;
@@ -208,10 +224,12 @@ export function createFrappeDocTypeGridAdapter(
   const getClient = (): FrappeClient => options.client ?? getFrappeClient();
 
   let cachedMeta: DocTypeMeta | null = options.meta ?? null;
+  let cachedDocPerms: readonly DocPerm[] = options.docperms ?? [];
   let cachedColumns: GridColumnDef[] | null = cachedMeta
     ? deriveGridColumnsFromMeta(cachedMeta, options.columns, {
         includeNameColumn: true,
         readOnly: options.readOnly,
+        docperms: cachedDocPerms,
       })
     : null;
 
@@ -223,6 +241,7 @@ export function createFrappeDocTypeGridAdapter(
       try {
         const res = await getClient().getMeta(options.doctype);
         cachedMeta = res.meta;
+        cachedDocPerms = res.docperms ?? [];
       } catch {
         cachedMeta = null;
       }
@@ -231,6 +250,7 @@ export function createFrappeDocTypeGridAdapter(
       cachedColumns = deriveGridColumnsFromMeta(cachedMeta, options.columns, {
         includeNameColumn: true,
         readOnly: options.readOnly,
+        docperms: cachedDocPerms,
       });
     }
     return { meta: cachedMeta, columns: cachedColumns };

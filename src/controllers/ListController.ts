@@ -1,6 +1,7 @@
-import type { Document, DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../core/types';
+import type { DocPerm, Document, DocTypeMeta, FrappeFilter, FrappeFilterOperator } from '../core/types';
 import { EventBus } from '../core/eventbus/EventBus';
 import { getFrappeClient } from '../lib/api/client';
+import { getPermissionSession, resolveFieldPermission } from '../lib/perm/evaluate';
 import {
     ensureDeskRuntimeInstalled,
     evaluateDeskScript,
@@ -46,6 +47,7 @@ export interface ListState {
 export class ListController {
     private doctype: string;
     private meta: DocTypeMeta | null = null;
+    private docperms: DocPerm[] = [];
     private state: ListState;
     private subscribers: Set<(state: ListState) => void> = new Set();
     private currentFilters: ListFilter[] = [];
@@ -100,8 +102,9 @@ export class ListController {
 
     async loadMeta(): Promise<DocTypeMeta> {
         if (!this.meta) {
-            const { meta, childMetas } = await getFrappeClient().getMeta(this.doctype);
+            const { meta, childMetas, docperms } = await getFrappeClient().getMeta(this.doctype);
             this.meta = meta;
+            this.docperms = docperms ?? [];
             if (isDeskRuntimeEnabled() && meta) {
                 ensureDeskRuntimeInstalled();
                 registerDocTypeMeta(meta, childMetas ?? {});
@@ -116,20 +119,39 @@ export class ListController {
         return this.meta;
     }
 
-    /** Every `in_list_view` field, plus `name`/`docstatus`, which the list UI always needs
+    getDocPerms(): DocPerm[] {
+        return this.docperms;
+    }
+
+    /** Every readable `in_list_view` field, plus `name`/`docstatus`, which the list UI always needs
      *  (row key, and the real docstatus-based status badge — C8) regardless of DocType config,
      *  plus `title_field` — the list renders it as the leading human-readable column (Desk's
      *  "Subject"), and it is frequently NOT flagged in_list_view (Sales Invoice's customer_name,
      *  Item's item_name), so omitting it here left that column fetching nothing and showing "-". */
     private defaultListFields(): string[] {
-        const inListView = (this.meta?.fields ?? []).filter((f) => f.in_list_view).map((f) => f.fieldname);
-        const titleField = this.meta?.title_field;
+        const permCtx = { docperms: this.docperms, ...getPermissionSession() };
+        const fields = this.meta?.fields ?? [];
+        const fieldByName = new Map(fields.map((f) => [f.fieldname, f]));
+        const isReadable = (fieldname: string): boolean => {
+            const df = fieldByName.get(fieldname);
+            return !df || resolveFieldPermission(df, permCtx).visible;
+        };
+
+        const inListView = fields
+            .filter((f) => f.in_list_view && resolveFieldPermission(f, permCtx).visible)
+            .map((f) => f.fieldname);
+        const titleField =
+            this.meta?.title_field && isReadable(this.meta.title_field)
+                ? this.meta.title_field
+                : undefined;
         const deskSettings = isDeskRuntimeEnabled()
             ? getOrCreateFrappeRuntime().listview_settings?.[this.doctype]
             : undefined;
         const rawAddFields = deskSettings?.add_fields;
         const addFields = Array.isArray(rawAddFields)
-            ? rawAddFields.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+            ? rawAddFields.filter(
+                  (f): f is string => typeof f === 'string' && f.trim().length > 0 && isReadable(f)
+              )
             : [];
         return Array.from(
             new Set(['name', 'docstatus', 'modified', ...(titleField ? [titleField] : []), ...inListView, ...addFields])

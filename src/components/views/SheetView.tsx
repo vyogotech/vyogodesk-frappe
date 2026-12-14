@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { DocTypeMeta } from '../../core/types';
+import type { DocPerm, DocTypeMeta } from '../../core/types';
 import type { ListFilter } from '../../controllers/ListController';
 import { EditableGrid } from '../ui/editable-grid';
 import { createFrappeDocTypeGridAdapter } from '../../lib/views/frappeGridAdapter';
@@ -10,6 +10,8 @@ export interface SheetViewProps {
   doctype: string;
   /** Preloaded `DocTypeMeta` when mounted inside `SmartList`. */
   meta?: DocTypeMeta | null;
+  /** Preloaded `DocPerm` rows for field-level `permlevel` & mask enforcement. */
+  docperms?: readonly DocPerm[];
   /** Active server-side list filters shared with `SmartList`. */
   filters?: ListFilter[];
   /** Optional explicit field names to display in the sheet. */
@@ -31,6 +33,7 @@ export interface SheetViewProps {
 export const SheetView: React.FC<SheetViewProps> = ({
   doctype,
   meta = null,
+  docperms,
   filters,
   columns,
   readOnly = false,
@@ -47,6 +50,7 @@ export const SheetView: React.FC<SheetViewProps> = ({
       createFrappeDocTypeGridAdapter({
         doctype,
         meta,
+        docperms,
         columns,
         filters,
         readOnly,
@@ -59,7 +63,7 @@ export const SheetView: React.FC<SheetViewProps> = ({
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doctype, meta, filtersKey, columnsKey, readOnly]
+    [doctype, meta, docperms, filtersKey, columnsKey, readOnly]
   );
 
   return (

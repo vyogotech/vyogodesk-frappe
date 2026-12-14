@@ -18,6 +18,7 @@ import {
 import { useDocumentStore } from '../../store';
 import type { FieldRendererProps, LinkOption } from '../../core/types';
 import { getFrappeClient } from '../../lib/api/client';
+import { getPermissionSession, resolveListPermissions } from '../../lib/perm/evaluate';
 import { useDebounce } from '../../hooks/useDebounce';
 import { QuickEntryDialog } from '../forms/QuickEntryDialog';
 
@@ -79,7 +80,9 @@ export const LinkField: React.FC<LinkFieldProps> = ({
     useEffect(() => {
         if (!open || !targetDocType || field.only_select || isDisabled) return;
 
-        const cached = canCreateCache.get(targetDocType);
+        const session = getPermissionSession();
+        const cacheKey = `${targetDocType}::${session.user ?? ''}::${session.userRoles.join(',')}`;
+        const cached = canCreateCache.get(cacheKey);
         if (cached !== undefined) {
             setCanCreate(cached);
             return;
@@ -93,10 +96,14 @@ export const LinkField: React.FC<LinkFieldProps> = ({
                 const isSingle = Boolean(meta?.issingle);
                 const cannotCreate = Boolean(meta?.in_create);
                 const hasExplicitPerms = Array.isArray(docperms) && docperms.length > 0;
-                const allowed =
-                    !isSingle && !cannotCreate && (!hasExplicitPerms || docperms.some((p) => p.create === 1));
-                canCreateCache.set(targetDocType, allowed);
-                setCanCreate(allowed);
+                const roleScoped =
+                    session.userRoles.length > 0
+                        ? resolveListPermissions({ meta, docperms: docperms ?? [], ...session }).canCreate
+                        : !isSingle &&
+                          !cannotCreate &&
+                          (!hasExplicitPerms || docperms.some((p) => p.create === 1));
+                canCreateCache.set(cacheKey, roleScoped);
+                setCanCreate(roleScoped);
             })
             .catch(() => {
                 if (!cancelled) setCanCreate(true);
@@ -157,11 +164,13 @@ export const LinkField: React.FC<LinkFieldProps> = ({
                     }
                 }
 
+                const ignoreUserPermissions = Boolean(field.ignore_user_permissions);
                 const results = await getFrappeClient().searchLink({
                     doctype: targetDocType,
                     txt,
                     filters: resolvedFilters,
                     ...(resolvedQuery ? { query: resolvedQuery } : {}),
+                    ...(ignoreUserPermissions ? { ignoreUserPermissions: true } : {}),
                 });
                 const parsed: LinkOption[] = (Array.isArray(results) ? results : []).map((item) => ({
                     value: String(item.value ?? ''),
@@ -176,7 +185,7 @@ export const LinkField: React.FC<LinkFieldProps> = ({
                 setLoading(false);
             }
         },
-        [targetDocType, field.link_filters, doc, currentDoc]
+        [targetDocType, field.link_filters, field.ignore_user_permissions, doc, currentDoc]
     );
 
     useEffect(() => {

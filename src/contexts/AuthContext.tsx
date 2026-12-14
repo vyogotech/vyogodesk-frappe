@@ -4,6 +4,7 @@ import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '../lib/frappe';
 import { getRuntimeConfig } from '../lib/api/config';
 import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
 import { setEvalSessionUser } from '../lib/expr/evalScope';
+import { setPermissionSession } from '../lib/perm/evaluate';
 import { setCsrfToken } from '../lib/api/csrf';
 import { ensureDeskCsrfToken, initializeDeskRuntime, resetDeskRuntime } from '../lib/deskRuntime';
 
@@ -12,6 +13,7 @@ export interface User {
   email: string;
   full_name: string;
   user_image?: string;
+  roles?: string[];
 }
 
 export interface AuthContextType {
@@ -87,6 +89,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               email?: string;
               full_name?: string;
               user_image?: string;
+              roles?: { role?: string }[];
             };
           }>('frappe.client.get', {
             doctype: 'User',
@@ -94,11 +97,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           });
           if (response.message) {
             const msg = response.message;
+            const roles = Array.isArray(msg.roles)
+              ? msg.roles.map((r) => r.role).filter((r): r is string => typeof r === 'string' && r.length > 0)
+              : undefined;
             setUser({
               name: msg.name || currentUser,
               email: msg.email || currentUser,
               full_name: msg.full_name || msg.name || currentUser,
               user_image: msg.user_image,
+              roles,
             });
           } else {
             setUser({
@@ -175,10 +182,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     checkAuth();
   }, []);
 
-  // Keeps `frappe.session.user` resolvable inside depends_on expressions (e.g. the real
-  // `eval:doc.name == frappe.session.user` on User). Nothing else in the app reads this.
+  // Keeps `frappe.session.user` resolvable inside depends_on expressions and syncs
+  // the user's roles into the permission evaluator for permlevel/action gating.
   useEffect(() => {
     setEvalSessionUser(user?.name ?? null);
+    setPermissionSession(user?.name ?? null, user?.roles ?? []);
   }, [user]);
 
   // Extension discovery (3C) needs an authenticated session — its RPCs (e.g.

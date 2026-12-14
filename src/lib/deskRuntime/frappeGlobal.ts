@@ -11,6 +11,7 @@ import { getFrappeClient } from '../api/client';
 import { withCsrfHeader } from '../api/csrf';
 import { getFrappeApp } from '../frappe';
 import { toast } from '../../hooks/use-toast';
+import { setPermissionSession } from '../perm/evaluate';
 import {
   deskCint,
   deskCstr,
@@ -1929,6 +1930,13 @@ export function applyBootPayload(boot: DeskBootPayload): void {
   }
   frappe.defaults.load_user_permission_from_boot();
   frappe.perm.doctype_perm = {};
+  const bootUserName = typeof mergedUser.name === 'string' ? mergedUser.name : null;
+  const bootRoles = Array.isArray(mergedUser.roles)
+    ? mergedUser.roles.filter((r): r is string => typeof r === 'string' && r.length > 0)
+    : [];
+  if (bootUserName || bootRoles.length > 0) {
+    setPermissionSession(bootUserName, bootRoles);
+  }
   if (boot.__messages && typeof boot.__messages === 'object') {
     Object.assign(frappe._messages, boot.__messages);
   }
@@ -1957,6 +1965,7 @@ export function resetFrappeRuntimeState(): void {
   routeHistory = [];
   activeFrm = null;
   curListShim = null;
+  setPermissionSession(null, []);
 
   if (singletonFrappe) {
     singletonFrappe.boot = {

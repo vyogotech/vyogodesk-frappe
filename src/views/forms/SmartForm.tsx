@@ -55,6 +55,12 @@ import {
 } from '../../components/ui/alert-dialog';
 import { useToast } from '../../hooks/use-toast';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
+import {
+    getPermissionSession,
+    resolveDocumentPermissions,
+    resolveFieldPermission,
+    type PermissionContext,
+} from '../../lib/perm/evaluate';
 import type { DocField, DocTypeMeta, Document } from '../../core/types';
 import { FormStoreProvider } from '../../store/formStore';
 import { EventBus } from '../../core/eventbus/EventBus';
@@ -177,6 +183,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
         store,
         doc,
         docinfo,
+        docperms,
         meta,
         isLoading,
         isSaving,
@@ -250,10 +257,22 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
 
     const docstatus = doc.docstatus ?? 0;
     const isSubmittable = !!meta.is_submittable;
-    const canSubmit = !readOnly && isSubmittable && docstatus === 0 && !isNew;
-    const canCancelDoc = !readOnly && isSubmittable && docstatus === 1;
-    const canAmend = !readOnly && isSubmittable && docstatus === 2;
-    const isEditable = !readOnly && docstatus === 0;
+    const permSession = getPermissionSession();
+    const permCtx: PermissionContext = { docperms, ...permSession };
+    const docActions = resolveDocumentPermissions({
+        isNew,
+        readOnly,
+        docstatus,
+        isSubmittable,
+        docinfo,
+        docperms,
+        ...permSession,
+    });
+    const canSubmit = docActions.canSubmit;
+    const canCancelDoc = docActions.canCancel;
+    const canAmend = docActions.canAmend;
+    const isEditable = docActions.canWrite;
+    const canPrint = docActions.canPrint;
     const attachmentCount = docinfo?.attachments?.length ?? 0;
     const showInlineDocInfo = !isNew && !onClose && detailsPanelOpen;
     const hasSidebar = sidebarSlots.length > 0 || showInlineDocInfo;
@@ -330,7 +349,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
 
     const isSheetMode = Boolean(onClose);
     const showCardHeader = !isSheetMode && !isNew;
-    const canDelete = !readOnly && !isNew && !canAmend;
+    const canDelete = docActions.canDelete;
     const canOpenFullView = Boolean(onClose && !isNew);
     const canShowDashboard = doctype === 'Dashboard' && !isNew && Boolean(name);
     const showOverflowMenu = canOpenFullView || canShowDashboard || canDelete;
@@ -466,7 +485,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                     )}
                                 </Button>
                             )}
-                            {!isNew && (
+                            {canPrint && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -650,7 +669,7 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                                     error={errors.__newname}
                                                     frm={frm}
                                                     doc={doc}
-                                                    disabled={readOnly}
+                                                    disabled={!isEditable}
                                                 />
                                             </div>
                                         )}
@@ -662,7 +681,8 @@ const DefaultForm: React.FC<DefaultFormProps> = ({
                                             setValue={setValue}
                                             doctype={doctype}
                                             frm={frm}
-                                            readOnly={readOnly || docstatus !== 0}
+                                            readOnly={!isEditable}
+                                            permCtx={permCtx}
                                         />
 
                                         {afterFieldsSlots.length > 0 && (
@@ -786,6 +806,7 @@ interface FieldContext {
 
 interface FormContentProps extends FieldContext {
     meta: DocTypeMeta;
+    permCtx?: PermissionContext;
 }
 
 const FormTabSlot: React.FC<{ doctype: string; tabLabel: string }> = ({ doctype, tabLabel }) => {
@@ -839,13 +860,13 @@ const TabbedSections: React.FC<FieldContext & { tabs: FormTab[] }> = ({ tabs, ..
     );
 };
 
-const FormContent: React.FC<FormContentProps> = ({ meta, ...ctx }) => {
+const FormContent: React.FC<FormContentProps> = ({ meta, permCtx, ...ctx }) => {
     const { doc } = ctx;
-    // Grouping now depends on `doc`, not just the meta — Tab/Section Break depends_on has to be
-    // re-evaluated whenever a value it reads changes.
+    // Grouping now depends on `doc` and `permCtx` — Tab/Section Break depends_on and field-level
+    // permlevel rules both prune unreachable fields so empty sections/tabs never render.
     const { tabs, sections } = React.useMemo(
-        () => groupFieldsByStructure(meta.fields, doc),
-        [meta.fields, doc]
+        () => groupFieldsByStructure(meta.fields, doc, permCtx),
+        [meta.fields, doc, permCtx]
     );
 
     // Sections declared before the first Tab Break (including implicit opening sections matching
@@ -940,7 +961,11 @@ function pruneSections(sections: FormSection[]): FormSection[] {
         .filter((section) => section.columns.length > 0);
 }
 
-function groupFieldsByStructure(fields: DocField[], doc: Document) {
+function groupFieldsByStructure(
+    fields: DocField[],
+    doc: Document,
+    permCtx?: PermissionContext
+) {
     const tabs: FormTab[] = [];
     const sections: FormSection[] = [];
 
@@ -996,7 +1021,11 @@ function groupFieldsByStructure(fields: DocField[], doc: Document) {
                     currentSection.columns[currentColumnIndex] = [];
                 }
             }
-        } else if (!field.hidden && field.fieldtype !== 'HTML') {
+        } else if (
+            !field.hidden &&
+            field.fieldtype !== 'HTML' &&
+            (!permCtx || resolveFieldPermission(field, permCtx).visible)
+        ) {
             if (currentSection) {
                 if (!currentSection.columns[currentColumnIndex]) {
                     currentSection.columns[currentColumnIndex] = [];

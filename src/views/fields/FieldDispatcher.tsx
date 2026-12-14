@@ -4,6 +4,7 @@ import { FieldRegistry } from '../../core/registry/FieldRegistry';
 import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
 import { useFormStore } from '../../store/formStore';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
+import { getPermissionSession, resolveFieldPermission } from '../../lib/perm/evaluate';
 
 // Fallback component if no renderer is found
 const FallbackField: React.FC<FieldRendererProps<any>> = ({ field, value, onChange, disabled, error }) => (
@@ -45,10 +46,21 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
     hideLabel,
 }) => {
     const fieldOverrides = useFormStore((s) => s.overrides);
+    const docperms = useFormStore((s) => s.docperms);
 
     // Apply field overrides from store
     const overrides = fieldOverrides.get(field.fieldname) || {};
     const effectiveField = { ...field, ...overrides };
+
+    // Field-level permlevel & v16 mask gating (hide unreadable permlevel >= 1 fields; lock
+    // read-only permlevel >= 1 or masked fields so saving cannot overwrite protected values).
+    const fieldPerm = resolveFieldPermission(effectiveField, {
+        docperms,
+        ...getPermissionSession(),
+    });
+    if (!fieldPerm.visible) {
+        return null;
+    }
 
     // depends_on/mandatory_depends_on/read_only_depends_on (A6), evaluated against `doc` — the
     // owning document OR, inside a child table, the row itself (A2's scoping fix). Falls back to
@@ -60,6 +72,8 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
     if (visibility.hidden) {
         return null;
     }
+
+    const effectiveReadOnly = visibility.readOnly || !fieldPerm.editable || fieldPerm.masked;
 
     // 1. Check for DocType-specific field override
     let FieldComponent = DocTypeRegistry.getFieldRenderer(doctype, field.fieldname);
@@ -75,10 +89,10 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
     }
 
     const props: FieldRendererProps = {
-        field: { ...effectiveField, reqd: visibility.reqd, read_only: visibility.readOnly },
+        field: { ...effectiveField, reqd: visibility.reqd, read_only: effectiveReadOnly },
         value,
         onChange,
-        disabled: disabled || visibility.readOnly,
+        disabled: disabled || effectiveReadOnly,
         error,
         frm,
         doc,

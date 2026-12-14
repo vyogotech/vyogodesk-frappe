@@ -10,6 +10,7 @@
 //      ([{fieldname, label}, ...]), which is why we fetch it and reorder by it.
 
 import type { DocTypeMeta, DocField } from '../core/types';
+import { resolveFieldPermission, type PermissionContext } from './perm/evaluate';
 
 /** Fieldtypes that hold no displayable scalar value. Desk filters these via is_value_type(). */
 const NON_VALUE_FIELDTYPES = new Set<DocField['fieldtype']>([
@@ -54,14 +55,16 @@ export function parseSettingsFieldOrder(settings: ListViewSettings | null | unde
  */
 export function resolveListColumns(
   meta: DocTypeMeta | null,
-  settings?: ListViewSettings | null
+  settings?: ListViewSettings | null,
+  permCtx?: PermissionContext
 ): string[] {
   if (!meta?.fields) return [];
 
   const byFieldname = new Map(meta.fields.map((f) => [f.fieldname, f]));
   const isUsable = (fieldname: string): boolean => {
     const df = byFieldname.get(fieldname);
-    return !!df && !df.hidden && !NON_VALUE_FIELDTYPES.has(df.fieldtype);
+    if (!df || df.hidden || NON_VALUE_FIELDTYPES.has(df.fieldtype)) return false;
+    return !permCtx || resolveFieldPermission(df, permCtx).visible;
   };
 
   const ordered: string[] = [];

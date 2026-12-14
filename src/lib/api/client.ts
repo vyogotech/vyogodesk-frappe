@@ -39,7 +39,13 @@ export interface FrappeClient {
   downloadFile(method: string, args?: Record<string, unknown>): Promise<{ blob: Blob; filename: string }>;
   /** The session probe — a 401/403 here means "not logged in", not "permission denied on this doc". */
   getLoggedUser(): Promise<string>;
-  searchLink(args: { doctype: string; txt: string; filters?: unknown; query?: string }): Promise<LinkOption[]>;
+  searchLink(args: {
+    doctype: string;
+    txt: string;
+    filters?: unknown;
+    query?: string;
+    ignoreUserPermissions?: boolean;
+  }): Promise<LinkOption[]>;
   setCsrfToken(token: string | null): void;
   onAuthFailure(cb: (e: FrappeApiError) => void): () => void;
 }
@@ -285,7 +291,13 @@ class FrappeClientImpl implements FrappeClient {
     return body.message;
   }
 
-  async searchLink(args: { doctype: string; txt: string; filters?: unknown; query?: string }): Promise<LinkOption[]> {
+  async searchLink(args: {
+    doctype: string;
+    txt: string;
+    filters?: unknown;
+    query?: string;
+    ignoreUserPermissions?: boolean;
+  }): Promise<LinkOption[]> {
     const body = (await this.request('/api/method/frappe.desk.search.search_link', {
       method: 'POST',
       body: JSON.stringify({
@@ -293,6 +305,7 @@ class FrappeClientImpl implements FrappeClient {
         txt: args.txt,
         filters: args.filters,
         ...(args.query ? { query: args.query } : {}),
+        ...(args.ignoreUserPermissions ? { ignore_user_permissions: 1 } : {}),
       }),
     })) as { message?: LinkOption[]; results?: LinkOption[] };
     return body.message ?? body.results ?? [];

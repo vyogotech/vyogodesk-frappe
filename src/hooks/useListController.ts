@@ -5,7 +5,7 @@ import {
     type ListFilter,
     type ListState,
 } from '../controllers/ListController';
-import type { DocTypeMeta } from '../core/types';
+import type { DocPerm, DocTypeMeta } from '../core/types';
 
 export type { ListFilter } from '../controllers/ListController';
 
@@ -19,6 +19,7 @@ export interface UseListControllerOptions {
 export interface UseListControllerReturn extends ListState {
     controller: ListController | null;
     meta: DocTypeMeta | null;
+    docperms: DocPerm[];
     filters: ListFilter[];
     refresh: () => Promise<void>;
     goToPage: (page: number) => Promise<void>;
@@ -51,6 +52,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
         error: null,
     });
     const [meta, setMeta] = useState<DocTypeMeta | null>(null);
+    const [docperms, setDocPerms] = useState<DocPerm[]>([]);
 
     // Initialize controller
     useEffect(() => {
@@ -70,6 +72,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
                 const docMeta = await controller.loadMeta();
                 if (cancelled) return;
                 setMeta(docMeta);
+                setDocPerms(controller.getDocPerms());
 
                 if (autoLoad && !docMeta?.issingle) {
                     const seedFilters = initialFiltersRef.current;
@@ -134,6 +137,7 @@ export function useListController(options: UseListControllerOptions): UseListCon
     return {
         controller: controllerRef.current,
         meta,
+        docperms,
         ...state,
         refresh,
         goToPage,
