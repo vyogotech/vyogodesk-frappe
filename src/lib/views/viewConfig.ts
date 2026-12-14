@@ -8,7 +8,7 @@ import { getFrappeClient } from '../api/client';
 // Exported Types
 // ============================================================================
 
-export type ListViewMode = 'list' | 'kanban' | 'calendar';
+export type ListViewMode = 'list' | 'kanban' | 'calendar' | 'sheet';
 
 export interface KanbanColumnConfig {
     name: string;

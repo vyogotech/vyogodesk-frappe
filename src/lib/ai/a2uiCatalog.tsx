@@ -49,6 +49,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Textarea } from '../../components/ui/textarea';
 import { StatusBadge } from '../../components/StatusBadge';
+import {
+  createGridState,
+  EditableGrid,
+  getPendingDeletedRowIds,
+  type EditableGridState,
+  type GridColumnDef,
+  type GridColumnType,
+  type GridCommand,
+  type GridRowData,
+  type GridSummaryType,
+} from '../../components/ui/editable-grid';
 import type { StatusTone } from '../indicator';
 import { cn } from '../utils';
 import { FRAPPE_A2UI_CATALOG_ID, type KeyValueDisplayItem } from './a2uiAdapters';
@@ -1074,6 +1085,195 @@ export const FrappeChartCardComponent = createComponentImplementation(
   }
 );
 
+const VALID_GRID_COLUMN_TYPES = new Set<GridColumnType>([
+  'text',
+  'number',
+  'currency',
+  'percent',
+  'select',
+  'date',
+  'checkbox',
+  'link',
+  'formula',
+]);
+
+const VALID_GRID_SUMMARIES = new Set<GridSummaryType>(['sum', 'avg', 'count', 'min', 'max']);
+
+function normalizeEditableGridColumns(raw: unknown): GridColumnDef[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GridColumnDef[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const key = typeof rec.key === 'string' ? rec.key.trim() : '';
+    if (!key) continue;
+    const label = typeof rec.label === 'string' && rec.label.trim() ? rec.label.trim() : key;
+    const rawType = typeof rec.type === 'string' ? (rec.type as GridColumnType) : 'text';
+    const type: GridColumnType = VALID_GRID_COLUMN_TYPES.has(rawType) ? rawType : 'text';
+    const rawSummary =
+      typeof rec.summary === 'string' ? (rec.summary as GridSummaryType) : undefined;
+    const summary = rawSummary && VALID_GRID_SUMMARIES.has(rawSummary) ? rawSummary : undefined;
+
+    out.push({
+      key,
+      label,
+      type,
+      ...(typeof rec.width === 'number' && rec.width > 0 ? { width: rec.width } : {}),
+      ...(typeof rec.editable === 'boolean' ? { editable: rec.editable } : {}),
+      ...(typeof rec.required === 'boolean' ? { required: rec.required } : {}),
+      ...(Array.isArray(rec.options)
+        ? { options: rec.options.map((o) => String(o ?? '')).filter(Boolean) }
+        : {}),
+      ...(typeof rec.linkDoctype === 'string' && rec.linkDoctype
+        ? { linkDoctype: rec.linkDoctype }
+        : {}),
+      ...(typeof rec.formula === 'string' && rec.formula ? { formula: rec.formula } : {}),
+      ...(summary ? { summary } : {}),
+    });
+  }
+  return out;
+}
+
+function normalizeEditableGridRows(raw: unknown): GridRowData[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GridRowData[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const id =
+      typeof rec.id === 'string' && rec.id.trim()
+        ? rec.id.trim()
+        : typeof rec.name === 'string' && rec.name.trim()
+          ? rec.name.trim()
+          : `row-${i + 1}`;
+    const values =
+      rec.values && typeof rec.values === 'object' && !Array.isArray(rec.values)
+        ? (rec.values as Record<string, unknown>)
+        : Object.fromEntries(
+            Object.entries(rec).filter(
+              ([k]) => k !== 'id' && k !== 'parentId' && k !== 'isGroup' && k !== 'formulas' && k !== 'meta'
+            )
+          );
+    out.push({
+      id,
+      ...(typeof rec.parentId === 'string' ? { parentId: rec.parentId } : {}),
+      ...(typeof rec.isGroup === 'boolean' ? { isGroup: rec.isGroup } : {}),
+      values,
+    });
+  }
+  return out;
+}
+
+export const FrappeEditableGridApi = {
+  name: 'FrappeEditableGrid',
+  schema: z.object({
+    title: CommonSchemas.DynamicString.optional(),
+    columns: CommonSchemas.DynamicValue,
+    rows: CommonSchemas.DynamicValue.optional(),
+    commands: CommonSchemas.DynamicValue.optional(),
+    applyLabel: CommonSchemas.DynamicString.optional(),
+    readOnly: CommonSchemas.DynamicValue.optional(),
+  }),
+};
+
+export const FrappeEditableGridComponent = createComponentImplementation(
+  FrappeEditableGridApi,
+  ({ props }) => {
+    const surface = useA2uiSurface();
+    const columns = useMemo(() => normalizeEditableGridColumns(props.columns), [props.columns]);
+    const initialRows = useMemo(() => normalizeEditableGridRows(props.rows), [props.rows]);
+
+    const [gridState, setGridState] = useState<EditableGridState>(() =>
+      createGridState({ columns, rows: initialRows })
+    );
+
+    // Re-initialize local preview state if columns/rows payload arrives via streaming data model update
+    const payloadSignature = useMemo(
+      () => `${columns.map((c) => c.key).join(',')}:${initialRows.length}`,
+      [columns, initialRows.length]
+    );
+    const [lastSignature, setLastSignature] = useState(payloadSignature);
+    if (payloadSignature !== lastSignature) {
+      setLastSignature(payloadSignature);
+      setGridState(createGridState({ columns, rows: initialRows }));
+    }
+
+    const handleApplyToWorkspace = () => {
+      if (!surface) return;
+      const pendingDeleted = getPendingDeletedRowIds(gridState.aiDiffs);
+      const activeRows = gridState.rows.filter((r) => !pendingDeleted.has(r.id));
+
+      const hasExplicitCommands =
+        Array.isArray(props.commands) &&
+        props.commands.length > 0 &&
+        gridState.dirtyRowIds.length === 0 &&
+        gridState.deletedRowIds.length === 0;
+
+      const commands: unknown[] = hasExplicitCommands
+        ? (props.commands as unknown[])
+        : ([
+            {
+              type: 'upsertRows',
+              rows: activeRows.map((r) => ({
+                id: r.id,
+                ...(r.parentId ? { parentId: r.parentId } : {}),
+                ...(r.isGroup ? { isGroup: r.isGroup } : {}),
+                values: r.values,
+                ...(r.formulas ? { formulas: r.formulas } : {}),
+              })),
+            },
+          ] satisfies GridCommand[]);
+
+      void surface.dispatchAction(
+        {
+          event: {
+            name: 'grid.applyCommands',
+            context: { commands },
+          },
+        },
+        'frappe-editable-grid'
+      );
+    };
+
+    const isReadOnly = props.readOnly === true;
+
+    return (
+      <Card
+        data-testid="a2ui-frappe-editable-grid"
+        className="flex flex-col gap-2.5 overflow-hidden bg-card p-3 text-card-foreground shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Sparkles className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate text-xs font-semibold text-foreground">
+              {props.title || 'Editable Sheet Proposal'}
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            data-testid="a2ui-editable-grid-apply"
+            onClick={handleApplyToWorkspace}
+            className="h-7 gap-1 px-2.5 text-xs"
+          >
+            <span>{props.applyLabel || 'Apply to Workspace'}</span>
+          </Button>
+        </div>
+
+        <EditableGrid
+          state={gridState}
+          onStateChange={setGridState}
+          readOnly={isReadOnly}
+          publishAiContext={false}
+          listenAiCommands={false}
+          maxHeightClassName="max-h-64"
+        />
+      </Card>
+    );
+  }
+);
+
 export const FRAPPE_A2UI_COMPONENTS: ReadonlyArray<ReactCatalogComponent> = [
   FrappeStatusBadgeComponent,
   FrappeKeyValueListComponent,
@@ -1083,6 +1283,7 @@ export const FRAPPE_A2UI_COMPONENTS: ReadonlyArray<ReactCatalogComponent> = [
   FrappeKpiGridComponent,
   FrappeStatusListComponent,
   FrappeChartCardComponent,
+  FrappeEditableGridComponent,
 ];
 
 /**

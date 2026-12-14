@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Copy, HelpCircle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, HelpCircle, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
 import type { DocField, DocTypeMeta, FieldRendererProps } from '../../core/types';
+import {
+    EditableGrid,
+    type GridDataAdapter,
+    type GridRowData,
+} from '../../components/ui/editable-grid';
+import { docFieldToGridColumn } from '../../lib/views/frappeGridAdapter';
 import { ScriptRegistry } from '../../core/registry/ScriptRegistry';
 import { getChildRowCdn } from '../../lib/scripts/scriptContext';
 import { useOptionalFormMetaBundle, useOptionalFormOverrides } from '../../store/formStore';
@@ -165,6 +171,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
     const [loading, setLoading] = useState(false);
     const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
     const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
+    const [sheetMode, setSheetMode] = useState(false);
     const childDocType = field.options;
     const isReadOnly = Boolean(disabled || field.read_only);
     const rows = Array.isArray(value) ? value : [];
@@ -334,6 +341,66 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
           ? 'indeterminate'
           : false;
 
+    const sheetGridColumns = useMemo(
+        () =>
+            columns.map(({ field: col, widthPx }) => {
+                const resolved = resolveChildField(col);
+                return docFieldToGridColumn(resolved, {
+                    width: widthPx,
+                    editable: !isReadOnly && !resolved.read_only,
+                });
+            }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [columns, formOverrides, field.fieldname, isReadOnly]
+    );
+
+    const sheetGridRows = useMemo<GridRowData[]>(
+        () =>
+            rows.map((row, idx) => {
+                const id =
+                    typeof row.name === 'string' && row.name
+                        ? row.name
+                        : `child-${field.fieldname}-${idx + 1}`;
+                const values: Record<string, unknown> = {};
+                for (const col of sheetGridColumns) {
+                    const raw = row[col.key];
+                    if (col.type === 'checkbox') {
+                        values[col.key] = raw === 1 || raw === true || raw === '1';
+                    } else {
+                        values[col.key] =
+                            raw ??
+                            (col.type === 'number' || col.type === 'currency' || col.type === 'percent'
+                                ? 0
+                                : '');
+                    }
+                }
+                return {
+                    id,
+                    values,
+                    meta: { sourceIndex: idx },
+                };
+            }),
+        [rows, sheetGridColumns, field.fieldname]
+    );
+
+    const sheetGridAdapter = useMemo<GridDataAdapter>(
+        () => ({
+            async searchLink({ doctype: targetDt, query }) {
+                if (!targetDt) return [];
+                try {
+                    const opts = await getFrappeClient().searchLink({
+                        doctype: targetDt,
+                        txt: query,
+                    });
+                    return opts.map((o) => ({ value: o.value, description: o.description }));
+                } catch {
+                    return [];
+                }
+            },
+        }),
+        []
+    );
+
     if (loading) {
         return <Skeleton className="h-40 w-full rounded-lg" />;
     }
@@ -344,6 +411,48 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
 
     const editingRow = editingRowIndex !== null ? rows[editingRowIndex] : null;
     const totalCols = columns.length + (isReadOnly ? 2 : 3);
+
+    const handleSheetRowsChange = (nextGridRows: GridRowData[]) => {
+        const parentName = doc?.name ? String(doc.name) : '';
+        const parentType = doc?.doctype ? String(doc.doctype) : '';
+        const existingById = new Map<string, Record<string, unknown>>();
+        rows.forEach((row, idx) => {
+            const id =
+                typeof row.name === 'string' && row.name
+                    ? row.name
+                    : `child-${field.fieldname}-${idx + 1}`;
+            existingById.set(id, row);
+        });
+
+        const nextChildRows: Record<string, unknown>[] = nextGridRows.map((gRow, idx) => {
+            const base = existingById.get(gRow.id) ?? {
+                __islocal: 1,
+                docstatus: 0,
+                doctype: childDocType,
+                parent: parentName,
+                parenttype: parentType,
+                parentfield: field.fieldname,
+            };
+            const patched: Record<string, unknown> = {
+                ...base,
+                idx: idx + 1,
+            };
+            for (const col of sheetGridColumns) {
+                if (col.key in gRow.values) {
+                    const val = gRow.values[col.key];
+                    patched[col.key] = col.type === 'checkbox' ? (val ? 1 : 0) : val;
+                }
+            }
+            return patched;
+        });
+
+        onChange(nextChildRows);
+        if (frm && nextChildRows.length > 0) {
+            const lastIdx = nextChildRows.length - 1;
+            const cdn = getChildRowCdn(nextChildRows[lastIdx], lastIdx);
+            triggerChildTableEvent(nextChildRows, field.fieldname, cdn);
+        }
+    };
 
     return (
         <div className="overflow-hidden rounded-lg border bg-card">
@@ -357,7 +466,19 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
                     </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                    {!isReadOnly && selectedRows.size > 0 && (
+                    <Button
+                        type="button"
+                        variant={sheetMode ? 'secondary' : 'ghost'}
+                        size="sm"
+                        aria-pressed={sheetMode}
+                        data-testid={`table-sheet-mode-${field.fieldname}`}
+                        onClick={() => setSheetMode((prev) => !prev)}
+                        className="h-7 gap-1 px-2 text-xs"
+                    >
+                        <Table2 className="size-3.5" />
+                        <span>Sheet Mode</span>
+                    </Button>
+                    {!isReadOnly && !sheetMode && selectedRows.size > 0 && (
                         <Button
                             type="button"
                             variant="destructive"
@@ -369,7 +490,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
                             Delete ({selectedRows.size})
                         </Button>
                     )}
-                    {!isReadOnly && (
+                    {!isReadOnly && !sheetMode && (
                         <Button
                             type="button"
                             variant="outline"
@@ -384,6 +505,16 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
                 </div>
             </div>
 
+            {sheetMode ? (
+                <EditableGrid
+                    columns={sheetGridColumns}
+                    rows={sheetGridRows}
+                    adapter={sheetGridAdapter}
+                    readOnly={isReadOnly}
+                    onRowsChange={handleSheetRowsChange}
+                    className="rounded-none border-0 shadow-none"
+                />
+            ) : (
             <div className="overflow-x-auto">
                 <Table>
                     <TableHeader className="bg-muted/30">
@@ -546,6 +677,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
                     </TableBody>
                 </Table>
             </div>
+            )}
 
             {editingRow && editingRowIndex !== null && (
                 <Dialog
