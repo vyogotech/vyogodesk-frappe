@@ -2,6 +2,15 @@
 
 All notable changes to `vyogodesk-frappe` are documented in this file.
 
+## [0.7.2] - 2026-12-15
+
+### Added
+- **Customizable User Identity Chrome (`ShellConfig`)**: Added `showUserEmail` (default `true`) and `userSubtitle` to `host.shell.configure(...)`, plus `account_type` on `AuthContext` `User`, allowing extensions to hide user emails or display an organization/company subtitle under the user's full name in `AppSidebar`, `NavUser`, and `Header`.
+
+### Fixed
+- **Native Frappe User Profile & Avatar Hydration**: Load the authenticated user's profile via Frappe's native `GET /api/resource/User/{id}` (with `frappe.client.get` fallback), never treat gateway `"Logged In"` placeholder strings as a username, and resolve `user_image` paths (`/private/files/...`, `download_file?storage_key=...`, relative storage keys) to same-origin cookie-authenticated URLs.
+- **Removed Hardcoded `'Administrator'` Fallbacks**: Eliminated hardcoded `'Administrator'` fallbacks in `AppSidebar`, `Header`, `DocInfoSidebar` comments, `scriptContext` (`currentSessionUser`), and `resetDeskRuntime()` (`boot.user.name`), ensuring unset/logged-out sessions fail closed as `'Guest'` or empty display text rather than inheriting admin identity or client-script privileges.
+
 ## [0.7.1] - 2026-12-15
 
 ### Security & Maintenance

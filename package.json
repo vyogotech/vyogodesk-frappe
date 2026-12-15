@@ -1,7 +1,7 @@
 {
   "name": "vyogodesk-frappe",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Modern, metadata-driven React + shadcn/ui replacement for Frappe Desk",
   "license": "MIT",
   "repository": {
