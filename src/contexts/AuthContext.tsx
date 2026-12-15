@@ -13,6 +13,7 @@ export interface User {
   email: string;
   full_name: string;
   user_image?: string;
+  account_type?: string;
   roles?: string[];
 }
 
@@ -95,6 +96,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           last_name?: string;
           full_name?: string;
           user_image?: string;
+          account_type?: string;
           roles?: Array<string | { role?: string }>;
         };
 
@@ -153,11 +155,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               .filter((r): r is string => typeof r === 'string' && r.length > 0)
           : undefined;
 
+        const resolvedAccountType = userDoc?.account_type?.trim() || session?.account_type;
+
         setUser({
           name: resolvedName,
           email: resolvedEmail,
           full_name: resolvedFullName,
           user_image: resolvedAvatar,
+          account_type: resolvedAccountType,
           roles: resolvedRoles,
         });
       } else {

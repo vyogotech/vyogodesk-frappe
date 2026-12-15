@@ -256,7 +256,14 @@ export function Header() {
   const brandName = shell.brand?.name ?? DEFAULT_BRAND_NAME;
   const trail = getBreadcrumbTrail(pathname);
   const displayName = user?.full_name || user?.name || 'Administrator';
-  const displayEmail = user?.email || user?.name || '';
+  const displayEmail =
+    shell.userSubtitle !== undefined
+      ? (shell.userSubtitle?.trim() || '')
+      : shell.showUserEmail === false
+        ? ''
+        : user?.email && user.email !== displayName
+          ? user.email
+          : '';
   const initials = getUserInitials(displayName);
 
   return (

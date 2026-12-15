@@ -16,6 +16,7 @@ export interface LoggedUserSession {
   first_name?: string;
   last_name?: string;
   user_image?: string;
+  account_type?: string;
   csrf_token?: string;
 }
 
@@ -66,6 +67,7 @@ export function parseLoggedUserResponse(raw: unknown): LoggedUserSession | null 
     ([first_name, last_name].filter(Boolean).join(' ').trim() || undefined);
   const email = readTrimmedString(data.email) ?? (user.includes('@') ? user : undefined);
   const user_image = readTrimmedString(data.user_image) ?? readTrimmedString(root.user_image);
+  const account_type = readTrimmedString(data.account_type) ?? readTrimmedString(root.account_type);
   const csrf_token = readTrimmedString(root.csrf_token) ?? readTrimmedString(data.csrf_token);
 
   return {
@@ -75,6 +77,7 @@ export function parseLoggedUserResponse(raw: unknown): LoggedUserSession | null 
     first_name,
     last_name,
     user_image,
+    account_type,
     csrf_token,
   };
 }

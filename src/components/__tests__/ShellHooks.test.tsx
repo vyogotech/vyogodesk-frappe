@@ -295,4 +295,50 @@ describe('Phase 2 Shell Hooks Integration', () => {
     await user.click(billingItem);
     expect(onBilling).toHaveBeenCalledTimes(1);
   });
+
+  it('Header hides user email when showUserEmail is false and renders userSubtitle (e.g. company name) when set', async () => {
+    const user = userEvent.setup();
+
+    ShellRegistry.configure({
+      showUserEmail: false,
+      userSubtitle: null,
+    });
+
+    const first = render(
+      <MemoryRouter>
+        <CommandProvider>
+          <SidebarProvider>
+            <Header />
+          </SidebarProvider>
+        </CommandProvider>
+      </MemoryRouter>
+    );
+
+    let buttons = screen.getAllByRole('button');
+    await user.click(buttons[buttons.length - 1]);
+    expect(await screen.findByText('Admin User')).toBeInTheDocument();
+    expect(screen.queryByText('admin@acme.com')).toBeNull();
+    first.unmount();
+
+    ShellRegistry.configure({
+      showUserEmail: false,
+      userSubtitle: 'Acme Pty Ltd',
+    });
+
+    render(
+      <MemoryRouter>
+        <CommandProvider>
+          <SidebarProvider>
+            <Header />
+          </SidebarProvider>
+        </CommandProvider>
+      </MemoryRouter>
+    );
+
+    buttons = screen.getAllByRole('button');
+    await user.click(buttons[buttons.length - 1]);
+    expect(await screen.findByText('Admin User')).toBeInTheDocument();
+    expect(screen.getByText('Acme Pty Ltd')).toBeInTheDocument();
+    expect(screen.queryByText('admin@acme.com')).toBeNull();
+  });
 });

@@ -71,6 +71,7 @@ describe('userSession helpers & AuthContext native Frappe profile loading', () =
           email: 'varun@example.com',
           first_name: 'Varun',
           last_name: 'Krishnamurthy',
+          account_type: 'Business',
           user_image: 'https://api.atxinvox.com.au/api/method/download_file?storage_key=tenants%2Ft1%2Fpic.png',
         },
       })
@@ -81,6 +82,7 @@ describe('userSession helpers & AuthContext native Frappe profile loading', () =
       first_name: 'Varun',
       last_name: 'Krishnamurthy',
       user_image: 'https://api.atxinvox.com.au/api/method/download_file?storage_key=tenants%2Ft1%2Fpic.png',
+      account_type: 'Business',
       csrf_token: 'csrf-123',
     });
 
@@ -91,6 +93,7 @@ describe('userSession helpers & AuthContext native Frappe profile loading', () =
       first_name: undefined,
       last_name: undefined,
       user_image: undefined,
+      account_type: undefined,
       csrf_token: undefined,
     });
 

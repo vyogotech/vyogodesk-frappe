@@ -93,6 +93,10 @@ export interface ShellConfig {
   auth?: ShellAuthConfig;
   headerActions?: ReactNode[];
   userMenuItems?: ShellUserMenuItem[];
+  /** Show the user's email beneath their display name in the sidebar/header user chrome. Defaults to `true`. */
+  showUserEmail?: boolean;
+  /** Optional custom secondary line beneath the user's full name (e.g. organization/company name). Set to `null` or `''` to show full name only. */
+  userSubtitle?: string | null;
   theme?: ShellTheme;
   /** Enable the headless Desk Script Runtime (`app_include_js`, `__js`, `__list_js`, `__calendar_js`). Defaults to `true`. */
   deskRuntime?: boolean;
