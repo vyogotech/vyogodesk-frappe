@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getFrappeApp, initializeFrappe, STORAGE_KEY_URL } from '../lib/frappe';
+import { getFrappeApp, initializeFrappe, resolveUserAvatarUrl, STORAGE_KEY_URL } from '../lib/frappe';
 import { getRuntimeConfig } from '../lib/api/config';
 import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
 import { setEvalSessionUser } from '../lib/expr/evalScope';
 import { setPermissionSession } from '../lib/perm/evaluate';
-import { setCsrfToken } from '../lib/api/csrf';
+import { getCsrfToken, setCsrfToken } from '../lib/api/csrf';
 import { ensureDeskCsrfToken, initializeDeskRuntime, resetDeskRuntime } from '../lib/deskRuntime';
 
 export interface User {
@@ -76,51 +76,90 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
 
       // Cookie-first verification: ask the backend directly who is logged in via `sid` cookie.
-      const currentUser = await frappe.getCurrentUser();
+      const session = await frappe.getCurrentUserSession();
+      const currentUser = session?.user ?? null;
 
       if (currentUser && currentUser !== 'Guest') {
-        // Hydrate CSRF token before issuing authenticated POST RPCs (prevents 400 CSRFTokenError
-        // on hard reloads, deep links, and newly opened tabs sharing the `sid` cookie).
-        await ensureDeskCsrfToken();
+        if (session?.csrf_token) {
+          setCsrfToken(session.csrf_token);
+        } else if (!getCsrfToken()) {
+          // Hydrate CSRF token before issuing authenticated POST RPCs (prevents 400 CSRFTokenError
+          // on hard reloads, deep links, and newly opened tabs sharing the `sid` cookie).
+          await ensureDeskCsrfToken();
+        }
+
+        type RawUserDoc = {
+          name?: string;
+          email?: string;
+          first_name?: string;
+          last_name?: string;
+          full_name?: string;
+          user_image?: string;
+          roles?: Array<string | { role?: string }>;
+        };
+
+        let userDoc: RawUserDoc | undefined;
+
+        // Primary: Frappe's native User REST resource (`GET /api/resource/User/{id}`), matching
+        // mobile and working cleanly on both stock Frappe and gateway/auth-service deployments.
         try {
-          const response = await frappe.call<{
-            message?: {
-              name?: string;
-              email?: string;
-              full_name?: string;
-              user_image?: string;
-              roles?: { role?: string }[];
-            };
-          }>('frappe.client.get', {
-            doctype: 'User',
-            name: currentUser,
-          });
-          if (response.message) {
-            const msg = response.message;
-            const roles = Array.isArray(msg.roles)
-              ? msg.roles.map((r) => r.role).filter((r): r is string => typeof r === 'string' && r.length > 0)
-              : undefined;
-            setUser({
-              name: msg.name || currentUser,
-              email: msg.email || currentUser,
-              full_name: msg.full_name || msg.name || currentUser,
-              user_image: msg.user_image,
-              roles,
-            });
-          } else {
-            setUser({
-              name: currentUser,
-              email: currentUser,
-              full_name: currentUser,
-            });
+          const restRes = await frappe.getDoc<{ data?: RawUserDoc } & RawUserDoc>(
+            'User',
+            encodeURIComponent(currentUser)
+          );
+          const candidate = restRes?.data && typeof restRes.data === 'object' ? restRes.data : restRes;
+          if (candidate && (candidate.name || candidate.email || candidate.full_name || candidate.first_name || candidate.user_image)) {
+            userDoc = candidate;
           }
         } catch {
-          setUser({
-            name: currentUser,
-            email: currentUser,
-            full_name: currentUser,
-          });
+          // Fallback to Desk RPC when `/api/resource/User/{id}` isn't exposed or allowed.
+          try {
+            const rpcRes = await frappe.call<{ message?: RawUserDoc }>('frappe.client.get', {
+              doctype: 'User',
+              name: currentUser,
+            });
+            if (rpcRes?.message && typeof rpcRes.message === 'object') {
+              userDoc = rpcRes.message;
+            }
+          } catch {
+            // Fall back to the rich fields returned by `get_logged_user` (if any).
+          }
         }
+
+        const resolvedName = userDoc?.name?.trim() || currentUser;
+        const resolvedEmail =
+          userDoc?.email?.trim() ||
+          session?.email ||
+          (resolvedName.includes('@') ? resolvedName : currentUser);
+        const combinedFirstLast = [
+          userDoc?.first_name?.trim() || session?.first_name || '',
+          userDoc?.last_name?.trim() || session?.last_name || '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        const resolvedFullName =
+          userDoc?.full_name?.trim() ||
+          combinedFirstLast ||
+          session?.full_name ||
+          resolvedName;
+        const resolvedAvatar = resolveUserAvatarUrl(
+          userDoc?.user_image || session?.user_image,
+          frappe.getBaseUrl()
+        );
+        const resolvedRoles = Array.isArray(userDoc?.roles)
+          ? userDoc.roles
+              .map((r) => (typeof r === 'string' ? r : r?.role))
+              .filter((r): r is string => typeof r === 'string' && r.length > 0)
+          : undefined;
+
+        setUser({
+          name: resolvedName,
+          email: resolvedEmail,
+          full_name: resolvedFullName,
+          user_image: resolvedAvatar,
+          roles: resolvedRoles,
+        });
       } else {
         setUser(null);
       }

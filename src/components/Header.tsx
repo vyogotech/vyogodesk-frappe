@@ -372,7 +372,7 @@ export function Header() {
               className="relative size-8 rounded-full p-0"
             >
               <Avatar className="size-8 ring-1 ring-primary/20">
-                <AvatarImage src={user?.user_image} alt={displayName} />
+                <AvatarImage src={user?.user_image || undefined} alt={displayName} className="object-cover" />
                 <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
                   {initials}
                 </AvatarFallback>

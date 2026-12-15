@@ -17,6 +17,13 @@ import { buildApiError } from './api/errors';
 import { setCsrfToken, withCsrfHeader } from './api/csrf';
 import { createFrappeClient } from './api/client';
 import { getRuntimeConfig } from './api/config';
+import {
+  parseLoggedUserResponse,
+  resolveUserAvatarUrl,
+  type LoggedUserSession,
+} from './api/userSession';
+
+export { parseLoggedUserResponse, resolveUserAvatarUrl, type LoggedUserSession };
 
 export interface FrappeConfig {
   url: string;
@@ -148,17 +155,22 @@ class FrappeAPI {
     }
   }
 
-  async getCurrentUser(): Promise<string | null> {
+  async getCurrentUserSession(): Promise<LoggedUserSession | null> {
     try {
       // Safe GET request — never trips Frappe's POST CSRF check on hard reloads or new tabs.
-      const response = await this.makeRequest<{ message?: string | null }>(
+      const response = await this.makeRequest<unknown>(
         '/api/method/frappe.auth.get_logged_user',
         { method: 'GET' }
       );
-      return response.message ?? null;
+      return parseLoggedUserResponse(response);
     } catch {
       return null;
     }
+  }
+
+  async getCurrentUser(): Promise<string | null> {
+    const session = await this.getCurrentUserSession();
+    return session?.user ?? null;
   }
 
   async getDoc<T = Record<string, unknown>>(doctype: string, name: string): Promise<T> {

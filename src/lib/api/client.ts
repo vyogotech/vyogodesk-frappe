@@ -14,6 +14,7 @@ import type {
 } from '../../core/types';
 import { FrappeApiError, buildApiError, parseServerMessages, type ServerMessage } from './errors';
 import { withCsrfHeader, setCsrfToken as setCsrfTokenState } from './csrf';
+import { parseLoggedUserResponse } from './userSession';
 
 export interface FrappeClient {
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
@@ -285,10 +286,10 @@ class FrappeClientImpl implements FrappeClient {
   }
 
   async getLoggedUser(): Promise<string> {
-    const body = (await this.request('/api/method/frappe.auth.get_logged_user', {
+    const body = await this.request('/api/method/frappe.auth.get_logged_user', {
       method: 'GET',
-    })) as { message: string };
-    return body.message;
+    });
+    return parseLoggedUserResponse(body)?.user ?? '';
   }
 
   async searchLink(args: {

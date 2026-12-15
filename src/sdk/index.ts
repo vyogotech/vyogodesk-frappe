@@ -179,6 +179,11 @@ export type {
 
 // Runtime, auth, and API clients
 export { useAuth } from '../contexts/AuthContext';
+export {
+  parseLoggedUserResponse,
+  resolveUserAvatarUrl,
+  type LoggedUserSession,
+} from '../lib/api/userSession';
 export { useShellConfig } from '../hooks/useShellConfig';
 export {
   getFrappeClient,
