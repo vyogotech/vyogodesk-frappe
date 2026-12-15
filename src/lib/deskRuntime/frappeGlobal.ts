@@ -1970,7 +1970,7 @@ export function resetFrappeRuntimeState(): void {
   if (singletonFrappe) {
     singletonFrappe.boot = {
       user: {
-        name: 'Administrator',
+        name: 'Guest',
         roles: [],
         in_create: [],
         defaults: {},

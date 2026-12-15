@@ -27,7 +27,7 @@ type NavigateFn = (to: string) => void;
 let activeController: FormController | null = null;
 let activeFrmProxy: FrmProxy | null = null;
 let routerNavigate: NavigateFn | null = null;
-let currentSessionUser = 'Administrator';
+let currentSessionUser = 'Guest';
 
 const listviewSettingsStore: Record<string, ListViewClientSettings> = {};
 
@@ -49,7 +49,7 @@ export function setScriptRouterNavigate(fn: NavigateFn | null): void {
 }
 
 export function setScriptSessionUser(user: string | null | undefined): void {
-  currentSessionUser = user?.trim() || 'Administrator';
+  currentSessionUser = user?.trim() || 'Guest';
 }
 
 export function getScriptSessionUser(): string {

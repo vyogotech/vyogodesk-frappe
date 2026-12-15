@@ -85,7 +85,7 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
     setIsSubmitting(true);
     try {
       const frappe = getFrappeApp();
-      const userEmail = user?.email || 'Administrator';
+      const userEmail = user?.email || user?.name || '';
       const userName = user?.full_name || userEmail;
       await frappe.call('frappe.desk.form.utils.add_comment', {
         reference_doctype: doctype,

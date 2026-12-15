@@ -26,7 +26,11 @@ import {
   resetDeskRuntime,
   roundNumber,
 } from '../index';
-import { setScriptRouterNavigate } from '../../scripts/scriptContext';
+import {
+  getScriptSessionUser,
+  setScriptRouterNavigate,
+  setScriptSessionUser,
+} from '../../scripts/scriptContext';
 
 const mockCall = vi.fn();
 const mockGetMeta = vi.fn();
@@ -841,6 +845,27 @@ describe('deskRuntime core', () => {
       } finally {
         setScriptRouterNavigate(null);
       }
+    });
+
+    it('fails closed as Guest instead of Administrator when session user is unset or desk runtime resets', () => {
+      ensureDeskRuntimeInstalled();
+      const frappe = getOrCreateFrappeRuntime();
+
+      setScriptSessionUser(null);
+      expect(getScriptSessionUser()).toBe('Guest');
+
+      applyBootPayload({
+        user: {
+          name: 'Administrator',
+          roles: ['System Manager'],
+        },
+      });
+      expect(frappe.user.has_role('System Manager')).toBe(true);
+
+      resetDeskRuntime();
+      expect(frappe.session.user).toBe('Guest');
+      expect(frappe.user.name).toBe('Guest');
+      expect(frappe.user.has_role('System Manager')).toBe(false);
     });
   });
 });
