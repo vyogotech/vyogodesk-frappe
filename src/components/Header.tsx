@@ -255,7 +255,7 @@ export function Header() {
 
   const brandName = shell.brand?.name ?? DEFAULT_BRAND_NAME;
   const trail = getBreadcrumbTrail(pathname);
-  const displayName = user?.full_name || user?.name || 'Administrator';
+  const displayName = user?.full_name || user?.name || '';
   const displayEmail =
     shell.userSubtitle !== undefined
       ? (shell.userSubtitle?.trim() || '')
@@ -416,9 +416,13 @@ export function Header() {
                 ))
               ) : (
                 <DropdownMenuItem
-                  onClick={() =>
-                    navigate(`/doctype/User/${encodeURIComponent(user?.name || displayName)}`)
-                  }
+                  disabled={!(user?.name || displayName)}
+                  onClick={() => {
+                    const target = user?.name || displayName;
+                    if (target) {
+                      navigate(`/doctype/User/${encodeURIComponent(target)}`);
+                    }
+                  }}
                 >
                   <UserIcon className="mr-2 size-4" />
                   <span>My Profile</span>

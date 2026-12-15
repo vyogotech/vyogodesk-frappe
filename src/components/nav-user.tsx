@@ -125,9 +125,13 @@ export function NavUser({
                 ))
               ) : (
                 <DropdownMenuItem
-                  onClick={() =>
-                    navigate(`/doctype/User/${encodeURIComponent(user.id || user.name)}`)
-                  }
+                  disabled={!(user.id || user.name)}
+                  onClick={() => {
+                    const target = user.id || user.name
+                    if (target) {
+                      navigate(`/doctype/User/${encodeURIComponent(target)}`)
+                    }
+                  }}
                 >
                   <UserIcon />
                   <span>My Profile</span>

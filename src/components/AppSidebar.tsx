@@ -67,7 +67,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     [toggleCommandPalette]
   )
 
-  const displayName = user?.full_name || user?.name || "Administrator"
+  const displayName = user?.full_name || user?.name || ""
   const secondaryLine =
     shell.userSubtitle !== undefined
       ? (shell.userSubtitle?.trim() || "")
@@ -78,7 +78,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           : ""
 
   const userData = {
-    id: user?.name || "Administrator",
+    id: user?.name || "",
     name: displayName,
     email: secondaryLine,
     avatar: user?.user_image || "",
