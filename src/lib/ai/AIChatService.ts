@@ -3,6 +3,8 @@ import {
   type AIChatPromptContext,
   type AIChatResponse,
 } from '../../core/registry/AiRegistry';
+import type { DocTypeMeta } from '../../core/types';
+import { docTypeMetaToZod, zodIssuesToFieldErrors } from '../frappe/metaToZod';
 import { buildDocDraftA2uiMessages } from './a2uiAdapters';
 
 export interface AIPrefillData {
@@ -83,5 +85,19 @@ export class AIChatService {
       prefill,
       navigateTo: `/doctype/${encodeURIComponent(targetDocType)}/new`,
     };
+  }
+
+  /** Validate an AI-extracted partial prefill payload against `DocTypeMeta` in `prefill` mode. */
+  static validatePrefillWithMeta(
+    meta: DocTypeMeta,
+    prefill: Record<string, unknown>,
+    childMetas?: Record<string, DocTypeMeta>
+  ): { ok: true; data: Record<string, unknown> } | { ok: false; errors: Record<string, string> } {
+    const schema = docTypeMetaToZod(meta, { mode: 'prefill', childMetas });
+    const parsed = schema.safeParse(prefill);
+    if (parsed.success) {
+      return { ok: true, data: parsed.data };
+    }
+    return { ok: false, errors: zodIssuesToFieldErrors(parsed.error) };
   }
 }

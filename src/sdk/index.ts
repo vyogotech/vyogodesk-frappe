@@ -54,6 +54,12 @@ export type {
 export type { ListBulkAction, ListRowAction } from '../core/registry/ListRegistry';
 export type { ListFilter } from '../controllers/ListController';
 export {
+  docTypeMetaToZod,
+  zodIssuesToFieldErrors,
+  type DocTypeMetaToZodOptions,
+  type DocTypeZodMode,
+} from '../lib/frappe/metaToZod';
+export {
   generateLocalDocName,
   requiresPromptName,
   getAutonameField,
