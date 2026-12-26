@@ -1,5 +1,5 @@
 import React from 'react';
-import type { DocField, FieldRendererProps } from '../../core/types';
+import type { DocField, Document, FieldRendererProps, FormController } from '../../core/types';
 import { FieldRegistry } from '../../core/registry/FieldRegistry';
 import { useFormStore } from '../../store/formStore';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
@@ -7,12 +7,12 @@ import { getPermissionSession, resolveFieldPermission } from '../../lib/perm/eva
 import { isFieldAllowedByList } from '../forms/wizardModel';
 
 // Fallback component if no renderer is found
-const FallbackField: React.FC<FieldRendererProps<any>> = ({ field, value, onChange, disabled, error }) => (
+const FallbackField: React.FC<FieldRendererProps<unknown>> = ({ field, value, onChange, disabled }) => (
     <input
         className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         type="text"
         placeholder={field.label || field.fieldname}
-        value={value || ''}
+        value={typeof value === 'string' ? value : value == null ? '' : String(value)}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
     />
@@ -20,13 +20,13 @@ const FallbackField: React.FC<FieldRendererProps<any>> = ({ field, value, onChan
 
 interface FieldDispatcherProps {
     field: DocField;
-    value: any;
-    onChange: (value: any) => void;
+    value: unknown;
+    onChange: (value: unknown) => void;
     doctype: string;
     disabled?: boolean;
     error?: string;
-    frm?: any;
-    doc?: any;
+    frm?: FormController | null;
+    doc?: Document | Record<string, unknown> | null;
     hideLabel?: boolean;
 }
 
@@ -56,7 +56,13 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
     // and always preserves fields that are effectively mandatory (`reqd` / `mandatory_depends_on`).
     if (visibleFields && (!frm || frm.doctype === doctype)) {
         const allowedSet = new Set(visibleFields);
-        if (!isFieldAllowedByList(effectiveField, doc ?? {}, allowedSet)) {
+        if (
+            !isFieldAllowedByList(
+                effectiveField,
+                { name: '', doctype, ...(doc ?? {}) },
+                allowedSet
+            )
+        ) {
             return null;
         }
     }
@@ -94,8 +100,8 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
         onChange,
         disabled: disabled || effectiveReadOnly,
         error,
-        frm,
-        doc,
+        frm: frm ?? undefined,
+        doc: doc ?? undefined,
     };
 
     return (

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import type { Document, DocInfo, DocPerm, DocTypeMeta } from '../core/types';
+import type { Document, DocField, DocInfo, DocPerm, DocTypeMeta } from '../core/types';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { loadAndRunClientScripts } from '../lib/scripts';
 import { getFrappeClient } from '../lib/api/client';
@@ -24,7 +24,7 @@ import {
 interface UseFormControllerOptions {
     doctype: string;
     name?: string;
-    prefill?: Record<string, any>;
+    prefill?: Record<string, unknown>;
     onSave?: (doc: Document) => void;
     onError?: (error: Error) => void;
 }
@@ -42,16 +42,16 @@ interface UseFormControllerReturn {
     isSaving: boolean;
     isDirty: boolean;
     errors: Record<string, string>;
-    fieldOverrides: Map<string, any>;
+    fieldOverrides: Map<string, Partial<DocField>>;
     intro: FormIntro | null;
     saveDisabled: boolean;
     save: (action?: DocstatusAction) => Promise<void>;
     reload: () => Promise<void>;
     /** Reloads sidebar docinfo (attachments, comments, tags) without discarding unsaved form edits. */
     refreshDocInfo: () => Promise<void>;
-    getValue: <T = any>(fieldname: string) => T;
-    setValue: (fieldname: string, value: any) => Promise<void>;
-    setProperty: (fieldname: string, property: string, value: any) => void;
+    getValue: <T = unknown>(fieldname: string) => T;
+    setValue: (fieldname: string, value: unknown) => Promise<void>;
+    setProperty: (fieldname: string, property: keyof DocField, value: unknown) => void;
 }
 
 /**
@@ -170,9 +170,9 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                 if (deskAdapter) {
                     await deskAdapter.runLifecycleEvent('refresh', { markDirty: effectiveIsNew ? undefined : false });
                 }
-            } catch (error: any) {
+            } catch (error: unknown) {
                 console.error('[useFormController] Init error:', error);
-                onError?.(error);
+                onError?.(error instanceof Error ? error : new Error(String(error)));
             } finally {
                 if (mounted) setIsLoading(false);
             }
@@ -197,8 +197,8 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
                     clearPendingMappedDoc(doctype, name);
                 }
                 onSave?.(frm.doc);
-            } catch (error: any) {
-                onError?.(error);
+            } catch (error: unknown) {
+                onError?.(error instanceof Error ? error : new Error(String(error)));
                 throw error;
             } finally {
                 setIsSaving(false);
@@ -211,8 +211,8 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         if (!frm) return;
         try {
             await frm.reload();
-        } catch (error: any) {
-            onError?.(error);
+        } catch (error: unknown) {
+            onError?.(error instanceof Error ? error : new Error(String(error)));
         }
     }, [frm, onError]);
 
@@ -250,10 +250,10 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         },
     });
 
-    const getValue = useCallback(<T = any>(fieldname: string): T => draft?.[fieldname] as T, [draft]);
+    const getValue = useCallback(<T = unknown>(fieldname: string): T => draft?.[fieldname] as T, [draft]);
 
     const setValue = useCallback(
-        async (fieldname: string, value: any) => {
+        async (fieldname: string, value: unknown) => {
             if (!frm) return;
             await frm.set_value(fieldname as keyof Document, value);
         },
@@ -261,9 +261,9 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
     );
 
     const setProperty = useCallback(
-        (fieldname: string, property: string, value: any) => {
+        (fieldname: string, property: keyof DocField, value: unknown) => {
             if (!frm) return;
-            frm.set_df_property(fieldname, property as any, value);
+            frm.set_df_property(fieldname, property, value);
         },
         [frm]
     );

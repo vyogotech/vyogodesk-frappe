@@ -397,3 +397,25 @@ rather than trusting code applies to manual UI verification too, not just RPC sh
   sync on `/doctype/:doctype`) and exported all new UI primitives, views, and SDK view-config
   helpers from `vyogodesk-frappe/ui` and `vyogodesk-frappe/sdk`.
 
+
+## Form Engine, RPC Validation, Virtualization & Rich Editors (#21–#30, 2026-12-27)
+
+- `npm run typecheck` (`tsconfig.app.json`): **0 errors**.
+- `npm run lint:any-ratchet`: lowered from `46` / `45` to **`15` totalErrors / `12` noExplicitAny**
+  (eliminated all `any` in `src/views/fields/FieldDispatcher.tsx` and `src/hooks/useFormController.ts`,
+  plus removed legacy `src/store/index.ts` and `src/lib/frappe.ts`). Locked in `scripts/check-any-ratchet.mjs`.
+- `npm run lint:colors`: **0 violations**.
+- Unit & integration tests: **84 test files, 564 passing** (up from 77 / 537).
+- Live SNE E2E: **4/4 Playwright specs passing** (`auth-crud.spec.ts`, `list-pagination.spec.ts`,
+  `dynamic-link-and-forms.spec.ts` covering Dynamic Link + required empty `Material Request` child table).
+- Key architectural upgrades:
+  - `#21`: Removed legacy `useDocumentStore` fallback from `LinkField` and deleted `src/store/index.ts`.
+  - `#22`: Added Zod `.passthrough()` runtime validation schemas in `src/lib/api/schemas.ts` wired into `FrappeClient`.
+  - `#23`: Validated empty required `Table`/`Table MultiSelect` fields and child-table rows in `FormController.validateFields`.
+  - `#24`: Added `docTypeMetaToZod` compiler (`src/lib/frappe/metaToZod.ts`), SDK export, and `AIChatService.validatePrefillWithMeta`.
+  - `#25`: Narrowed `useFormController` (`useShallow`), `FieldDispatcher` per-field override selector, and memoized `StoreConnectedField`.
+  - `#26`: Migrated all remaining `getFrappeApp()` callers to `FrappeClient` and deleted `src/lib/frappe.ts`.
+  - `#27`: Consolidated duplicate per-field renderer override maps into `FieldRegistry` (with `createSubscribable`).
+  - `#28`: Added `@tanstack/react-virtual` row virtualization (`>= 50` rows) to `SmartList` and `EditableGrid`.
+  - `#29`: Added lazy-loaded CodeMirror 6 (`Code`/`JSON`), TipTap v3 (`Text Editor`/`HTML Editor`), and safe React Markdown preview (`Markdown Editor`).
+  - `#30`: Tightened strict types in `FieldDispatcher.tsx` and `useFormController.ts` and locked the ratchet at `15` / `12`.
