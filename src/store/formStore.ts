@@ -165,6 +165,13 @@ export function useOptionalFormMetaBundle(): {
   return { childMetas, userSettings };
 }
 
+/** Safe draft reader usable in components that may also render standalone outside a FormStoreProvider. */
+export function useOptionalFormDraft(): Document | null {
+  const store = useContext(FormStoreContext);
+  const draft = useStore(store ?? DUMMY_FORM_STORE, (state) => state.draft);
+  return store ? draft : null;
+}
+
 /** Safe docperms reader so fields and child tables can evaluate parent `permlevel` rules. */
 export function useOptionalFormDocPerms(): DocPerm[] {
   const store = useContext(FormStoreContext);

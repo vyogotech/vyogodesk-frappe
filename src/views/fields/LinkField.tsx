@@ -15,7 +15,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '../../components/ui/popover';
-import { useDocumentStore } from '../../store';
+import { useOptionalFormDraft } from '../../store/formStore';
 import type { FieldRendererProps, LinkOption } from '../../core/types';
 import { getFrappeClient } from '../../lib/api/client';
 import { getPermissionSession, resolveListPermissions } from '../../lib/perm/evaluate';
@@ -50,7 +50,7 @@ export const LinkField: React.FC<LinkFieldProps> = ({
     hideOpenLink = false,
     placeholder,
 }) => {
-    const { currentDoc } = useDocumentStore();
+    const formDraft = useOptionalFormDraft();
     const [open, setOpen] = useState(false);
     const [options, setOptions] = useState<LinkOption[]>([]);
     const [search, setSearch] = useState('');
@@ -64,13 +64,13 @@ export const LinkField: React.FC<LinkFieldProps> = ({
 
     const getTargetDocType = useCallback((): string | null => {
         if (field.fieldtype === 'Dynamic Link') {
-            const docContext = doc || currentDoc;
+            const docContext = doc ?? formDraft;
             if (!field.options || !docContext) return null;
             const resolved = docContext[field.options];
             return typeof resolved === 'string' && resolved.trim() ? resolved.trim() : null;
         }
         return typeof field.options === 'string' && field.options.trim() ? field.options.trim() : null;
-    }, [field.fieldtype, field.options, doc, currentDoc]);
+    }, [field.fieldtype, field.options, doc, formDraft]);
 
     const targetDocType = getTargetDocType();
 
@@ -122,7 +122,7 @@ export const LinkField: React.FC<LinkFieldProps> = ({
 
             setLoading(true);
             try {
-                const docContext = doc || currentDoc;
+                const docContext = doc ?? formDraft;
                 let resolvedFilters: unknown = field.link_filters;
                 let resolvedQuery: string | undefined;
 
@@ -185,7 +185,7 @@ export const LinkField: React.FC<LinkFieldProps> = ({
                 setLoading(false);
             }
         },
-        [targetDocType, field.link_filters, field.ignore_user_permissions, doc, currentDoc]
+        [targetDocType, field.link_filters, field.ignore_user_permissions, doc, formDraft]
     );
 
     useEffect(() => {
