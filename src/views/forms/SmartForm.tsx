@@ -20,6 +20,7 @@ import {
     resolveEffectiveWizardConfig,
 } from './wizardModel';
 import { FieldDispatcher } from '../fields/FieldDispatcher';
+import { StoreConnectedField } from './StoreConnectedField';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import {
@@ -1024,7 +1025,7 @@ interface SectionProps extends FieldContext {
     section: FormSection;
 }
 
-const SectionRenderer: React.FC<SectionProps> = ({ section, doc, errors, setValue, doctype, frm, readOnly }) => {
+const SectionRenderer: React.FC<SectionProps> = ({ section, setValue, doctype, frm, readOnly }) => {
     // Determine grid columns based on actual column breaks
     const gridCols = section.columns.length === 1 ? 'grid-cols-1' :
         section.columns.length === 2 ? 'grid-cols-1 md:grid-cols-2' :
@@ -1036,15 +1037,12 @@ const SectionRenderer: React.FC<SectionProps> = ({ section, doc, errors, setValu
             {section.columns.map((column, colIndex) => (
                 <div key={colIndex} className="space-y-4">
                     {column.map((field) => (
-                        <FieldDispatcher
+                        <StoreConnectedField
                             key={field.fieldname}
                             field={field}
-                            value={doc[field.fieldname]}
-                            onChange={(value) => setValue(field.fieldname, value)}
+                            setValue={setValue}
                             doctype={doctype}
-                            error={errors[field.fieldname]}
                             frm={frm}
-                            doc={doc}
                             disabled={readOnly && !field.allow_on_submit}
                         />
                     ))}

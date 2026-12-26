@@ -46,13 +46,12 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
     doc,
     hideLabel,
 }) => {
-    const fieldOverrides = useFormStore((s) => s.overrides);
+    const fieldOverride = useFormStore((s) => s.overrides.get(field.fieldname));
     const docperms = useFormStore((s) => s.docperms);
     const visibleFields = useFormStore((s) => s.visibleFields);
 
     // Apply field overrides from store
-    const overrides = fieldOverrides.get(field.fieldname) || {};
-    const effectiveField = { ...field, ...overrides };
+    const effectiveField = fieldOverride ? { ...field, ...fieldOverride } : field;
 
     // Client-configured field allowlist applies to parent DocType fields only (never child rows)
     // and always preserves fields that are effectively mandatory (`reqd` / `mandatory_depends_on`).

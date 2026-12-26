@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useStore, type StoreApi } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import type { Document, DocInfo, DocPerm, DocTypeMeta } from '../core/types';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { loadAndRunClientScripts } from '../lib/scripts';
@@ -72,7 +73,19 @@ export function useFormController(options: UseFormControllerOptions): UseFormCon
         () => createFormStore({ name: name ?? '', doctype, docstatus: 0 }),
         [doctype, name]
     );
-    const { draft, isDirty, errors, overrides, intro, saveDisabled, docinfo, docperms } = useStore(store, (s) => s);
+    const { draft, isDirty, errors, overrides, intro, saveDisabled, docinfo, docperms } = useStore(
+        store,
+        useShallow((s) => ({
+            draft: s.draft,
+            isDirty: s.isDirty,
+            errors: s.errors,
+            overrides: s.overrides,
+            intro: s.intro,
+            saveDisabled: s.saveDisabled,
+            docinfo: s.docinfo,
+            docperms: s.docperms,
+        }))
+    );
 
     useEffect(() => {
         let mounted = true;
