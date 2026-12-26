@@ -1,5 +1,6 @@
 import type { DocTypeComponents, FieldRenderer } from '../types';
 import { createSubscribable } from './createSubscribable';
+import { FieldRegistry } from './FieldRegistry';
 
 export type DefaultViewMode = 'default' | 'readonly' | 'hidden';
 
@@ -25,15 +26,16 @@ class DocTypeRegistryImpl {
      */
     register(doctype: string, components: DocTypeComponents): void {
         const existing = this.components.get(doctype) || {};
+        const { fields, ...rest } = components;
         this.components.set(doctype, {
             ...existing,
-            ...components,
-            // Merge field renderers if both exist
-            fields: {
-                ...existing.fields,
-                ...components.fields,
-            },
+            ...rest,
         });
+        if (fields) {
+            for (const [fieldname, renderer] of Object.entries(fields)) {
+                FieldRegistry.registerOverride(doctype, fieldname, renderer);
+            }
+        }
         console.log(`[DocTypeRegistry] Registered components for: ${doctype}`, Object.keys(components));
         this.subscribable.notify();
     }
@@ -90,18 +92,18 @@ class DocTypeRegistryImpl {
     }
 
     /**
-     * Get field renderer for a specific field in a DocType
+     * Get field renderer override for a specific field in a DocType (delegates to FieldRegistry).
      */
     getFieldRenderer(doctype: string, fieldname: string) {
-        return this.components.get(doctype)?.fields?.[fieldname];
+        return FieldRegistry.getOverride(doctype, fieldname);
     }
 
     /**
-     * Convenience wrapper around register() for the single-field-override case — this is the
-     * method referenced by docs/agent-rules/add-field-renderer.md.
+     * Convenience wrapper delegating single-field overrides to FieldRegistry.
      */
     registerFieldRenderer<T = unknown>(doctype: string, fieldname: string, renderer: FieldRenderer<T>): void {
-        this.register(doctype, { fields: { [fieldname]: renderer as unknown as FieldRenderer } });
+        FieldRegistry.registerOverride(doctype, fieldname, renderer);
+        this.subscribable.notify();
     }
 
     /**
@@ -115,6 +117,7 @@ class DocTypeRegistryImpl {
      * Unregister components for a DocType
      */
     unregister(doctype: string): void {
+        FieldRegistry.clearOverride(doctype);
         if (this.components.delete(doctype)) {
             this.subscribable.notify();
         }

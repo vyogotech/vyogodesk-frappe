@@ -1,4 +1,5 @@
 import type { FieldRenderer, FrappeFieldType } from '../types';
+import { createSubscribable } from './createSubscribable';
 
 /**
  * FieldRegistry - Registry for custom field renderers
@@ -7,6 +8,10 @@ import type { FieldRenderer, FrappeFieldType } from '../types';
 class FieldRegistryImpl {
     private renderers: Map<FrappeFieldType | string, FieldRenderer> = new Map();
     private overrides: Map<string, Map<string, FieldRenderer>> = new Map();
+    private subscribable = createSubscribable();
+
+    subscribe = this.subscribable.subscribe;
+    getSnapshot = this.subscribable.getSnapshot;
 
     /**
      * Register a field renderer for a field type
@@ -14,6 +19,7 @@ class FieldRegistryImpl {
     register<T = unknown>(fieldType: FrappeFieldType | string, renderer: FieldRenderer<T>): void {
         this.renderers.set(fieldType, renderer as unknown as FieldRenderer);
         console.log(`[FieldRegistry] Registered renderer for: ${fieldType}`);
+        this.subscribable.notify();
     }
 
     /**
@@ -29,6 +35,14 @@ class FieldRegistryImpl {
         }
         this.overrides.get(doctype)!.set(fieldname, renderer as unknown as FieldRenderer);
         console.log(`[FieldRegistry] Registered override for: ${doctype}.${fieldname}`);
+        this.subscribable.notify();
+    }
+
+    /**
+     * Get the explicit per-DocType field renderer override without falling back to fieldtype.
+     */
+    getOverride(doctype: string, fieldname: string): FieldRenderer | undefined {
+        return this.overrides.get(doctype)?.get(fieldname);
     }
 
     /**
@@ -59,17 +73,20 @@ class FieldRegistryImpl {
      * Unregister a field renderer
      */
     unregister(fieldType: FrappeFieldType | string): void {
-        this.renderers.delete(fieldType);
+        if (this.renderers.delete(fieldType)) {
+            this.subscribable.notify();
+        }
     }
 
     /**
      * Clear an override
      */
     clearOverride(doctype: string, fieldname?: string): void {
-        if (fieldname) {
-            this.overrides.get(doctype)?.delete(fieldname);
-        } else {
-            this.overrides.delete(doctype);
+        const changed = fieldname
+            ? Boolean(this.overrides.get(doctype)?.delete(fieldname))
+            : this.overrides.delete(doctype);
+        if (changed) {
+            this.subscribable.notify();
         }
     }
 
@@ -86,6 +103,7 @@ class FieldRegistryImpl {
     clear(): void {
         this.renderers.clear();
         this.overrides.clear();
+        this.subscribable.notify();
     }
 }
 

@@ -1,7 +1,6 @@
 import React from 'react';
 import type { DocField, FieldRendererProps } from '../../core/types';
 import { FieldRegistry } from '../../core/registry/FieldRegistry';
-import { DocTypeRegistry } from '../../core/registry/DocTypeRegistry';
 import { useFormStore } from '../../store/formStore';
 import { evaluateFieldVisibility } from '../../lib/expr/dependsOn';
 import { getPermissionSession, resolveFieldPermission } from '../../lib/perm/evaluate';
@@ -85,18 +84,9 @@ export const FieldDispatcher: React.FC<FieldDispatcherProps> = ({
 
     const effectiveReadOnly = visibility.readOnly || !fieldPerm.editable || fieldPerm.masked;
 
-    // 1. Check for DocType-specific field override
-    let FieldComponent = DocTypeRegistry.getFieldRenderer(doctype, field.fieldname);
-
-    // 2. Check for global field override
-    if (!FieldComponent) {
-        FieldComponent = FieldRegistry.get(field.fieldtype, doctype, field.fieldname);
-    }
-
-    // 3. Fall back to default Data field
-    if (!FieldComponent) {
-        FieldComponent = FallbackField;
-    }
+    // Resolve renderer from the single source of truth: (doctype, fieldname) override -> fieldtype -> fallback.
+    const FieldComponent =
+        FieldRegistry.get(field.fieldtype, doctype, field.fieldname) ?? FallbackField;
 
     const props: FieldRendererProps = {
         field: { ...effectiveField, reqd: visibility.reqd, read_only: effectiveReadOnly },
