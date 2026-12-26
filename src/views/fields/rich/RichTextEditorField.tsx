@@ -18,6 +18,8 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
   const placeholder = `Enter ${field.label?.toLowerCase() || field.fieldname}`;
   const htmlValue = typeof value === 'string' ? value : value == null ? '' : String(value);
   const lastEmittedRef = useRef<string | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const editor = useEditor({
     extensions: [
@@ -32,13 +34,13 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
         'aria-multiline': 'true',
         'aria-label': placeholder,
         class:
-          'prose prose-sm dark:prose-invert max-w-none min-h-[120px] px-3 py-2 text-sm text-foreground focus:outline-none',
+          'min-h-[120px] px-3 py-2 text-sm text-foreground focus:outline-none [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs',
       },
     },
     onUpdate: ({ editor: activeEditor }) => {
       const nextHtml = activeEditor.getHTML();
       lastEmittedRef.current = nextHtml;
-      onChange(nextHtml);
+      onChangeRef.current(nextHtml);
     },
   });
 
@@ -71,6 +73,10 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
       aria-label={label}
       aria-pressed={active}
       disabled={readOnly || !editor}
+      onMouseDown={(e) => {
+        // Keep focus inside ProseMirror so rapid typing after clicking a toolbar button is never lost.
+        e.preventDefault();
+      }}
       onClick={onClick}
       className="size-7"
     >

@@ -187,4 +187,27 @@ describe('Lazy rich field renderers (#29)', () => {
     );
     expect(content.textContent).toContain('123');
   });
+
+  it('prevents toolbar buttons from stealing focus in RichTextEditorField', async () => {
+    const field: DocField = {
+      fieldname: 'description',
+      label: 'Description',
+      fieldtype: 'Text Editor',
+    };
+
+    render(<LazyRichTextEditorField field={field} value="<p>Hello</p>" onChange={vi.fn()} />);
+
+    const textbox = await screen.findByRole('textbox', { name: /enter description/i });
+    textbox.focus();
+    const boldBtn = screen.getByRole('button', { name: 'Bold' });
+    const bulletBtn = screen.getByRole('button', { name: 'Bullet list' });
+
+    const boldMouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    boldBtn.dispatchEvent(boldMouseDown);
+    expect(boldMouseDown.defaultPrevented).toBe(true);
+
+    const bulletMouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    bulletBtn.dispatchEvent(bulletMouseDown);
+    expect(bulletMouseDown.defaultPrevented).toBe(true);
+  });
 });
