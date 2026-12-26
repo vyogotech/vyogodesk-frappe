@@ -16,7 +16,7 @@ test('list pagination advances past page 1 with real in_list_view columns', asyn
   await expect(page.getByRole('button', { name: /search documents/i })).toBeVisible({ timeout: 15_000 });
 
   await page.goto('/doctype/DocType');
-  await expect(page.getByText(/^Page 1 of \d+$/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Page 1 of (?:[2-9]|\d{2,})$/)).toBeVisible({ timeout: 15_000 });
 
   // Columns in SmartList: 0 = grip handle, 1 = checkbox, 2 = Name, 3 = first in_list_view column.
   // A real column value, not a blank/"-" placeholder — proves in_list_view fields beyond

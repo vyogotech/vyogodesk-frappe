@@ -15,6 +15,17 @@ import type {
 import { FrappeApiError, buildApiError, parseServerMessages, type ServerMessage } from './errors';
 import { withCsrfHeader, setCsrfToken as setCsrfTokenState } from './csrf';
 import { parseLoggedUserResponse } from './userSession';
+import {
+  getCountResultSchema,
+  getDocEnvelopeSchema,
+  getMetaEnvelopeSchema,
+  parseRpcPayload,
+  parseUserSettings,
+  reportViewResultSchema,
+  saveDocsEnvelopeSchema,
+  searchLinkEnvelopeSchema,
+  uploadFileEnvelopeSchema,
+} from './schemas';
 
 export interface FrappeClient {
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
@@ -107,16 +118,14 @@ class FrappeClientImpl implements FrappeClient {
 
   async getDoc(doctype: string, name: string): Promise<{ doc: Document; docinfo: DocInfo }> {
     const params = new URLSearchParams({ doctype, name });
-    const body = (await this.request(`/api/method/frappe.desk.form.load.getdoc?${params}`)) as {
-      docs?: Document[];
-      docinfo?: DocInfo;
-    };
-    const doc = body.docs?.[0];
+    const raw = await this.request(`/api/method/frappe.desk.form.load.getdoc?${params}`);
+    const body = parseRpcPayload(getDocEnvelopeSchema, raw, 'frappe.desk.form.load.getdoc');
+    const doc = body.docs?.[0] as Document | undefined;
     if (!doc) {
       // getdoc returns `{ docs: [] }` on a missing record — never an HTTP 404 (verified).
       throw new FrappeApiError(`${doctype} ${name} not found`, { httpStatus: 404 });
     }
-    return { doc, docinfo: body.docinfo ?? {} };
+    return { doc, docinfo: (body.docinfo ?? {}) as DocInfo };
   }
 
   async saveDoc(
@@ -124,20 +133,21 @@ class FrappeClientImpl implements FrappeClient {
     action: 'Save' | 'Submit' | 'Cancel' | 'Update'
   ): Promise<{ doc: Document; docinfo: DocInfo; messages: ServerMessage[]; localname?: string }> {
     const params = new URLSearchParams({ doc: JSON.stringify(doc), action });
-    const body = (await this.request('/api/method/frappe.desk.form.save.savedocs', {
+    const raw = await this.request('/api/method/frappe.desk.form.save.savedocs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
-    })) as { docs?: (Document & { localname?: string })[]; docinfo?: DocInfo; _server_messages?: string };
+    });
+    const body = parseRpcPayload(saveDocsEnvelopeSchema, raw, 'frappe.desk.form.save.savedocs');
 
-    const saved = body.docs?.[0];
+    const saved = body.docs?.[0] as (Document & { localname?: string }) | undefined;
     if (!saved) throw new FrappeApiError('savedocs returned no document', { httpStatus: 500 });
 
     const { localname, ...savedDoc } = saved;
     return {
       doc: savedDoc,
-      docinfo: body.docinfo ?? {},
-      messages: parseServerMessages(body._server_messages),
+      docinfo: (body.docinfo ?? {}) as DocInfo,
+      messages: parseServerMessages(body._server_messages ?? undefined),
       localname,
     };
   }
@@ -152,8 +162,8 @@ class FrappeClientImpl implements FrappeClient {
     // `TypeError: 'NoneType' object is not iterable` when the key is absent.
     const filters = args.filters ?? [];
 
-    const [listResult, totalCount] = await Promise.all([
-      this.call<{ keys?: string[]; values?: unknown[][] }>('frappe.desk.reportview.get', {
+    const [rawListResult, totalCount] = await Promise.all([
+      this.call<unknown>('frappe.desk.reportview.get', {
         doctype: args.doctype,
         fields: args.fields,
         filters,
@@ -163,12 +173,17 @@ class FrappeClientImpl implements FrappeClient {
       }),
       this.getCount({ doctype: args.doctype, filters }),
     ]);
+    const listResult = parseRpcPayload(
+      reportViewResultSchema,
+      rawListResult,
+      'frappe.desk.reportview.get'
+    );
 
     // compress() early-returns the bare input when the result set is empty, so `keys`/`values`
     // may simply be absent rather than present-but-empty — guard it (verified crash source).
-    const isEmptyResult = Array.isArray(listResult);
-    const keys = isEmptyResult ? [] : (listResult?.keys ?? []);
-    const values = isEmptyResult ? [] : (listResult?.values ?? []);
+    const isEmptyResult = Array.isArray(listResult) || listResult == null;
+    const keys = isEmptyResult ? [] : (listResult.keys ?? []);
+    const values = isEmptyResult ? [] : (listResult.values ?? []);
     const rows = values.map((row) => {
       const record: Record<string, unknown> = {};
       keys.forEach((key, i) => (record[key] = row[i]));
@@ -184,10 +199,11 @@ class FrappeClientImpl implements FrappeClient {
   }
 
   async getCount(args: { doctype: string; filters?: GetListArgs['filters']; limit?: number }): Promise<number | null> {
-    const result = await this.call<number | null>('frappe.desk.reportview.get_count', {
+    const raw = await this.call<unknown>('frappe.desk.reportview.get_count', {
       doctype: args.doctype,
       filters: args.filters ?? [],
     });
+    const result = parseRpcPayload(getCountResultSchema, raw, 'frappe.desk.reportview.get_count');
     // null means the backend hit its 1-second statement timeout (or a Virtual DocType returned no count) — genuinely unknown, not zero.
     return result ?? null;
   }
@@ -204,11 +220,9 @@ class FrappeClientImpl implements FrappeClient {
     // table to render its parent's fields! With `with_parent=0`, parent DocTypes still bundle
     // all child DocTypes, while child DocTypes return their own metadata cleanly.
     const params = new URLSearchParams({ doctype, with_parent: '0', save_user_settings: '0' });
-    const body = (await this.request(`/api/method/frappe.desk.form.load.getdoctype?${params}`)) as {
-      docs?: (DocTypeMeta & { permissions?: DocPerm[] })[];
-      user_settings?: string | Record<string, unknown>;
-    };
-    const docs = body.docs ?? [];
+    const raw = await this.request(`/api/method/frappe.desk.form.load.getdoctype?${params}`);
+    const body = parseRpcPayload(getMetaEnvelopeSchema, raw, 'frappe.desk.form.load.getdoctype');
+    const docs = (body.docs ?? []) as unknown as (DocTypeMeta & { permissions?: DocPerm[] })[];
     const meta = docs.find((d) => d.name === doctype) ?? docs[0];
     if (!meta) throw new FrappeApiError(`No meta returned for ${doctype}`, { httpStatus: 404 });
 
@@ -219,19 +233,7 @@ class FrappeClientImpl implements FrappeClient {
       }
     }
 
-    let userSettings: Record<string, unknown> | undefined;
-    if (typeof body.user_settings === 'string' && body.user_settings.trim()) {
-      try {
-        const parsed = JSON.parse(body.user_settings);
-        if (parsed && typeof parsed === 'object') {
-          userSettings = parsed as Record<string, unknown>;
-        }
-      } catch {
-        // Ignore malformed user_settings JSON.
-      }
-    } else if (body.user_settings && typeof body.user_settings === 'object') {
-      userSettings = body.user_settings;
-    }
+    const userSettings = parseUserSettings(body.user_settings);
 
     return { meta, childMetas, docperms: meta.permissions ?? [], userSettings };
   }
@@ -249,11 +251,12 @@ class FrappeClientImpl implements FrappeClient {
     if (args.fieldname) form.append('fieldname', args.fieldname);
     form.append('folder', args.folder ?? 'Home');
 
-    const body = (await this.request('/api/method/upload_file', {
+    const raw = await this.request('/api/method/upload_file', {
       method: 'POST',
       body: form,
-    })) as { message: UploadedFile };
-    return body.message;
+    });
+    const body = parseRpcPayload(uploadFileEnvelopeSchema, raw, 'upload_file');
+    return body.message as unknown as UploadedFile;
   }
 
   async downloadFile(method: string, args: Record<string, unknown> = {}): Promise<{ blob: Blob; filename: string }> {
@@ -299,7 +302,7 @@ class FrappeClientImpl implements FrappeClient {
     query?: string;
     ignoreUserPermissions?: boolean;
   }): Promise<LinkOption[]> {
-    const body = (await this.request('/api/method/frappe.desk.search.search_link', {
+    const raw = await this.request('/api/method/frappe.desk.search.search_link', {
       method: 'POST',
       body: JSON.stringify({
         doctype: args.doctype,
@@ -308,8 +311,18 @@ class FrappeClientImpl implements FrappeClient {
         ...(args.query ? { query: args.query } : {}),
         ...(args.ignoreUserPermissions ? { ignore_user_permissions: 1 } : {}),
       }),
-    })) as { message?: LinkOption[]; results?: LinkOption[] };
-    return body.message ?? body.results ?? [];
+    });
+    const body = parseRpcPayload(
+      searchLinkEnvelopeSchema,
+      raw,
+      'frappe.desk.search.search_link'
+    );
+    return (body.message ?? body.results ?? []).map((item) => ({
+      ...item,
+      value: item.value,
+      label: item.label ?? undefined,
+      description: item.description ?? undefined,
+    }));
   }
 }
 
