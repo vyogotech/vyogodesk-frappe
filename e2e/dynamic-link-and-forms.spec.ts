@@ -29,4 +29,21 @@ test.describe('Dynamic Link and form validation (live SNE)', () => {
       timeout: 15_000,
     });
   });
+
+  test('Material Request validates empty required items child table client-side', async ({ page }) => {
+    await page.goto('/');
+    await page.getByPlaceholder('https://your-instance.erpnext.com').fill(BENCH_ORIGIN);
+    await page.getByPlaceholder('Enter your username').fill('Administrator');
+    await page.getByPlaceholder('••••••••').fill('admin');
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await expect(page).toHaveURL(/\/my-day/, { timeout: 15_000 });
+
+    await page.goto('/doctype/Material%20Request/new');
+    await expect(page.locator('heading, h1', { hasText: /New Material Request/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.locator('form').getByRole('button', { name: 'Create' }).first().click();
+    await expect(page.getByText(/Items is required/i).first()).toBeVisible({ timeout: 10_000 });
+  });
 });

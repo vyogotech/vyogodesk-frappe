@@ -174,6 +174,7 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
     value = [],
     onChange,
     disabled,
+    error,
     doc,
     frm,
 }) => {
@@ -474,7 +475,13 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
     };
 
     return (
-        <div className="overflow-hidden rounded-lg border bg-card">
+        <div
+            className={
+                error
+                    ? 'overflow-hidden rounded-lg border border-destructive bg-card'
+                    : 'overflow-hidden rounded-lg border bg-card'
+            }
+        >
             <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-foreground">

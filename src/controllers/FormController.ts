@@ -5,7 +5,7 @@ import type { FrappeClient } from '../lib/api/client';
 import { ScriptRegistry } from '../core/registry/ScriptRegistry';
 import { EventBus } from '../core/eventbus/EventBus';
 import { collectLayoutHiddenFields, evaluateFieldVisibility } from '../lib/expr/dependsOn';
-import { getPermissionSession, resolveFieldPermission } from '../lib/perm/evaluate';
+import { getPermissionSession, resolveFieldPermission, type PermissionContext } from '../lib/perm/evaluate';
 import { isFieldAllowedByList } from '../views/forms/wizardModel';
 import { getOrCreateFrappeRuntime, isDeskRuntimeEnabled, type DeskFrmAdapter } from '../lib/deskRuntime';
 import {
@@ -171,7 +171,7 @@ export class FormControllerImpl implements IFormController {
                 ? { ...validateDocumentName(this._meta, this.doc, this._isNew) }
                 : {};
         const doc = this.doc;
-        const { overrides, docperms, visibleFields } = this.store.getState();
+        const { overrides, docperms, visibleFields, childMetas } = this.store.getState();
         const visibleSet = visibleFields ? new Set(visibleFields) : null;
         const permCtx = { docperms, ...getPermissionSession() };
         const layoutHidden = collectLayoutHiddenFields(this._meta.fields, doc);
@@ -186,9 +186,31 @@ export class FormControllerImpl implements IFormController {
             if (!isFieldAllowedByList(effectiveField, doc, visibleSet)) continue;
 
             const { hidden, reqd } = evaluateFieldVisibility(effectiveField, doc);
-            if (!reqd || hidden || layoutHidden.has(field.fieldname)) continue;
+            if (hidden || layoutHidden.has(field.fieldname)) continue;
 
             const value = doc[field.fieldname];
+            const isTableField =
+                effectiveField.fieldtype === 'Table' || effectiveField.fieldtype === 'Table MultiSelect';
+
+            if (isTableField) {
+                const rows = Array.isArray(value) ? value : [];
+                if (reqd && rows.length === 0) {
+                    errors[field.fieldname] = `${effectiveField.label || field.fieldname} is required`;
+                    continue;
+                }
+                if (effectiveField.fieldtype === 'Table' && rows.length > 0 && effectiveField.options) {
+                    const childMeta = childMetas[effectiveField.options];
+                    if (childMeta?.fields) {
+                        const childError = validateChildTableField(effectiveField, rows, childMeta, permCtx);
+                        if (childError) {
+                            errors[field.fieldname] = childError;
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if (!reqd) continue;
             if (value === undefined || value === null || value === '') {
                 errors[field.fieldname] = `${effectiveField.label || field.fieldname} is required`;
             }
@@ -519,4 +541,53 @@ export function createFormController(
     client: FrappeClient
 ): FormControllerImpl {
     return new FormControllerImpl(store, meta, isNew, client);
+}
+
+function validateChildTableField(
+    tableField: DocField,
+    rows: readonly unknown[],
+    childMeta: DocTypeMeta,
+    parentPermCtx: PermissionContext
+): string | null {
+    const tableLabel = tableField.label || tableField.fieldname;
+    // Child rows inherit the parent table's permlevel check for parent-scoped permissions,
+    // and evaluate child-level `permlevel` against the same session roles.
+    const childPermCtx: PermissionContext = {
+        docperms: parentPermCtx.docperms,
+        user: parentPermCtx.user,
+        userRoles: parentPermCtx.userRoles,
+    };
+    const missing: string[] = [];
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || typeof row !== 'object') continue;
+        const rowRecord = row as Record<string, unknown>;
+        const rowLayoutHidden = collectLayoutHiddenFields(childMeta.fields, rowRecord);
+
+        for (const childField of childMeta.fields) {
+            if (LAYOUT_FIELDTYPES.has(childField.fieldtype)) continue;
+            if (rowLayoutHidden.has(childField.fieldname)) continue;
+
+            const fieldPerm = resolveFieldPermission(childField, childPermCtx);
+            if (!fieldPerm.visible || !fieldPerm.editable) continue;
+
+            const { hidden, reqd } = evaluateFieldVisibility(childField, rowRecord);
+            if (!reqd || hidden) continue;
+
+            const val = rowRecord[childField.fieldname];
+            const isEmpty =
+                val === undefined ||
+                val === null ||
+                val === '' ||
+                (Array.isArray(val) && val.length === 0);
+            if (isEmpty) {
+                missing.push(
+                    `${tableLabel} (row ${i + 1}): ${childField.label || childField.fieldname} is required`
+                );
+            }
+        }
+    }
+
+    return missing.length > 0 ? missing.join('; ') : null;
 }
