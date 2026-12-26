@@ -19,7 +19,6 @@ import {
     resolveFieldPermission,
     type PermissionContext,
 } from '../../lib/perm/evaluate';
-import { getFrappeApp } from '../../lib/frappe';
 import { getFrappeClient } from '../../lib/api/client';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -207,30 +206,18 @@ export const TableField: React.FC<FieldRendererProps<Record<string, unknown>[]>>
             let meta: DocTypeMeta | null = null;
             let gridViewColumns: GridViewColumnConfig[] | undefined;
 
-            try {
-                if (parentDoctype && parentDoctype !== targetDoctype) {
-                    const parentRes = await getFrappeClient().getMeta(parentDoctype);
-                    if (parentRes?.childMetas?.[targetDoctype]) {
-                        meta = parentRes.childMetas[targetDoctype];
-                    }
-                    gridViewColumns = extractGridViewColumns(parentRes?.userSettings, targetDoctype);
+            if (parentDoctype && parentDoctype !== targetDoctype) {
+                const parentRes = await getFrappeClient().getMeta(parentDoctype);
+                if (parentRes?.childMetas?.[targetDoctype]) {
+                    meta = parentRes.childMetas[targetDoctype];
                 }
-                if (!meta) {
-                    const res = await getFrappeClient().getMeta(targetDoctype);
-                    meta = res?.meta?.name === targetDoctype ? res.meta : res?.childMetas?.[targetDoctype] ?? res?.meta ?? null;
-                    if (!gridViewColumns) {
-                        gridViewColumns = extractGridViewColumns(res?.userSettings, targetDoctype);
-                    }
-                }
-            } catch {
-                // Fall back to legacy shim if a caller/test only mocks getFrappeApp.
+                gridViewColumns = extractGridViewColumns(parentRes?.userSettings, targetDoctype);
             }
             if (!meta) {
-                const legacy = await getFrappeApp().getMeta(targetDoctype);
-                const docs = legacy?.docs ?? [];
-                const matched = docs.find((d) => d.name === targetDoctype) ?? docs[0];
-                if (matched) {
-                    meta = matched as DocTypeMeta;
+                const res = await getFrappeClient().getMeta(targetDoctype);
+                meta = res?.meta?.name === targetDoctype ? res.meta : res?.childMetas?.[targetDoctype] ?? res?.meta ?? null;
+                if (!gridViewColumns) {
+                    gridViewColumns = extractGridViewColumns(res?.userSettings, targetDoctype);
                 }
             }
             if (meta?.fields) {

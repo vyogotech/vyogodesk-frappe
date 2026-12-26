@@ -14,7 +14,8 @@ import type {
 } from '../../core/types';
 import { FrappeApiError, buildApiError, parseServerMessages, type ServerMessage } from './errors';
 import { withCsrfHeader, setCsrfToken as setCsrfTokenState } from './csrf';
-import { parseLoggedUserResponse } from './userSession';
+import { getRuntimeConfig } from './config';
+import { parseLoggedUserResponse, type LoggedUserSession } from './userSession';
 import {
   getCountResultSchema,
   getDocEnvelopeSchema,
@@ -27,8 +28,20 @@ import {
   uploadFileEnvelopeSchema,
 } from './schemas';
 
+export const STORAGE_KEY_URL = 'erpnext_url';
+const STORAGE_KEY_SESSION = 'erpnext_session';
+
 export interface FrappeClient {
+  getBaseUrl(): string;
+  setBaseUrl(url: string): void;
   call<T>(method: string, args?: Record<string, unknown>): Promise<T>;
+  /** For endpoints that return top-level keys outside `.message` (e.g. `results`, `docs`). */
+  callRaw<T = Record<string, unknown>>(method: string, args?: Record<string, unknown>): Promise<T>;
+  /** Reads a REST resource directly (`GET /api/resource/:doctype/:name`). */
+  getResource<T = Record<string, unknown>>(doctype: string, name: string): Promise<T>;
+  login(username: string, password: string): Promise<boolean>;
+  logout(): Promise<void>;
+  getCurrentUserSession(): Promise<LoggedUserSession | null>;
   getDoc(doctype: string, name: string): Promise<{ doc: Document; docinfo: DocInfo }>;
   saveDoc(
     doc: Document & { __islocal?: 0 | 1 },
@@ -70,6 +83,10 @@ class FrappeClientImpl implements FrappeClient {
     this.baseUrl = baseUrl.replace(/\/$/, '');
   }
 
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   setBaseUrl(url: string): void {
     this.baseUrl = url.replace(/\/$/, '');
   }
@@ -109,11 +126,64 @@ class FrappeClientImpl implements FrappeClient {
   }
 
   async call<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
+    const body = await this.callRaw<{ message: T }>(method, args);
+    return body.message;
+  }
+
+  async callRaw<T = Record<string, unknown>>(
+    method: string,
+    args: Record<string, unknown> = {}
+  ): Promise<T> {
     const body = await this.request(`/api/method/${method}`, {
       method: 'POST',
       body: JSON.stringify(args),
     });
-    return (body as { message: T }).message;
+    return body as T;
+  }
+
+  async getResource<T = Record<string, unknown>>(doctype: string, name: string): Promise<T> {
+    const body = await this.request(`/api/resource/${doctype}/${name}`);
+    return body as T;
+  }
+
+  async login(username: string, password: string): Promise<boolean> {
+    setCsrfTokenState(null);
+    const body = (await this.request('/api/method/login', {
+      method: 'POST',
+      body: JSON.stringify({ usr: username, pwd: password }),
+    })) as { message?: string };
+    if (body.message === 'Logged In') {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(
+          STORAGE_KEY_SESSION,
+          JSON.stringify({ username, url: this.baseUrl, timestamp: Date.now() })
+        );
+      }
+      return true;
+    }
+    throw new Error('Login failed');
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.request('/api/method/logout', { method: 'POST' });
+    } finally {
+      setCsrfTokenState(null);
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEY_SESSION);
+      }
+    }
+  }
+
+  async getCurrentUserSession(): Promise<LoggedUserSession | null> {
+    try {
+      const body = await this.request('/api/method/frappe.auth.get_logged_user', {
+        method: 'GET',
+      });
+      return parseLoggedUserResponse(body);
+    } catch {
+      return null;
+    }
   }
 
   async getDoc(doctype: string, name: string): Promise<{ doc: Document; docinfo: DocInfo }> {
@@ -333,9 +403,51 @@ export function createFrappeClient(baseUrl: string): FrappeClient {
   return clientInstance;
 }
 
+export interface InitializeFrappeClientOptions {
+  /** When false, never read from or persist to `localStorage` (used when backend URL is locked). */
+  persist?: boolean;
+}
+
+/** Initialize the singleton `FrappeClient`, optionally persisting the URL to `localStorage`. */
+export function initializeFrappeClient(
+  url?: string,
+  options?: InitializeFrappeClientOptions
+): FrappeClient {
+  const persist = options?.persist !== false;
+  const storedUrl =
+    persist && typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY_URL) || '' : '';
+  const targetUrl = persist ? url || storedUrl : (url ?? '');
+  const client = createFrappeClient(targetUrl);
+  if (persist && typeof window !== 'undefined' && url) {
+    localStorage.setItem(STORAGE_KEY_URL, targetUrl.replace(/\/$/, ''));
+  }
+  return client;
+}
+
+/** Return the singleton `FrappeClient`, initializing lazily from runtime config if needed. */
+export function ensureFrappeClient(): FrappeClient {
+  if (!clientInstance) {
+    const runtimeConfig = getRuntimeConfig();
+    return initializeFrappeClient(runtimeConfig.backendUrl || undefined, {
+      persist: !runtimeConfig.lockBackendUrl,
+    });
+  }
+  return clientInstance;
+}
+
 export function getFrappeClient(): FrappeClient {
   if (!clientInstance) {
     throw new Error('FrappeClient not initialized — call createFrappeClient(baseUrl) first.');
   }
   return clientInstance;
+}
+
+/** Test-only helper returning the singleton if initialized, or null without throwing. */
+export function getOptionalFrappeClient(): FrappeClient | null {
+  return clientInstance;
+}
+
+/** Test-only escape hatch to clear the cached FrappeClient singleton. */
+export function __resetFrappeClientForTests(): void {
+  clientInstance = null;
 }

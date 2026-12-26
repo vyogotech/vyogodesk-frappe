@@ -10,15 +10,6 @@ import { OnboardingWidget } from '../widgets/OnboardingWidget';
 import { QuickListWidget } from '../widgets/QuickListWidget';
 import type { Workspace } from '../../hooks/useWorkspaces';
 
-vi.mock('../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    getDocList: vi.fn().mockResolvedValue([
-      { name: 'DOC-001', modified: '2026-08-01' }
-    ]),
-    call: vi.fn().mockResolvedValue({ message: 42 })
-  })
-}));
-
 vi.mock('../../lib/api/client', () => ({
   getFrappeClient: () => ({
     getDoc: vi.fn().mockResolvedValue({ data: [] }),

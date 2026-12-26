@@ -1,6 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { getFrappeApp } from "../lib/frappe";
+import { getOptionalFrappeClient } from "../lib/api/client";
 
 const INTERNAL_SPA_PREFIXES = new Set([
   "",
@@ -38,12 +38,7 @@ const NotFound = () => {
 
     const probe = async () => {
       try {
-        let baseUrl = "";
-        try {
-          baseUrl = getFrappeApp().getBaseUrl().replace(/\/$/, "");
-        } catch {
-          baseUrl = "";
-        }
+        const baseUrl = getOptionalFrappeClient()?.getBaseUrl().replace(/\/$/, "") ?? "";
         const target = `${baseUrl}${location.pathname}${location.search}${location.hash}`;
         const res = await fetch(`${baseUrl}${location.pathname}`, {
           method: "HEAD",

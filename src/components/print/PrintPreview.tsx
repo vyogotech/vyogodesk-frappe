@@ -4,7 +4,7 @@ import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Printer } from 'lucide-react';
-import { getFrappeApp } from '../../lib/frappe';
+import { getFrappeClient } from '../../lib/api/client';
 import { useDocTypePrint } from '../../hooks/useRegistry';
 import { ExtensionErrorBoundary } from '../../core/registry/ExtensionErrorBoundary';
 
@@ -36,13 +36,14 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
   useEffect(() => {
     const loadFormats = async () => {
       try {
-        const frappe = getFrappeApp();
-        const res = await frappe.getDocList('Print Format', {
+        const frappe = getFrappeClient();
+        const res = await frappe.call<Record<string, unknown>[]>('frappe.client.get_list', {
+          doctype: 'Print Format',
           fields: ['name'],
           filters: { doc_type: doctype },
         });
-        if (res && res.length > 0) {
-          const names = res.map((f: Record<string, unknown>) => String(f.name));
+        if (Array.isArray(res) && res.length > 0) {
+          const names = res.map((f) => String(f.name));
           if (!names.includes('Standard')) names.unshift('Standard');
           setAvailableFormats(names);
         }
@@ -56,11 +57,11 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
   const fetchPrintHTML = useCallback(async () => {
     setLoading(true);
     try {
-      const frappe = getFrappeApp();
+      const frappe = getFrappeClient();
       // doc/name must be separate strings, not {doctype, name} — the server only fully loads
       // the document (fields, child tables) via this path; an object routes to frappe.get_doc()
       // instead, which builds a doc from just the given keys and renders every field blank.
-      const response = await frappe.call<{ message?: string | { html?: string } }>(
+      const result = await frappe.call<string | { html?: string }>(
         'frappe.www.printview.get_html_and_style',
         {
           doc: doctype,
@@ -69,7 +70,6 @@ const DefaultPrintPreview: React.FC<PrintPreviewProps> = ({ doctype, name }) => 
           no_letterhead: withLetterhead ? 0 : 1,
         }
       );
-      const result = response?.message;
       setHtmlContent(typeof result === 'string' ? result : result?.html || '');
     } catch (err) {
       console.error('Failed to load print HTML:', err);

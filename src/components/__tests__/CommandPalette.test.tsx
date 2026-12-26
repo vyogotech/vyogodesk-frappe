@@ -11,9 +11,10 @@ const { mockCall } = vi.hoisted(() => ({
   mockCall: vi.fn(),
 }));
 
-vi.mock('../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    call: mockCall,
+vi.mock('../../lib/api/client', () => ({
+  getFrappeClient: () => ({
+    call: (method: string, args?: unknown) => mockCall(method, args).then((r: { message?: unknown }) => r?.message ?? r),
+    callRaw: mockCall,
   }),
 }));
 

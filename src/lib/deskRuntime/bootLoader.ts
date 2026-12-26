@@ -10,7 +10,7 @@
 import { ShellRegistry } from '../../core/registry/ShellRegistry';
 import { getFrappeClient } from '../api/client';
 import { getCsrfToken } from '../api/csrf';
-import { getFrappeApp } from '../frappe';
+import { getOptionalFrappeClient } from '../api/client';
 import {
   applyBootPayload,
   getOrCreateFrappeRuntime,
@@ -146,11 +146,7 @@ export function evaluateDeskScript(
 }
 
 function getBaseOrigin(): string {
-  try {
-    return getFrappeApp().getBaseUrl().replace(/\/$/, '');
-  } catch {
-    return '';
-  }
+  return getOptionalFrappeClient()?.getBaseUrl().replace(/\/$/, '') ?? '';
 }
 
 function resolveAssetUrl(assetPath: string): string {

@@ -28,6 +28,13 @@ const { callMock, getDocListMock } = vi.hoisted(() => {
     if (method === 'frappe.www.printview.get_html_and_style') {
       return Promise.resolve({ html: '<div>Print HTML Content</div>' });
     }
+    if (method === 'frappe.client.get_list') {
+      return Promise.resolve({
+        message: [
+          { name: 'FILE-001', file_name: 'test.pdf', file_size: 2048, creation: '2026-08-01' },
+        ],
+      });
+    }
     return Promise.resolve({ message: 'ok' });
   });
 
@@ -48,14 +55,7 @@ const { callMock, getDocListMock } = vi.hoisted(() => {
   return { callMock, getDocListMock };
 });
 
-vi.mock('../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    call: callMock,
-    getDocList: getDocListMock,
-  }),
-}));
-
-// ReportRunner, KanbanView, and CalendarView talk to FrappeClient directly (not the deprecated shim).
+// ReportRunner, KanbanView, and CalendarView talk to FrappeClient directly.
 vi.mock('../../lib/api/client', () => ({
   getFrappeClient: () => ({
     call: (method: string, args?: unknown) => callMock(method, args).then((r: any) => r?.message ?? r),

@@ -31,13 +31,6 @@ vi.mock('../../../lib/api/client', () => ({
   }),
 }));
 
-vi.mock('../../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    getDocList: mockGetDocList,
-    call: mockCall,
-  }),
-}));
-
 vi.mock('../../../lib/scripts', () => ({
   loadAndRunClientScripts: vi.fn().mockResolvedValue(undefined),
   loadAndRunListClientScripts: vi.fn().mockResolvedValue(undefined),

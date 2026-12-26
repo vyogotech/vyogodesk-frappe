@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getFrappeApp, initializeFrappe, resolveUserAvatarUrl, STORAGE_KEY_URL } from '../lib/frappe';
+import {
+  ensureFrappeClient,
+  initializeFrappeClient,
+  STORAGE_KEY_URL,
+} from '../lib/api/client';
+import { resolveUserAvatarUrl } from '../lib/api/userSession';
 import { getRuntimeConfig } from '../lib/api/config';
 import { discoverAndInstallExtensions } from '../core/registry/discoverExtensions';
 import { setEvalSessionUser } from '../lib/expr/evalScope';
@@ -66,7 +71,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       const runtimeConfig = getRuntimeConfig();
       setLockBackendUrl(runtimeConfig.lockBackendUrl);
-      const frappe = getFrappeApp();
+      const frappe = ensureFrappeClient();
 
       // Standalone Desk with no configured URL and no locked backend fails closed to LoginForm
       // without issuing unconfigured network requests.
@@ -105,7 +110,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         // Primary: Frappe's native User REST resource (`GET /api/resource/User/{id}`), matching
         // mobile and working cleanly on both stock Frappe and gateway/auth-service deployments.
         try {
-          const restRes = await frappe.getDoc<{ data?: RawUserDoc } & RawUserDoc>(
+          const restRes = await frappe.getResource<{ data?: RawUserDoc } & RawUserDoc>(
             'User',
             encodeURIComponent(currentUser)
           );
@@ -116,12 +121,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         } catch {
           // Fallback to Desk RPC when `/api/resource/User/{id}` isn't exposed or allowed.
           try {
-            const rpcRes = await frappe.call<{ message?: RawUserDoc }>('frappe.client.get', {
+            const rpcRes = await frappe.call<RawUserDoc>('frappe.client.get', {
               doctype: 'User',
               name: currentUser,
             });
-            if (rpcRes?.message && typeof rpcRes.message === 'object') {
-              userDoc = rpcRes.message;
+            if (rpcRes && typeof rpcRes === 'object') {
+              userDoc = rpcRes;
             }
           } catch {
             // Fall back to the rich fields returned by `get_logged_user` (if any).
@@ -181,11 +186,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       const runtimeConfig = getRuntimeConfig();
       if (!runtimeConfig.lockBackendUrl && newErpnextUrl) {
-        initializeFrappe(newErpnextUrl);
+        initializeFrappeClient(newErpnextUrl);
         setErpnextUrl(newErpnextUrl);
       }
 
-      const frappe = getFrappeApp();
+      const frappe = ensureFrappeClient();
       await frappe.login(username, password);
       await checkAuth({ force: true });
     } catch (error) {
@@ -198,7 +203,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsLoading(true);
     try {
       await exchange();
-      setErpnextUrl(getFrappeApp().getBaseUrl());
+      setErpnextUrl(ensureFrappeClient().getBaseUrl());
       await checkAuth({ force: true });
     } catch (error) {
       setIsLoading(false);
@@ -208,7 +213,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = async () => {
     try {
-      const frappe = getFrappeApp();
+      const frappe = ensureFrappeClient();
       await frappe.logout();
     } catch (error) {
       console.error('Logout failed:', error);

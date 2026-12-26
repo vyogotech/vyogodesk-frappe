@@ -128,4 +128,38 @@ describe('FrappeClient.getList / getCount Virtual DocType compatibility', () => 
       },
     });
   });
+
+  it('supports getBaseUrl, getResource, callRaw, login, logout, and getCurrentUserSession (#26)', async () => {
+    const client = createFrappeClient('http://localhost:8000/');
+    expect(client.getBaseUrl()).toBe('http://localhost:8000');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: { name: 'Administrator', full_name: 'Admin' } }), { status: 200 })
+    );
+    const userRes = await client.getResource<{ data?: { name: string } }>('User', 'Administrator');
+    expect(userRes.data?.name).toBe('Administrator');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ results: [{ title: 'INV-1' }] }), { status: 200 })
+    );
+    const rawRes = await client.callRaw<{ results?: { title: string }[] }>(
+      'frappe.utils.global_search.search',
+      { text: 'INV' }
+    );
+    expect(rawRes.results?.[0].title).toBe('INV-1');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Logged In' }), { status: 200 })
+    );
+    await expect(client.login('Administrator', 'admin')).resolves.toBe(true);
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Administrator', csrf_token: 'tok-1' }), { status: 200 })
+    );
+    const session = await client.getCurrentUserSession();
+    expect(session?.user).toBe('Administrator');
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Logged Out' }), { status: 200 }));
+    await client.logout();
+  });
 });

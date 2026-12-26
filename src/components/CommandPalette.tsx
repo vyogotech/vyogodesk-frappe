@@ -11,7 +11,7 @@ import {
     CommandShortcut,
 } from './ui/command';
 import { useWorkspaces } from '../hooks/useWorkspaces';
-import { getFrappeApp } from '../lib/frappe';
+import { getFrappeClient } from '../lib/api/client';
 import { useCommand } from '../contexts/CommandContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { useExtensionCommands } from '../hooks/useRegistry';
@@ -70,7 +70,7 @@ export function CommandPalette() {
 
     const navigate = useNavigate();
     const { workspaces } = useWorkspaces();
-    const frappe = getFrappeApp();
+    const frappe = getFrappeClient();
     const extensionCommands = useExtensionCommands();
 
     const groupedExtensionCommands = useMemo(() => {
@@ -129,7 +129,7 @@ export function CommandPalette() {
 
     const fetchDocTypes = async () => {
         try {
-            const response = await frappe.call('frappe.client.get_list', {
+            const response = await frappe.call<DocTypeSummary[]>('frappe.client.get_list', {
                 doctype: 'DocType',
                 filters: { istable: 0 },
                 fields: ['name', 'module'],
@@ -137,8 +137,8 @@ export function CommandPalette() {
                 order_by: 'modified desc'
             });
 
-            if (response && Array.isArray(response.message)) {
-                setDoctypes((response.message as DocTypeSummary[]).map((d) => d.name));
+            if (Array.isArray(response)) {
+                setDoctypes(response.map((d) => d.name));
             }
         } catch (e) {
             console.error('Failed to fetch DocTypes', e);
@@ -162,20 +162,20 @@ export function CommandPalette() {
                 }));
 
             // Prepare parallel remote calls
-            const [docTypeResponse, globalSearchResponse] = await Promise.all([
+            const [docTypeList, globalSearchResponse] = await Promise.all([
                 // 2. DocTypes (Remote)
-                frappe.call<{ message?: DocTypeSummary[] }>('frappe.client.get_list', {
+                frappe.call<DocTypeSummary[]>('frappe.client.get_list', {
                     doctype: 'DocType',
                     filters: [['name', 'like', `%${txt}%`], ['istable', '=', 0]],
                     fields: ['name', 'module'],
                     limit_page_length: 5
-                }).catch((e): { message: DocTypeSummary[] } => {
+                }).catch((e): DocTypeSummary[] => {
                     console.error('DocType search failed', e);
-                    return { message: [] };
+                    return [];
                 }),
                 
                 // 3. Global Documents (Remote — real Frappe v15/v16/v17 whitelisted endpoint)
-                frappe.call<{ results?: GlobalSearchRow[]; message?: GlobalSearchRow[] } | GlobalSearchRow[]>(
+                frappe.callRaw<{ results?: GlobalSearchRow[]; message?: GlobalSearchRow[] } | GlobalSearchRow[]>(
                     'frappe.utils.global_search.search',
                     {
                         text: txt,
@@ -190,8 +190,8 @@ export function CommandPalette() {
 
             // Process DocTypes
             const matchedDocTypes: SearchResult[] = [];
-            if (docTypeResponse && Array.isArray(docTypeResponse.message)) {
-                docTypeResponse.message.forEach((d) => {
+            if (Array.isArray(docTypeList)) {
+                docTypeList.forEach((d) => {
                     const encodedName = encodeURIComponent(d.name);
                     matchedDocTypes.push({
                         value: `${d.name} List`,

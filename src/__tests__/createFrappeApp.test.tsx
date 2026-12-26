@@ -7,7 +7,10 @@ import { createFrappeApp, unmountFrappeApp } from '../index';
 import { defineExtension, useShellConfig } from '../sdk';
 import { ShellRegistry } from '../core/registry/ShellRegistry';
 import { __resetRuntimeConfigCache, getRuntimeConfig } from '../lib/api/config';
-import { __resetFrappeForTests, getFrappeApp } from '../lib/frappe';
+import {
+  __resetFrappeClientForTests,
+  getFrappeClient,
+} from '../lib/api/client';
 
 describe('createFrappeApp', () => {
   const createdRoots: HTMLElement[] = [];
@@ -29,7 +32,7 @@ describe('createFrappeApp', () => {
     });
     ShellRegistry.clear();
     __resetRuntimeConfigCache();
-    __resetFrappeForTests();
+    __resetFrappeClientForTests();
     document.getElementById('frappe-shell-theme')?.remove();
     delete document.documentElement.dataset.density;
     vi.restoreAllMocks();
@@ -91,7 +94,7 @@ describe('createFrappeApp', () => {
       lockBackendUrl: true,
       benchUrl: 'https://api.example.com',
     });
-    expect(getFrappeApp().getBaseUrl()).toBe('https://api.example.com');
+    expect(getFrappeClient().getBaseUrl()).toBe('https://api.example.com');
     expect(ShellRegistry.getConfig().brand).toEqual({
       name: 'Acme Ops',
       subtitle: 'Field Suite',

@@ -38,13 +38,6 @@ vi.mock('@/lib/api/client', () => ({
   }),
 }));
 
-vi.mock('@/lib/frappe', () => ({
-  getFrappeApp: () => ({
-    call: vi.fn().mockResolvedValue({ message: [] }),
-    getDocList: vi.fn().mockResolvedValue([]),
-  }),
-}));
-
 vi.mock('@/lib/scripts', () => ({
   loadAndRunClientScripts: vi.fn().mockResolvedValue(undefined),
 }));

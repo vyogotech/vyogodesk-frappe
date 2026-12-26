@@ -9,7 +9,7 @@ import { setScriptRouterNavigate, setScriptSessionUser } from "./lib/scripts";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { AppSidebar } from "./components/AppSidebar";
 import LoginForm from "./components/LoginForm";
-import { initializeFrappe } from "./lib/frappe";
+import { initializeFrappeClient } from "./lib/api/client";
 import { loadRuntimeConfig, setRuntimeConfig, type RuntimeConfig } from "./lib/api/config";
 import { initializeFramework, isFrameworkInitialized } from "./init";
 import { installBundledExtensions } from "./core/registry/installExtension";
@@ -46,7 +46,7 @@ export async function bootstrapFrappeApp(options?: BootstrapOptions): Promise<vo
     setRuntimeConfig(options.config);
   }
   const config = await loadRuntimeConfig();
-  initializeFrappe(config.backendUrl || undefined, { persist: !config.lockBackendUrl });
+  initializeFrappeClient(config.backendUrl || undefined, { persist: !config.lockBackendUrl });
   if (!isFrameworkInitialized()) {
     initializeFramework();
   }

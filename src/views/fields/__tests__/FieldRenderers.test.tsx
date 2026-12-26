@@ -35,29 +35,7 @@ const uploadFileMock = vi.fn();
 const getMetaMock = vi.fn();
 const searchLinkMock = vi.fn();
 
-// Mock legacy getFrappeApp (used by LinkField / TableField)
-vi.mock('../../../lib/frappe', () => ({
-    getFrappeApp: () => ({
-        call: vi.fn().mockResolvedValue({
-            results: [
-                { value: 'ACC-SINV-2024-00001', description: 'Sales Invoice 1' },
-                { value: 'ACC-SINV-2024-00002', description: 'Sales Invoice 2' },
-            ],
-        }),
-        getMeta: vi.fn().mockResolvedValue({
-            docs: [
-                {
-                    fields: [
-                        { fieldname: 'item_code', label: 'Item Code', fieldtype: 'Link', in_list_view: 1 },
-                        { fieldname: 'qty', label: 'Quantity', fieldtype: 'Float', in_list_view: 1 },
-                    ],
-                },
-            ],
-        }),
-    }),
-}));
-
-// Mock FrappeClient (used by AttachField, TableMultiSelectField)
+// Mock FrappeClient (used by AttachField, LinkField, TableField, TableMultiSelectField)
 vi.mock('../../../lib/api/client', () => ({
     getFrappeClient: () => ({
         uploadFile: uploadFileMock,

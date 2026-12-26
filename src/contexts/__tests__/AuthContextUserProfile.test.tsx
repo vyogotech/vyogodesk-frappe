@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '../AuthContext';
-import { initializeFrappe } from '../../lib/frappe';
+import { initializeFrappeClient } from '../../lib/api/client';
 import { setRuntimeConfig } from '../../lib/api/config';
 import { getCsrfToken, setCsrfToken } from '../../lib/api/csrf';
 import { parseLoggedUserResponse, resolveUserAvatarUrl } from '../../lib/api/userSession';
@@ -50,7 +50,7 @@ describe('userSession helpers & AuthContext native Frappe profile loading', () =
   beforeEach(() => {
     setCsrfToken(null);
     setRuntimeConfig({ backendUrl: '', lockBackendUrl: true });
-    initializeFrappe('', { persist: false });
+    initializeFrappeClient('', { persist: false });
   });
 
   afterEach(() => {

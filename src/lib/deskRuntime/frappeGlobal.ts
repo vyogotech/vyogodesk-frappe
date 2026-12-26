@@ -9,7 +9,7 @@
 import type { DocField, DocTypeMeta, Document, FrappeFilter } from '../../core/types';
 import { getFrappeClient } from '../api/client';
 import { withCsrfHeader } from '../api/csrf';
-import { getFrappeApp } from '../frappe';
+import { getOptionalFrappeClient } from '../api/client';
 import { toast } from '../../hooks/use-toast';
 import { setPermissionSession } from '../perm/evaluate';
 import {
@@ -420,12 +420,7 @@ async function callRawEndpoint(
   // need direct JSON parsing because FrappeClient.call strips everything outside `.message`.
   if (typeof fetch === 'function') {
     try {
-      let base = '';
-      try {
-        base = getFrappeApp().getBaseUrl().replace(/\/$/, '');
-      } catch {
-        base = '';
-      }
+      const base = getOptionalFrappeClient()?.getBaseUrl().replace(/\/$/, '') ?? '';
       const res = await fetch(`${base}/api/method/${method}`, {
         method: 'POST',
         credentials: 'include',

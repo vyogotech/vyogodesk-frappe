@@ -7,7 +7,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Badge } from '../ui/badge';
 import { MessageSquare, Paperclip, UserPlus, Tag, Send, X } from 'lucide-react';
-import { getFrappeApp } from '../../lib/frappe';
+import { getFrappeClient } from '../../lib/api/client';
 import { formatDate } from '../../lib/format/formatDate';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFormAttachmentsComponent } from '../../hooks/useRegistry';
@@ -84,7 +84,7 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
 
     setIsSubmitting(true);
     try {
-      const frappe = getFrappeApp();
+      const frappe = getFrappeClient();
       const userEmail = user?.email || user?.name || '';
       const userName = user?.full_name || userEmail;
       await frappe.call('frappe.desk.form.utils.add_comment', {
@@ -108,7 +108,7 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
     if (!newTag.trim()) return;
 
     try {
-      const frappe = getFrappeApp();
+      const frappe = getFrappeClient();
       await frappe.call('frappe.desk.doctype.tag.tag.add_tag', {
         dt: doctype,
         dn: name,
@@ -123,7 +123,7 @@ export const DocInfoSidebar: React.FC<DocInfoSidebarProps> = ({
 
   const handleRemoveTag = async (tag: string) => {
     try {
-      const frappe = getFrappeApp();
+      const frappe = getFrappeClient();
       await frappe.call('frappe.desk.doctype.tag.tag.remove_tag', {
         dt: doctype,
         dn: name,

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
-import { getFrappeApp } from '../../lib/frappe';
+import { getFrappeClient } from '../../lib/api/client';
 import { formatDate } from '../../lib/format/formatDate';
 import { File, Download } from 'lucide-react';
 
@@ -13,13 +13,14 @@ export const FileManager: React.FC = () => {
   const loadFiles = useCallback(async () => {
     setLoading(true);
     try {
-      const frappe = getFrappeApp();
-      const docs = await frappe.getDocList('File', {
+      const frappe = getFrappeClient();
+      const docs = await frappe.call<Record<string, unknown>[]>('frappe.client.get_list', {
+        doctype: 'File',
         fields: ['name', 'file_name', 'file_url', 'file_size', 'attached_to_doctype', 'attached_to_name', 'creation'],
         limit_page_length: 50,
         order_by: 'creation desc',
       });
-      setFiles((docs as Record<string, unknown>[]) || []);
+      setFiles(Array.isArray(docs) ? docs : []);
     } catch (err) {
       console.error('Failed to load file list:', err);
     } finally {

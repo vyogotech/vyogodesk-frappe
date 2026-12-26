@@ -70,13 +70,7 @@ vi.mock('../../../lib/api/client', () => ({
     getList: mockGetList,
     getCount: mockGetCount,
     call: mockClientCall,
-  }),
-}));
-
-vi.mock('../../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    call: mockAppCall,
-    getDocList: mockGetDocList,
+    callRaw: mockAppCall,
   }),
 }));
 

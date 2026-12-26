@@ -5,11 +5,11 @@ import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from '../AuthContext';
 import {
-  __resetFrappeForTests,
-  initializeFrappe,
-  STORAGE_KEY_SESSION,
+  __resetFrappeClientForTests,
+  initializeFrappeClient,
   STORAGE_KEY_URL,
-} from '../../lib/frappe';
+} from '../../lib/api/client';
+const STORAGE_KEY_SESSION = 'erpnext_session';
 import { __resetRuntimeConfigCache, setRuntimeConfig } from '../../lib/api/config';
 
 vi.mock('../../core/registry/discoverExtensions', () => ({
@@ -31,14 +31,14 @@ describe('AuthContext (cookie-first verification, establishSession, lockBackendU
   beforeEach(() => {
     localStorage.clear();
     __resetRuntimeConfigCache();
-    __resetFrappeForTests();
+    __resetFrappeClientForTests();
   });
 
   afterEach(() => {
     cleanup();
     localStorage.clear();
     __resetRuntimeConfigCache();
-    __resetFrappeForTests();
+    __resetFrappeClientForTests();
     vi.restoreAllMocks();
   });
 
@@ -76,24 +76,21 @@ describe('AuthContext (cookie-first verification, establishSession, lockBackendU
 
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('frappe.auth.get_logged_user')) {
-        return {
-          ok: true,
-          json: async () => ({ message: 'jane@acme.com' }),
-        } as Response;
+        return new Response(JSON.stringify({ message: 'jane@acme.com' }), { status: 200 });
       }
       if (url.includes('frappe.client.get')) {
-        return {
-          ok: true,
-          json: async () => ({
+        return new Response(
+          JSON.stringify({
             message: {
               name: 'jane@acme.com',
               email: 'jane@acme.com',
               full_name: 'Jane Doe',
             },
           }),
-        } as Response;
+          { status: 200 }
+        );
       }
-      return { ok: false, status: 404 } as Response;
+      return new Response('', { status: 404 });
     });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -129,7 +126,7 @@ describe('AuthContext (cookie-first verification, establishSession, lockBackendU
   it('ignores stale localStorage URL when lockBackendUrl is true', async () => {
     localStorage.setItem(STORAGE_KEY_URL, 'https://stale-saved.example.com');
     setRuntimeConfig({ backendUrl: 'https://locked.example.com', lockBackendUrl: true });
-    initializeFrappe('https://locked.example.com', { persist: false });
+    initializeFrappeClient('https://locked.example.com', { persist: false });
 
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -170,24 +167,21 @@ describe('AuthContext (cookie-first verification, establishSession, lockBackendU
 
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('frappe.auth.get_logged_user')) {
-        return {
-          ok: true,
-          json: async () => ({ message: loggedInUser }),
-        } as Response;
+        return new Response(JSON.stringify({ message: loggedInUser }), { status: 200 });
       }
       if (url.includes('frappe.client.get')) {
-        return {
-          ok: true,
-          json: async () => ({
+        return new Response(
+          JSON.stringify({
             message: {
               name: 'sso@acme.com',
               email: 'sso@acme.com',
               full_name: 'SSO User',
             },
           }),
-        } as Response;
+          { status: 200 }
+        );
       }
-      return { ok: false, status: 404 } as Response;
+      return new Response('', { status: 404 });
     });
     vi.stubGlobal('fetch', fetchMock);
 

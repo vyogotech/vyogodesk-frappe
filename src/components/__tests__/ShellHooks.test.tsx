@@ -36,9 +36,9 @@ vi.mock('../../hooks/use-toast', () => ({
   useToast: () => ({ toast: vi.fn() }),
 }));
 
-vi.mock('../../lib/frappe', () => ({
-  getFrappeApp: () => ({
-    call: vi.fn().mockResolvedValue({ message: [] }),
+vi.mock('../../lib/api/client', () => ({
+  getFrappeClient: () => ({
+    call: vi.fn().mockResolvedValue([]),
   }),
 }));
 
