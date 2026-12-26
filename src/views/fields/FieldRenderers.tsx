@@ -16,6 +16,11 @@ import { DurationField } from './DurationField';
 import { LinkField } from './LinkField';
 import { TableField } from './TableField';
 import { TableMultiSelectField } from './TableMultiSelectField';
+import {
+    LazyCodeEditorField,
+    LazyMarkdownEditorField,
+    LazyRichTextEditorField,
+} from './rich/LazyRichFields';
 
 function pad2(n: number): string {
     return String(n).padStart(2, '0');
@@ -747,10 +752,10 @@ export function registerDefaultFieldRenderers(): void {
         'Text': asFieldRenderer(TextField),
         'Small Text': asFieldRenderer(SmallTextField),
         'Long Text': asFieldRenderer(LongTextField),
-        'Text Editor': asFieldRenderer(TextField),
-        'Code': asFieldRenderer(CodeField),
-        'HTML Editor': asFieldRenderer(TextField),
-        'Markdown Editor': asFieldRenderer(TextField),
+        'Text Editor': asFieldRenderer(LazyRichTextEditorField),
+        'Code': asFieldRenderer(LazyCodeEditorField),
+        'HTML Editor': asFieldRenderer(LazyRichTextEditorField),
+        'Markdown Editor': asFieldRenderer(LazyMarkdownEditorField),
         'Int': asFieldRenderer(IntField),
         'Long Int': asFieldRenderer(IntField),
         'Float': asFieldRenderer(FloatField),
@@ -774,7 +779,7 @@ export function registerDefaultFieldRenderers(): void {
         'Signature': asFieldRenderer(DataField),
         'Geolocation': asFieldRenderer(DataField),
         'Barcode': asFieldRenderer(DataField),
-        'JSON': asFieldRenderer(CodeField),
+        'JSON': asFieldRenderer(LazyCodeEditorField),
         'Section Break': asFieldRenderer(DataField),
         'Column Break': asFieldRenderer(DataField),
         'Tab Break': asFieldRenderer(DataField),

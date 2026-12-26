@@ -29,7 +29,9 @@ test.describe('login -> read -> write (same-site cross-origin)', () => {
     // --- write: create a ToDo through the real form + save path ---
     const marker = `e2e-write-check-${Date.now()}`;
     await page.goto('/doctype/ToDo/new');
-    await page.getByPlaceholder('Enter description').fill(marker);
+    const descriptionInput = page.getByRole('textbox', { name: /enter description/i });
+    await descriptionInput.click();
+    await descriptionInput.fill(marker);
     await page.locator('form').getByRole('button', { name: 'Create' }).click();
 
     // Success is judged against the server, not a toast — a toast can lie, the record can't.
@@ -37,7 +39,7 @@ test.describe('login -> read -> write (same-site cross-origin)', () => {
     await expect(async () => {
       const res = await request.post(`${BENCH_ORIGIN}/api/method/frappe.client.get_list`, {
         headers: { Origin: 'http://app.localtest.me:5173', 'Content-Type': 'application/json' },
-        data: { doctype: 'ToDo', filters: { description: marker } },
+        data: { doctype: 'ToDo', filters: [['description', 'like', `%${marker}%`]] },
       });
       const body = await res.json();
       expect(body.message?.length ?? 0).toBeGreaterThan(0);
@@ -47,7 +49,9 @@ test.describe('login -> read -> write (same-site cross-origin)', () => {
     // --- write (update): edit the just-created record through the same form + save path ---
     const updatedMarker = `${marker}-edited`;
     await page.goto(`/doctype/ToDo/${createdName}`);
-    await page.getByPlaceholder('Enter description').fill(updatedMarker);
+    const editDescription = page.getByRole('textbox', { name: /enter description/i });
+    await editDescription.click();
+    await editDescription.fill(updatedMarker);
     await page.locator('form').getByRole('button', { name: 'Update' }).click();
 
     await expect(async () => {
@@ -56,14 +60,14 @@ test.describe('login -> read -> write (same-site cross-origin)', () => {
         data: { doctype: 'ToDo', filters: { name: createdName }, fieldname: 'description' },
       });
       const body = await res.json();
-      expect(body.message?.description).toBe(updatedMarker);
+      expect(body.message?.description).toContain(updatedMarker);
     }).toPass({ timeout: 15_000 });
 
     // Clean up what this test wrote so re-runs stay idempotent. Search by the UPDATED marker —
     // the record's description no longer matches the original.
     const list = await request.post(`${BENCH_ORIGIN}/api/method/frappe.client.get_list`, {
       headers: { Origin: 'http://app.localtest.me:5173', 'Content-Type': 'application/json' },
-      data: { doctype: 'ToDo', filters: { description: updatedMarker } },
+      data: { doctype: 'ToDo', filters: [['description', 'like', `%${updatedMarker}%`]] },
     });
     const { message: rows } = await list.json();
     for (const row of rows ?? []) {

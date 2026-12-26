@@ -11,7 +11,9 @@ test.describe('Dynamic Link and form validation (live SNE)', () => {
     await expect(page).toHaveURL(/\/my-day/, { timeout: 15_000 });
 
     await page.goto('/doctype/ToDo/new');
-    await expect(page.getByPlaceholder('Enter description')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('textbox', { name: /enter description/i })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Select Reference Type = "User" via LinkField combobox
     const refTypeLabel = page.locator('label', { hasText: /^Reference Type/ }).first();
