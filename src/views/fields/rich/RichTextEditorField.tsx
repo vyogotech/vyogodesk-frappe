@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -17,6 +17,7 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
   const readOnly = Boolean(disabled || field.read_only);
   const placeholder = `Enter ${field.label?.toLowerCase() || field.fieldname}`;
   const htmlValue = typeof value === 'string' ? value : value == null ? '' : String(value);
+  const lastEmittedRef = useRef<string | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -35,7 +36,9 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
       },
     },
     onUpdate: ({ editor: activeEditor }) => {
-      onChange(activeEditor.getHTML());
+      const nextHtml = activeEditor.getHTML();
+      lastEmittedRef.current = nextHtml;
+      onChange(nextHtml);
     },
   });
 
@@ -46,7 +49,11 @@ export const RichTextEditorField: React.FC<FieldRendererProps<string>> = ({
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !editor.schema) return;
+    // Skip echoing our own updates or clobbering cursor position mid-keystroke while focused.
+    const isFocused = editor.view?.hasFocus() || document.activeElement === editor.view?.dom;
+    if (htmlValue === lastEmittedRef.current || isFocused) return;
     if (editor.getHTML() !== htmlValue) {
+      lastEmittedRef.current = null;
       editor.commands.setContent(htmlValue || '', { emitUpdate: false });
     }
   }, [editor, htmlValue]);

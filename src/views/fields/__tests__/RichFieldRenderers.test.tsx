@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { DocField } from '../../../core/types';
 import {
@@ -8,6 +8,14 @@ import {
 } from '../rich/LazyRichFields';
 
 describe('Lazy rich field renderers (#29)', () => {
+  beforeAll(() => {
+    if (!Range.prototype.getClientRects) {
+      Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} } as DOMRectList);
+    }
+    if (!Range.prototype.getBoundingClientRect) {
+      Range.prototype.getBoundingClientRect = () => new DOMRect();
+    }
+  });
   it('renders lazy CodeMirror JSON editor with valid/invalid status and Format JSON action', async () => {
     const onChange = vi.fn();
     const field: DocField = { fieldname: 'payload', label: 'Payload', fieldtype: 'JSON' };
@@ -101,5 +109,82 @@ describe('Lazy rich field renderers (#29)', () => {
         'false'
       );
     });
+  });
+
+  it('does not clobber active typing in RichTextEditorField when a stale value prop echoes while focused', async () => {
+    const field: DocField = {
+      fieldname: 'description',
+      label: 'Description',
+      fieldtype: 'Text Editor',
+    };
+
+    const { rerender } = render(
+      <LazyRichTextEditorField field={field} value="<p>Start</p>" onChange={vi.fn()} />
+    );
+
+    const textbox = await screen.findByRole('textbox', { name: /enter description/i });
+    textbox.focus();
+    fireEvent.focus(textbox);
+    expect(document.activeElement).toBe(textbox);
+    // Simulate typing ahead while focused (before parent prop catches up)
+    const p = textbox.querySelector('p')!;
+    p.textContent = 'Start typing more';
+
+    // Async echo from parent while focused must NOT overwrite active content
+    rerender(
+      <LazyRichTextEditorField field={field} value="<p>Start t</p>" onChange={vi.fn()} />
+    );
+    expect(textbox.textContent).toContain('Start typing more');
+  });
+
+  it('syncs RichTextEditorField to an external value update when not focused', async () => {
+    const field: DocField = {
+      fieldname: 'description',
+      label: 'Description',
+      fieldtype: 'Text Editor',
+    };
+
+    const { rerender } = render(
+      <LazyRichTextEditorField field={field} value="<p>Initial</p>" onChange={vi.fn()} />
+    );
+
+    const textbox = await screen.findByRole('textbox', { name: /enter description/i });
+    expect(textbox.textContent).toContain('Initial');
+    expect(document.activeElement).not.toBe(textbox);
+
+    rerender(
+      <LazyRichTextEditorField field={field} value="<p>Reloaded from server</p>" onChange={vi.fn()} />
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: /enter description/i }).textContent).toContain(
+        'Reloaded from server'
+      );
+    });
+  });
+
+  it('does not clobber active typing in CodeEditorField when a stale value prop echoes while focused', async () => {
+    const field: DocField = {
+      fieldname: 'script',
+      label: 'Script',
+      fieldtype: 'Code',
+      options: 'JavaScript',
+    };
+
+    const { rerender, container } = render(
+      <LazyCodeEditorField field={field} value="const a = 1;" onChange={vi.fn()} />
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.cm-editor')).toBeInTheDocument();
+    });
+    const content = container.querySelector('.cm-content') as HTMLElement;
+    content.focus();
+    fireEvent.focus(content);
+    content.textContent = 'const a = 123;';
+
+    rerender(
+      <LazyCodeEditorField field={field} value="const a = 12;" onChange={vi.fn()} />
+    );
+    expect(content.textContent).toContain('123');
   });
 });

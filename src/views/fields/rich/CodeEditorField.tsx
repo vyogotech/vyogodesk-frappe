@@ -65,6 +65,7 @@ export const CodeEditorField: React.FC<FieldRendererProps<string>> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const lastEmittedRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -104,7 +105,9 @@ export const CodeEditorField: React.FC<FieldRendererProps<string>> = ({
       ]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
-          onChangeRef.current(update.state.doc.toString());
+          const nextDoc = update.state.doc.toString();
+          lastEmittedRef.current = nextDoc;
+          onChangeRef.current(nextDoc);
         }
       }),
     ];
@@ -138,6 +141,8 @@ export const CodeEditorField: React.FC<FieldRendererProps<string>> = ({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    // Skip echoing our own updates or clobbering cursor position mid-keystroke while focused.
+    if (stringValue === lastEmittedRef.current || view.hasFocus) return;
     const current = view.state.doc.toString();
     if (current !== stringValue) {
       view.dispatch({
@@ -150,6 +155,7 @@ export const CodeEditorField: React.FC<FieldRendererProps<string>> = ({
     if (!isJsonField || !stringValue.trim()) return;
     try {
       const formatted = JSON.stringify(JSON.parse(stringValue), null, 2);
+      lastEmittedRef.current = null;
       onChange(formatted);
     } catch {
       // Keep invalid text intact so the alert guides correction.
