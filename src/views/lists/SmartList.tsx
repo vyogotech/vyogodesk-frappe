@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useListController, type ListFilter } from '../../hooks/useListController';
 import {
     useDocTypeDefaultView,
@@ -765,6 +766,15 @@ const DefaultList: React.FC<DefaultListProps> = ({
     selectedItemsRef.current = selectedItems;
     const refreshRef = useRef(refresh);
     refreshRef.current = refresh;
+    const VIRTUALIZATION_THRESHOLD = 50;
+    const listScrollRef = useRef<HTMLDivElement>(null);
+    const listVirtualizer = useVirtualizer({
+        count: data.length >= VIRTUALIZATION_THRESHOLD ? data.length : 0,
+        getScrollElement: () => listScrollRef.current,
+        estimateSize: () => 44,
+        overscan: 8,
+        initialRect: { width: 1000, height: 600 },
+    });
 
     useEffect(() => {
         let cancelled = false;
@@ -1013,6 +1023,24 @@ const DefaultList: React.FC<DefaultListProps> = ({
               });
           })
         : data;
+
+    const shouldVirtualizeList = filteredData.length >= VIRTUALIZATION_THRESHOLD;
+    const rawVirtualListItems = shouldVirtualizeList
+        ? listVirtualizer.getVirtualItems().filter((vi) => vi.index < filteredData.length)
+        : [];
+    // jsdom reports 0px scroll container height; fall back to the first viewport slice so rows still render.
+    const listFallbackWindow = shouldVirtualizeList && rawVirtualListItems.length === 0;
+    const listPadTop = rawVirtualListItems.length > 0 ? rawVirtualListItems[0].start : 0;
+    const listPadBottom = listFallbackWindow
+        ? Math.max(0, (filteredData.length - 30) * 44)
+        : rawVirtualListItems.length > 0
+            ? Math.max(0, filteredData.length * 44 - rawVirtualListItems[rawVirtualListItems.length - 1].end)
+            : 0;
+    const renderedListEntries = shouldVirtualizeList
+        ? listFallbackWindow
+            ? filteredData.slice(0, 30).map((item, rowIndex) => ({ item, rowIndex, key: item.name }))
+            : rawVirtualListItems.map((vi) => ({ item: filteredData[vi.index], rowIndex: vi.index, key: filteredData[vi.index].name }))
+        : filteredData.map((item, rowIndex) => ({ item, rowIndex, key: item.name }));
 
     const handleDelete = async (name: string) => {
         try {
@@ -1410,9 +1438,15 @@ const DefaultList: React.FC<DefaultListProps> = ({
                     </div>
 
                     {/* Standard shadcn Data Table */}
-                    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
+                    <div
+                        ref={listScrollRef}
+                        className={cn(
+                            'rounded-lg border bg-card shadow-sm',
+                            shouldVirtualizeList ? 'max-h-[70vh] overflow-auto' : 'overflow-hidden'
+                        )}
+                    >
                         <Table>
-                            <TableHeader className="bg-muted/50">
+                            <TableHeader className={cn('bg-muted/50', shouldVirtualizeList && 'sticky top-0 z-10')}>
                                 <TableRow className="hover:bg-muted/50">
                                     <TableHead className="w-10 px-2 text-center text-xs font-medium text-muted-foreground">
                                         #
@@ -1540,11 +1574,18 @@ const DefaultList: React.FC<DefaultListProps> = ({
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    filteredData.map((item, rowIndex) => {
+                                    <>
+                                    {listPadTop > 0 && (
+                                        <tr aria-hidden="true">
+                                            <td colSpan={totalColumnCount} style={{ height: listPadTop, padding: 0, border: 0 }} />
+                                        </tr>
+                                    )}
+                                    {renderedListEntries.map(({ item, rowIndex }) => {
                                         const isSelected = selectedItems.has(item.name);
                                         return (
                                             <TableRow
                                                 key={item.name}
+                                                data-row-id={item.name}
                                                 data-state={isSelected ? 'selected' : undefined}
                                                 className="cursor-pointer transition-colors"
                                                 onClick={() => handleRowClick(item.name)}
@@ -1702,7 +1743,13 @@ const DefaultList: React.FC<DefaultListProps> = ({
                                                 </TableCell>
                                             </TableRow>
                                         );
-                                    })
+                                    })}
+                                    {listPadBottom > 0 && (
+                                        <tr aria-hidden="true">
+                                            <td colSpan={totalColumnCount} style={{ height: listPadBottom, padding: 0, border: 0 }} />
+                                        </tr>
+                                    )}
+                                    </>
                                 )}
                             </TableBody>
                         </Table>

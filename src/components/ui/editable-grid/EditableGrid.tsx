@@ -14,6 +14,7 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { AiRegistry } from '../../../core/registry/AiRegistry';
 import { cn } from '../../../lib/utils';
 import { Badge } from '../badge';
@@ -349,6 +350,31 @@ export const EditableGrid: React.FC<EditableGridProps> = ({
     () => visibleRowItems.map((item) => item.row),
     [visibleRowItems]
   );
+
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const shouldVirtualizeRows = visibleRowItems.length >= 50;
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualizeRows ? visibleRowItems.length : 0,
+    getScrollElement: () => gridScrollRef.current,
+    estimateSize: () => 34,
+    overscan: 8,
+    initialRect: { width: 1000, height: 600 },
+  });
+  const virtualRows = shouldVirtualizeRows ? rowVirtualizer.getVirtualItems() : [];
+  // jsdom reports 0px scroll container height; fall back to the first viewport slice so rows still render.
+  const gridFallbackWindow = shouldVirtualizeRows && virtualRows.length === 0;
+  const gridPadTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
+  const gridPadBottom = gridFallbackWindow
+    ? Math.max(0, (visibleRowItems.length - 30) * 34)
+    : virtualRows.length > 0
+      ? rowVirtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end
+      : 0;
+  const renderedGridEntries = shouldVirtualizeRows
+    ? gridFallbackWindow
+      ? visibleRowItems.slice(0, 30).map((item, rowIdx) => ({ item, rowIdx }))
+      : virtualRows.map((vi) => ({ item: visibleRowItems[vi.index], rowIdx: vi.index }))
+    : visibleRowItems.map((item, rowIdx) => ({ item, rowIdx }));
+  const gridColSpan = gridState.columns.length + (onRowOpen ? 2 : 1);
 
   const pendingDeletedSet = useMemo(
     () => getPendingDeletedRowIds(gridState.aiDiffs),
@@ -1014,6 +1040,7 @@ export const EditableGrid: React.FC<EditableGridProps> = ({
 
       {/* Scrollable Grid Region */}
       <div
+        ref={gridScrollRef}
         role="region"
         aria-label={title ?? 'Editable spreadsheet grid'}
         className={cn('overflow-auto', maxHeightClassName)}
@@ -1091,7 +1118,13 @@ export const EditableGrid: React.FC<EditableGridProps> = ({
                   </td>
                 </tr>
               ) : (
-                visibleRowItems.map(({ row, depth, hasChildren }, rowIdx) => {
+                <>
+                {gridPadTop > 0 && (
+                  <tr aria-hidden="true">
+                    <td colSpan={gridColSpan} style={{ height: gridPadTop, padding: 0, border: 0 }} />
+                  </tr>
+                )}
+                {renderedGridEntries.map(({ item: { row, depth, hasChildren }, rowIdx }) => {
                   const rowDiff = gridState.aiDiffs[row.id];
                   const isRowAdded = rowDiff?.status === 'added';
                   const isRowDeleted = rowDiff?.status === 'deleted';
@@ -1451,7 +1484,13 @@ export const EditableGrid: React.FC<EditableGridProps> = ({
                       )}
                     </tr>
                   );
-                })
+                })}
+                {gridPadBottom > 0 && (
+                  <tr aria-hidden="true">
+                    <td colSpan={gridColSpan} style={{ height: gridPadBottom, padding: 0, border: 0 }} />
+                  </tr>
+                )}
+                </>
               )}
             </tbody>
 
