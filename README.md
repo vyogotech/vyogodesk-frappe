@@ -62,6 +62,10 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 | :---: | :---: |
 | ![Command Palette](docs/screenshots/12-command-palette.png) | ![AI Assistant Panel](docs/screenshots/13-ai-assistant.png) |
 
+| A2UI Generative UI & Live Form Prefill (`FrappeDraftPreview`, Page Context & Model Selector) |
+| :---: |
+| ![A2UI AI Assistant and Live Form Prefill](docs/screenshots/22-a2ui-ai-assistant.png) |
+
 | Login (`login-04` + Social Login) | Built-in `User` Profile & Account Settings |
 | :---: | :---: |
 | ![Login Screen](docs/screenshots/14-login.png) | ![User Profile Renderer](docs/screenshots/20-user-profile.png) |
@@ -75,7 +79,7 @@ Unlike simple API wrappers, `vyogodesk-frappe` implements an **SMVC (Smart Model
 - **Role, `permlevel` & Frappe v16 Mask Enforcement:** Enforces Frappe `User Permission` row isolation, `permlevel >= 1` field hiding and read-only locking across forms, child tables, lists, and sheets, Frappe v16 field masking (`DocField.mask` / `DocPerm.mask`), `docinfo.permissions` toolbar gating (`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Print`), and `ignore_user_permissions` on Link searches.
 - **Theme-Driven Charts & Dashboards:** Dedicated `/dashboard/:name` page mirroring Frappe Desk (`get_permitted_cards`, `get_permitted_charts`, Dashboard Switcher, Refresh All) powered by Recharts + shadcn CSS chart tokens (`--chart-1`..`--chart-8`) that automatically adapt between light and dark themes.
 - **Frappe Client Script & Desk Compatibility:** Runs Frappe `Client Script` records (Form + List views), `frappe.ui.form.on`, `frm.set_query`, `frappe.call`, `frappe.set_route`, child-table hooks, and bundled Desk runtime APIs cleanly inside React.
-- **Keyboard-First & AI-Ready:** Global `⌘K` Command Palette, retained workspace context across sidebar navigation, and a switchable/dockable AI Assistant (`hidden` / `panel` / `sidebar` / `floating`, `⌘J`).
+- **Keyboard-First & AI-Ready:** Global `⌘K` Command Palette, retained workspace context across sidebar navigation, a switchable/dockable AI Assistant (`hidden` / `panel` / `sidebar` / `floating`, `⌘J`), Google **A2UI v1.0** generative UI surfaces (`FrappeKpiGrid`, `FrappeChartCard`, `FrappeDataTable`, `FrappeDocCard`, `FrappeDraftPreview`, `tool_confirm`), and deterministic mocked-LLM Playwright E2E tests (`e2e/a2ui-ai-chat.spec.ts` + `e2e/helpers/mockFrappeAi.ts`).
 - **Reactive Extension Platform (`ExtensionHost`):** Override DocType Forms/Lists/Prints, set per-DocType default view policies (`default` / `readonly` / `hidden`), register custom field renderers, routes, form buttons & slots, list bulk/row actions, `⌘K` commands, workspace widgets, client script hooks, and shell branding/login/theme.
 - **Library Consumption:** Consumed directly by downstream Vite + Tailwind repos via package exports (`vyogodesk-frappe`, `/sdk`, `/ui`, `/styles.css`, `/themes/*.css`, `/tailwind-preset`, `/vite`). See [`examples/extension-starter/`](examples/extension-starter/).
 - **Design Tokens & Theming:** Full CSS variable token system (light default + dark mode, shadcn base palette, status tones, Frappe Desk indicator palette, comfortable/compact density, `--font-sans`) with optional presets (`themes/blue.css`, `themes/compact.css`) and a CI check (`npm run lint:colors`) blocking hardcoded palette classes outside `components/ui`.
